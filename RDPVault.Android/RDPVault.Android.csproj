@@ -12,6 +12,16 @@
     <AndroidPackageFormat>apk</AndroidPackageFormat>
     <AndroidEnableProfiledAot>true</AndroidEnableProfiledAot>
     <RootNamespace>RDPVault.Android</RootNamespace>
+    <RuntimeIdentifiers>android-arm64;android-arm;android-x64</RuntimeIdentifiers>
+    <WarningsNotAsErrors>NETSDK1202;XA0141</WarningsNotAsErrors>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(Configuration)' == 'Release' and Exists('$(MSBuildThisFileDirectory)keystore.jks')">
+    <AndroidKeyStore>true</AndroidKeyStore>
+    <AndroidSigningKeyStore>$(MSBuildThisFileDirectory)keystore.jks</AndroidSigningKeyStore>
+    <AndroidSigningStorePass>$(ANDROID_KEYSTORE_PASS)</AndroidSigningStorePass>
+    <AndroidSigningKeyAlias>rdpvault</AndroidSigningKeyAlias>
+    <AndroidSigningKeyPass>$(ANDROID_KEYSTORE_PASS)</AndroidSigningKeyPass>
   </PropertyGroup>
 
   <ItemGroup>

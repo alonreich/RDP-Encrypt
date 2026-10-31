@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Security.Cryptography;
 using System.Text;
@@ -115,6 +115,7 @@ public class RdpProfile
     [JsonIgnore] public bool HasPassword => !string.IsNullOrEmpty(Password);
 
     [JsonIgnore] public string DisplayHost => ConnectionEndpoint.FromProfile(this).Address;
+    [JsonIgnore] public string CardSubtitle => string.IsNullOrWhiteSpace(Username) ? DisplayHost : $"{DisplayHost}  ·  {Username}";
 
     public string ResolutionPreset { get; set; } = "InheritGlobal";
 

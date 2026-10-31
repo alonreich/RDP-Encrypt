@@ -3,12 +3,17 @@ using System.Linq;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.VisualTree;
 
 namespace RDPVault;
 
 public partial class ProfileEditorWindow : Window
 {
     public RdpProfile Profile { get; }
+
+    private string _initialState = "";
+    private bool _allowClose;
+    private Control? _invalidField;
 
     public ProfileEditorWindow() : this(null) { }
 
@@ -24,6 +29,38 @@ public partial class ProfileEditorWindow : Window
         Title = existing == null ? "Add Profile" : "Edit Profile";
         Profile = existing?.Clone() ?? new RdpProfile();
         LoadProfileToUI();
+        Opened += (_, _) => _initialState = CaptureState();
+    }
+
+    // Snapshot of every editable value, used to detect unsaved edits on Cancel / Esc / window close.
+    private string CaptureState() => string.Join("\u001f", new object?[]
+    {
+        TxtName.Text, TxtHost.Text, TxtPort.Text, TxtUsername.Text, TxtPassword.Text, TxtGateway.Text,
+        CmbDisplayMode.SelectedIndex, TxtCustomWidth.Text, TxtCustomHeight.Text, CmbCertWarnings.SelectedIndex,
+        ChkEnableWol.IsChecked, TxtWolMac.Text, TxtWolBroadcast.Text, TxtWolPort.Text, TxtWolWait.Text,
+        ChkEnableKnock.IsChecked, CmbKnockProtocol.SelectedIndex, TxtIcmpSignature.Text, TxtKnockTcpPort.Text, TxtKnockDelay.Text,
+        ChkClipboard.IsChecked, ChkDrives.IsChecked, ChkPrinters.IsChecked, ChkSmartCards.IsChecked
+    });
+
+    protected override void OnClosing(WindowClosingEventArgs e)
+    {
+        // A vault lock force-closes this window (MainWindow.OnLocked); never block that.
+        if (!_allowClose && SessionManager.Current.IsUnlocked && CaptureState() != _initialState)
+        {
+            e.Cancel = true;
+            _ = ConfirmDiscardAsync();
+            return;
+        }
+        base.OnClosing(e);
+    }
+
+    private async System.Threading.Tasks.Task ConfirmDiscardAsync()
+    {
+        bool discard = await Dialogs.ConfirmAsync(this, "Discard changes?",
+            "You have unsaved changes to this profile.", confirmText: "Discard", danger: true);
+        if (!discard) return;
+        _allowClose = true;
+        Close(false);
     }
 
     public void ApplyTo(RdpProfile target)
@@ -154,28 +191,35 @@ public partial class ProfileEditorWindow : Window
         };
     }
 
-    private void ChkShowPassword_Click(object? sender, RoutedEventArgs e)
-        => TxtPassword.PasswordChar = ChkShowPassword.IsChecked == true ? '\0' : '•';
-
     private bool Validate(out string error, out ConnectionEndpoint endpoint)
     {
+        bool ok = ValidateFields(out error, out endpoint);
+        if (ok) _invalidField = null;
+        return ok;
+    }
+
+    private bool ValidateFields(out string error, out ConnectionEndpoint endpoint)
+    {
         endpoint = default;
+        _invalidField = null;
         string name = (TxtName.Text ?? "").Trim();
         string host = (TxtHost.Text ?? "").Trim();
         string portText = (TxtPort.Text ?? "").Trim();
 
-        if (name.Length == 0) { error = "Give this profile a name so you can recognise it in the list."; return false; }
-        if (host.Length == 0) { error = "Enter the host name or IP address to connect to."; return false; }
+        if (name.Length == 0) { _invalidField = TxtName; error = "Give this profile a name so you can recognise it in the list."; return false; }
+        if (host.Length == 0) { _invalidField = TxtHost; error = "Enter the host name or IP address to connect to."; return false; }
 
         if (portText.Length == 0) portText = "3389";
         if (!int.TryParse(portText, out int port) || port < 1 || port > 65535)
         {
+            _invalidField = TxtPort;
             error = "The port must be a whole number between 1 and 65535.";
             return false;
         }
 
         if (!ConnectionEndpoint.TryParse(host, out endpoint, out string epErr, port))
         {
+            _invalidField = TxtHost;
             error = epErr;
             return false;
         }
@@ -188,6 +232,7 @@ public partial class ProfileEditorWindow : Window
                 string tcpText = (TxtKnockTcpPort.Text ?? "").Trim();
                 if (!int.TryParse(tcpText, out int knockPort) || knockPort < 1 || knockPort > 65535)
                 {
+                    _invalidField = TxtKnockTcpPort;
                     error = "Knock TCP port must be a whole number between 1 and 65535.";
                     return false;
                 }
@@ -198,12 +243,13 @@ public partial class ProfileEditorWindow : Window
                 {
                     _ = IcmpKnock.ParseSignature(TxtIcmpSignature.Text ?? "");
                 }
-                catch (ArgumentException ex) { error = ex.Message; return false; }
+                catch (ArgumentException ex) { _invalidField = TxtIcmpSignature; error = ex.Message; return false; }
             }
 
             string delayText = (TxtKnockDelay.Text ?? "").Trim();
             if (!int.TryParse(delayText, out int delaySec) || delaySec < 0 || delaySec > 300)
             {
+                _invalidField = TxtKnockDelay;
                 error = "Knock delay must be a number of seconds between 0 and 300.";
                 return false;
             }
@@ -213,6 +259,7 @@ public partial class ProfileEditorWindow : Window
         {
             if (!MacAddressHelper.TryNormalizeMac(TxtWolMac.Text, out string formattedMac, out string macError))
             {
+                _invalidField = TxtWolMac;
                 error = macError;
                 return false;
             }
@@ -221,6 +268,7 @@ public partial class ProfileEditorWindow : Window
             string wolPortText = (TxtWolPort.Text ?? "").Trim();
             if (!int.TryParse(wolPortText, out int wolPort) || wolPort < 1 || wolPort > 65535)
             {
+                _invalidField = TxtWolPort;
                 error = "Wake-on-LAN port must be a whole number between 1 and 65535.";
                 return false;
             }
@@ -228,6 +276,7 @@ public partial class ProfileEditorWindow : Window
             string wolWaitText = (TxtWolWait.Text ?? "").Trim();
             if (!int.TryParse(wolWaitText, out int waitSec) || waitSec < 0 || waitSec > 300)
             {
+                _invalidField = TxtWolWait;
                 error = "Wake-on-LAN wait time must be between 0 and 300 seconds.";
                 return false;
             }
@@ -239,11 +288,13 @@ public partial class ProfileEditorWindow : Window
             string hText = (TxtCustomHeight.Text ?? "").Trim();
             if (!int.TryParse(wText, out int w) || w < 640 || w > 7680)
             {
+                _invalidField = TxtCustomWidth;
                 error = "Custom width must be between 640 and 7680 pixels.";
                 return false;
             }
             if (!int.TryParse(hText, out int h) || h < 480 || h > 4320)
             {
+                _invalidField = TxtCustomHeight;
                 error = "Custom height must be between 480 and 4320 pixels.";
                 return false;
             }
@@ -259,6 +310,17 @@ public partial class ProfileEditorWindow : Window
         {
             TxtError.Text = error;
             TxtError.IsVisible = true;
+            if (_invalidField != null)
+            {
+                // Fields inside the collapsed Advanced section are invisible; open it before focusing.
+                if (_invalidField.FindAncestorOfType<Expander>() == ExpAdvanced) ExpAdvanced.IsExpanded = true;
+                var field = _invalidField;
+                Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+                {
+                    field.BringIntoView();
+                    field.Focus();
+                }, Avalonia.Threading.DispatcherPriority.Loaded);
+            }
             return;
         }
         TxtError.IsVisible = false;
@@ -347,6 +409,7 @@ public partial class ProfileEditorWindow : Window
         Profile.AllowSmartCards = ChkSmartCards.IsChecked ?? false;
         Profile.AllowUnverifiedServer = Profile.SuppressCertWarningsOverride == TriStateOverride.Enabled;
 
+        _allowClose = true;
         Close(true);
     }
 

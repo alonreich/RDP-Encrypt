@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Threading.Tasks;
 using Avalonia.Controls;
@@ -236,7 +236,7 @@ public partial class SettingsWindow : Window
     {
         var settings = SessionManager.Current.Payload?.Settings;
         var file = SessionManager.Current.File;
-        if (settings == null || file == null) { Close(); return; }
+        if (settings == null || file == null) { Close(false); return; }
 
         if (!int.TryParse((TxtLockMinutes.Text ?? "").Trim(), out int lockMinutes) ||
             lockMinutes < 1 || lockMinutes > 1440)
@@ -286,7 +286,7 @@ public partial class SettingsWindow : Window
                 error ?? "The vault could not be saved.", isError: true);
             return;
         }
-        Close();
+        Close(true);
     }
 
     private void ShowError(string message)
@@ -295,5 +295,5 @@ public partial class SettingsWindow : Window
         TxtError.IsVisible = true;
     }
 
-    private void BtnCancel_Click(object? sender, RoutedEventArgs e) => Close();
+    private void BtnCancel_Click(object? sender, RoutedEventArgs e) => Close(false);
 }

@@ -108,8 +108,10 @@ To compile the APK locally:
 
 **This is a product decision, not an oversight. Do not "fix" it.**
 
-- A connection password can be entered, changed and revealed **only while editing that
-  connection** (`BtnToggleProfilePass`, inside `PanelProfileEditor`).
+- A connection password can be entered and changed **only while editing that connection**
+  (`PanelProfileEditor`). It is never revealed: since 2026-10-31 every password field,
+  including this one, stays permanently masked (`SetupPasswordToggle` hides all eye toggles;
+  `project_structure.txt` SECTIONS 33.B.2 and 34).
 - Nowhere else may a stored password be shown, copied, exported, logged or placed on the
   clipboard — not on connection cards, not in the launch overlay, not in Settings, not in a
   notification, not in logcat. There is no "copy password" control anywhere in the app.
@@ -118,9 +120,8 @@ To compile the APK locally:
 
 Rationale: once a password is set there is no routine reason to look at it, and every
 viewing surface is another place it can leak — a shoulder, a screenshot, a screen recorder,
-a clipboard monitor, a keyboard history cache. Confining the reveal to explicit edit mode
-leaves exactly one place the secret can surface, and reaching it already requires an
-unlocked vault plus deliberate navigation into that specific profile.
+a clipboard monitor, a keyboard history cache. The password therefore never surfaces on
+screen at all; to change it, type a new one in the profile editor.
 
 Accepted consequence: when Auto-Type cannot find Remote Desktop's password field, the user
 must open **Edit** on that connection, read the password there, and type it. The launch
@@ -237,7 +238,7 @@ Three defects the build caught, all fixed and in the shipped APK:
 
 ### 5.8 Regressions to never reintroduce
 
-1. A password reveal, copy, share or log anywhere outside the profile editor.
+1. A password reveal (anywhere, including the profile editor), copy, share or log.
 2. `BiometricPrompt` without a `CryptoObject`, or a wrap key without
    `SetUserAuthenticationRequired(true)`.
 3. Any string claiming RDP Vault connected, disconnected or ended a session it does not own.
@@ -310,15 +311,27 @@ Authoritative implementation details recorded in `project_structure.txt` **SECTI
   - Double-buffered ARGB_8888 bitmap rendering onto native Android `SurfaceView`.
   - Matrix-based Pan and Pinch-to-Zoom engine for 1:1 desktop navigation.
 - **Relative Virtual Trackpad**:
-  - Smooth accelerated mouse cursor tracking.
-  - Single tap = Left Click, two-finger tap = Right Click, tap-and-drag = Left Drag.
+  - Cursor delta is divided by the effective zoom (`EffectiveScale()`), so speed is constant on screen at any zoom.
+  - Tap = left click, two-finger tap / long press = right click, tap-then-slide = left drag.
 - **Direct Touch Mode**:
-  - Tap directly on remote elements with inverted matrix coordinate translation.
-- **Virtual Mouse Wheel**:
-  - Dedicated right-edge vertical drag gesture transmitting mouse wheel rotation PDUs.
-- **Soft Keyboard & Modifier Drawer**:
-  - Expandable modifier toolbar providing one-tap toggles for Ctrl, Alt, Shift, Win, Esc, Tab, Enter, Backspace, Delete, and F1–F12 keys.
-  - Integrated with native Android InputMethodManager (IME).
+  - Inverse-matrix coordinate mapping. The button press is deferred (`_directPressPending`) until the touch is a tap
+    (click on lift) or a one-finger slide (drag); a second finger cancels it, so pinch / pan never click.
+  - The button actually pressed is tracked (`_directPressButton`) and that same button is released.
+- **Scrolling**:
+  - Two-finger vertical drag accumulates into wheel notches (`AccumulateTwoFingerScroll`, ~28dp each, max 3 per event).
+    Zoomed in, it pans first and the leftover at the viewport edge scrolls the page.
+  - Edge auto-pan speed is capped (1.5-12dp per frame) and not multiplied by zoom.
+- **Toolbar & hints**:
+  - Collapses after 4.5s into a 72x48dp handle; dragging the handle sideways moves the toolbar (`AppPrefs.KeySessionToolbarOffset`).
+  - Stays open while a right click is armed; Trackpad mode also shows an amber "R" badge on the cursor.
+  - Status hints (`ShowHint`) appear under the toolbar instead of bottom toasts.
+- **Soft Keyboard & Keys Bar**:
+  - Hidden input uses `VisiblePassword | NoSuggestions` with `NoExtractUi | NoFullscreen`; `RdpInputConnection` also mirrors
+    any composing text live (`SetComposingText` diff) so no keystroke is held back.
+  - With Ctrl / Alt / Win latched, typed letters / digits are sent as scancodes (`SendTypedText`), so shortcuts work.
+  - Keys bar order: Esc, Tab, Ctrl, Alt, Shift, Win, Ctrl+Alt+Del, arrows, Del, `Fn ▸` (F1–F12 folded), `Auto ⌨`, Release, Hide.
+  - Auto-opening the keyboard on a text caret is opt-in (`AppPrefs.KeyAutoKeyboardOnText`, default off).
+- **Physical keyboards**: non-virtual keyboard devices send real scancode down / up (`TryMapPhysicalKey`), including modifiers.
 - **Session Continuity**:
   - Full sensor rotation (`ScreenOrientation.Sensor`), adapting seamlessly without dropping active sessions.
   - Bound `RdpSessionService` tracks connection status in foreground notification.

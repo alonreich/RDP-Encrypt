@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Threading.Tasks;
 using Avalonia.Controls;
@@ -17,8 +17,9 @@ public static class Dialogs
     private static readonly IBrush Border = new SolidColorBrush(Color.Parse("#2E2E35"));
     private static readonly IBrush Text = new SolidColorBrush(Color.Parse("#EDEDED"));
     private static readonly IBrush Dim = new SolidColorBrush(Color.Parse("#8A8A93"));
-    private static readonly IBrush Accent = new SolidColorBrush(Color.Parse("#005FB8"));
-    private static readonly IBrush Danger = new SolidColorBrush(Color.Parse("#B80000"));
+    // #B80000 is the danger BUTTON fill; as text on the dark background it only reaches ~2.8:1,
+    // so error and danger TEXT uses this lighter red (~7:1 on #0E0E10).
+    private static readonly IBrush DangerText = new SolidColorBrush(Color.Parse("#FF6B6B"));
     private static readonly IBrush Ok = new SolidColorBrush(Color.Parse("#2FBF71"));
     private static readonly IBrush Warn = new SolidColorBrush(Color.Parse("#E8A030"));
 
@@ -75,22 +76,19 @@ public static class Dialogs
             TextWrapping = TextWrapping.Wrap
         };
 
+    // Colours, hover and pressed states come from the shared Button styles in App.axaml.
+    // Setting Background locally here would make the Fluent hover template drop the accent/danger fill.
     private static Button Btn(string text, bool accent = false, bool danger = false)
-        => new()
-        {
-            Content = text,
-            Padding = new Avalonia.Thickness(16, 8),
-            CornerRadius = new Avalonia.CornerRadius(4),
-            FontWeight = FontWeight.SemiBold,
-            Foreground = Text,
-            BorderBrush = Border,
-            BorderThickness = new Avalonia.Thickness(1),
-            Cursor = new Cursor(StandardCursorType.Hand),
-            Background = danger ? Danger : accent ? Accent : new SolidColorBrush(Color.Parse("#1A1A1E"))
-        };
+    {
+        var b = new Button { Content = text, Padding = new Avalonia.Thickness(16, 8) };
+        if (danger) b.Classes.Add("Danger");
+        else if (accent) b.Classes.Add("Accent");
+        return b;
+    }
 
     private static TextBox Field(string watermark, bool password = false)
-        => new()
+    {
+        var box = new TextBox
         {
             Watermark = watermark,
             PasswordChar = password ? '•' : '\0',
@@ -100,6 +98,19 @@ public static class Dialogs
             CornerRadius = new Avalonia.CornerRadius(4),
             Padding = new Avalonia.Thickness(10, 8)
         };
+        Avalonia.Automation.AutomationProperties.SetName(box, watermark);
+        return box;
+    }
+
+    // A persistent caption above the box, so the field stays identifiable after the watermark disappears.
+    private static StackPanel Labeled(string caption, TextBox box)
+    {
+        Avalonia.Automation.AutomationProperties.SetName(box, caption);
+        var panel = new StackPanel { Spacing = 4 };
+        panel.Children.Add(Label(caption, 12, Dim));
+        panel.Children.Add(box);
+        return panel;
+    }
 
 
     public static Task<bool> ConfirmAsync(Window owner, string title, string message,
@@ -125,7 +136,7 @@ public static class Dialogs
         }
 
         var body = new StackPanel { Spacing = 14 };
-        body.Children.Add(Label(title, 17, danger ? Danger : Text, bold: true));
+        body.Children.Add(Label(title, 17, danger ? DangerText : Text, bold: true));
         body.Children.Add(Label(message, 13, Dim));
         if (typeToConfirm != null) body.Children.Add(typed);
 
@@ -151,7 +162,7 @@ public static class Dialogs
         close.IsDefault = true;
         close.IsCancel = true;
         var body = new StackPanel { Spacing = 14 };
-        body.Children.Add(Label(title, 17, isError ? Danger : Text, bold: true));
+        body.Children.Add(Label(title, 17, isError ? DangerText : Text, bold: true));
         body.Children.Add(Label(message, 13, Dim));
         var row = new StackPanel
         {
@@ -171,7 +182,7 @@ public static class Dialogs
         var pw1 = Field("Master password", password: true);
         var pw2 = Field("Type it again", password: true);
         var strength = Label("", 12, Dim);
-        var error = Label("", 12, Danger);
+        var error = Label("", 12, DangerText);
         var create = Btn("Create vault", accent: true);
         var cancel = Btn("Cancel");
         create.IsEnabled = false;
@@ -202,8 +213,8 @@ public static class Dialogs
             "This password encrypts everything in the vault. Nobody - including this app - can read or reset it. " +
             "If you lose it, your only other way in is the Recovery Code shown on the next screen.",
             12, Dim));
-        body.Children.Add(pw1);
-        body.Children.Add(pw2);
+        body.Children.Add(Labeled("Master password", pw1));
+        body.Children.Add(Labeled("Confirm master password", pw2));
         body.Children.Add(strength);
         body.Children.Add(error);
 
@@ -254,7 +265,8 @@ public static class Dialogs
         done.IsEnabled = !mustAcknowledge;
 
         bool acknowledged = !mustAcknowledge;
-        w.Closing += (_, e) => { if (!acknowledged) e.Cancel = true; };
+        // Once the vault locks (auto-lock while this is open) the code must not stay on screen.
+        w.Closing += (_, e) => { if (!acknowledged && SessionManager.Current.IsUnlocked) e.Cancel = true; };
 
         var codeBox = new TextBox
         {
@@ -379,7 +391,7 @@ public static class Dialogs
         body.Children.Add(Label(
             "Type the code exactly as printed. Dashes, spaces and upper/lower case do not matter.",
             12, Dim));
-        body.Children.Add(box);
+        body.Children.Add(Labeled("Recovery Code", box));
         body.Children.Add(hint);
 
         var row = new StackPanel
@@ -405,7 +417,7 @@ public static class Dialogs
         oldPw.IsVisible = requireOldPassword;
         var new1 = Field("New master password", password: true);
         var new2 = Field("Type the new one again", password: true);
-        var error = Label("", 12, Danger);
+        var error = Label("", 12, DangerText);
         var save = Btn("Change password", accent: true);
         var cancel = Btn("Cancel");
         save.IsEnabled = false;
@@ -439,9 +451,11 @@ public static class Dialogs
                   "Every Windows Hello quick unlock will be switched off and must be set up again on each PC. " +
                   "Your Recovery Code keeps working.",
             12, Dim));
-        body.Children.Add(oldPw);
-        body.Children.Add(new1);
-        body.Children.Add(new2);
+        var oldPanel = Labeled("Current master password", oldPw);
+        oldPanel.IsVisible = requireOldPassword;
+        body.Children.Add(oldPanel);
+        body.Children.Add(Labeled("New master password", new1));
+        body.Children.Add(Labeled("Confirm new master password", new2));
         body.Children.Add(error);
 
         var row = new StackPanel

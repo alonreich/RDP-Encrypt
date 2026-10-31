@@ -69,13 +69,14 @@ In version 2.0.0, RDP Vault incorporates a **fully embedded, self-contained nati
 - **Zero Cleartext Credentials on Disk / Zero Clipboard Exposure**: Passwords remain encrypted in RAM via `VaultMemoryGuard` until the exact moment of connection, decrypting directly in memory into FreeRDP's native NLA structures and wiped immediately from RAM (`Array.Clear`). Clipboard redirection defaults to disabled (`redirectclipboard = 0`), preventing remote data leakage to Android clipboards or IME caches.
 - **Mobile TPM Equivalent (Hardware Root of Trust)**: Master keys are sealed inside the phone's hardware Secure Element (StrongBox Keymaster) or ARM TrustZone TEE and released exclusively by Class 3 Strong Biometrics (Fingerprint / 3D Face Unlock) bound through `BiometricPrompt.CryptoObject`. Keys cannot be exported even from rooted devices. Adding a new biometric enrollee cancels the seal intentionally, prompting master password verification to re-seal.
 - **Mobile Input Controls & Virtual Trackpad**:
-  - **Relative Virtual Trackpad (Default)**: Phone screen functions as a precision laptop trackpad controlling an on-screen mouse pointer with smooth acceleration. Single tap for Left Click, two-finger tap for Right Click, and tap-and-drag for selecting text or moving windows.
-  - **One-Shot Click Flipper**: Top toolbar button (`[🖱 Left / Right Click]`) switches to an armed Right Click state in amber; the next tap/click executes a right-click and auto-reverts to Left Click.
-  - **Direct Touch Mode**: Tap directly on remote UI elements with instant coordinate mapping.
-  - **Smart-Collapsing Toolbar**: Top controls (`[Mode]` → `[Click Flipper]` → `[Keyboard]` → `[Keys]` → `[Disconnect]`) auto-collapse after 3.5s into a sleek top mini-tab (`[ ☰ ]`) to avoid blocking remote desktop windows.
-  - **Zoomed-In Edge Auto-Scrolling**: When zoomed in (`> 1.05x`), moving the pointer within 28dp of any screen edge smoothly pans the desktop, strictly stopping at physical remote boundaries.
-  - **Soft Keyboard & Modifier Drawer**: Integrated soft keyboard with an expandable modifier drawer providing one-tap access to Ctrl, Alt, Shift, Win, Esc, Tab, Enter, Backspace, Delete, Ctrl+Alt+Del, and F1–F12 keys.
-  - **Physical Mouse & Keyboard Forwarding**: Bluetooth and USB mice (left, right, middle click, scroll wheel) and physical keyboards forward directly 1:1 to the remote machine.
+  - **Relative Virtual Trackpad (Default)**: Phone screen works like a laptop trackpad for an on-screen pointer. Cursor speed follows the zoom level, so the same finger movement moves the pointer the same visible distance at 1x and 5x. Tap = left click, two-finger tap or long press = right click, tap-then-slide = drag.
+  - **Click Flipper**: The toolbar pill reads `Tap = Left`; tapping it arms one right click (`Tap = Right ●`, amber). While armed the toolbar stays open and, in Trackpad mode, an amber **R** badge rides on the cursor. The next tap right-clicks and the pill reverts.
+  - **Direct Touch Mode**: Tap directly on remote UI elements. The mouse button is pressed only once a touch is clearly a tap or a one-finger drag, so pinch, pan and two-finger gestures never click or drag on the PC.
+  - **Movable, Collapsing Toolbar**: Top controls (`[Mode]` → `[Tap = Left/Right]` → `[⌨ Keyboard]` → `[☰ Keys]` → `[?]` → `[✕ Disconnect]`) collapse after 4.5s into a 72×48dp `⌨ ☰` handle. Drag the handle sideways to move it off whatever remote window title bar or tabs you need; the position is remembered. Short status hints appear under the toolbar instead of Android toasts at the bottom.
+  - **Two-Finger Scrolling**: Two-finger vertical drag scrolls the remote page smoothly (one wheel notch per ~28dp). When zoomed in, the drag pans the view first and scrolls the page once the view reaches its edge.
+  - **Zoomed-In Edge Auto-Pan**: When zoomed in, holding the pointer within 36dp of a screen edge pans the view at a steady, capped speed that does not grow with zoom.
+  - **Soft Keyboard & Keys Bar**: The on-screen keyboard sends every keystroke immediately (no held-back "composing" words) and never switches to a full-screen text box in landscape. The keys bar (48dp, 40dp keys) starts with Esc, Tab, Ctrl, Alt, Shift, Win and Ctrl+Alt+Del, then arrows and Del; F1–F12 fold behind `Fn ▸`. With Ctrl / Alt / Win latched, letters typed on the on-screen keyboard go out as real shortcuts (Ctrl+C, Alt+F4, Win+R). `Auto ⌨ Off/On` controls whether tapping a text cursor opens the keyboard automatically (off by default).
+  - **Physical Mouse & Keyboard Forwarding**: Bluetooth and USB mice (left, right, middle click, scroll wheel) forward 1:1. Physical keyboards send real key-down / key-up scancodes, so held modifiers, shortcuts (Ctrl+C, Alt+Tab) and key repeat work like on a PC.
   - **Pinch-to-Zoom & Pan**: Smooth two-finger pinch-zoom and pan navigation across the complete remote desktop.
   - **Disconnect Confirmation Guard**: Android Back gesture presents a confirmation dialog to prevent accidental session drops.
   - **Haptic Feedback**: Crisp tactile response on mouse clicks and modifier drawer toggles.
@@ -109,17 +110,17 @@ Set-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server\W
 |---|---|---|
 | **Move Cursor** | Drag one finger across screen | Cursor moves to touch location |
 | **Left Click** | Single tap | Single tap |
-| **Right Click** | Two-finger tap (or arm Click Flipper) | Long press (or arm Click Flipper) |
-| **One-Shot Click Flipper** | Tap `[🖱 Left / Right Click]` on top bar to arm Right Click (amber); next tap right-clicks and auto-reverts to Left Click | Same |
-| **Drag & Select** | Double-tap and drag | Long press and drag |
-| **Scroll Wheel** | Slide one finger along right edge | Two-finger vertical drag |
+| **Right Click** | Two-finger tap or long press (or arm the Click Flipper) | Two-finger tap or long press (or arm the Click Flipper) |
+| **Click Flipper** | Tap `Tap = Left` on the toolbar to arm one right click (`Tap = Right ●`, amber, R badge on the cursor); the next tap right-clicks and it reverts | Same (the toolbar stays open while armed) |
+| **Drag & Select** | Tap, then slide | Touch and slide one finger |
+| **Scroll Wheel** | Two-finger vertical drag | Two-finger vertical drag |
 | **Zoom Canvas** | Two-finger pinch / spread | Two-finger pinch / spread |
-| **Pan Canvas** | Two-finger drag (or edge auto-scroll when cursor hits bezel) | Two-finger drag |
-| **Edge Auto-Scroll** | When zoomed in, move cursor within 28dp of bezel to auto-pan with physical border clamping | N/A |
-| **Smart Toolbar** | Top bar auto-collapses after 3.5s into top mini-tab `[ ☰ ]`; tap tab to expand | Same |
-| **Modifier Keys** | Tap `[☰ Keys]` to open drawer for Ctrl, Alt, Shift, Win, Esc, Tab, Ctrl+Alt+Del, F1-F12 | Same |
-| **Keyboard** | Tap `[⌨ Keyboard]` to toggle Android soft keyboard | Same |
-| **Physical Mouse & Keys** | Native Bluetooth/USB mouse clicks, wheel scrolling, and physical keys forwarded 1:1 | Same |
+| **Pan Canvas** | Two-finger drag when zoomed in (or edge auto-pan) | Two-finger drag when zoomed in (or edge auto-pan while dragging) |
+| **Edge Auto-Pan** | When zoomed in, keep the cursor within 36dp of an edge; steady speed at any zoom | While dragging near an edge |
+| **Toolbar** | Collapses after 4.5s into a `⌨ ☰` handle; tap to expand, drag sideways to move (remembered) | Same |
+| **Keys Bar** | Tap `[☰ Keys]`: Esc, Tab, Ctrl, Alt, Shift, Win, Ctrl+Alt+Del, arrows, Del, `Fn ▸` (F1-F12), `Auto ⌨` | Same |
+| **Keyboard** | Tap `[⌨ Keyboard]`. Auto-open on text cursors is off unless `Auto ⌨ On` is set in the keys bar | Same |
+| **Physical Mouse & Keys** | Bluetooth/USB mouse clicks and wheel forwarded 1:1; physical keys sent as real key down/up | Same |
 | **Disconnect Guard** | Back button triggers confirmation dialog: *"Disconnect Remote Desktop?"* | Same |
 
 ### Developer Sideloading via ADB (Optional)

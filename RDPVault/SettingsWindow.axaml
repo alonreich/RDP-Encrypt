@@ -16,24 +16,9 @@
         <Style Selector="TextBox:focus /template/ Border">
             <Setter Property="BorderBrush" Value="#005FB8"/>
         </Style>
+        <!-- Shared button look lives in App.axaml; only the padding differs here. -->
         <Style Selector="Button">
-            <Setter Property="Background" Value="#1A1A1E"/>
-            <Setter Property="Foreground" Value="#EDEDED"/>
-            <Setter Property="BorderBrush" Value="#2E2E35"/>
-            <Setter Property="CornerRadius" Value="4"/>
             <Setter Property="Padding" Value="14,8"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="Cursor" Value="Hand"/>
-        </Style>
-        <Style Selector="Button:pointerover /template/ ContentPresenter">
-            <Setter Property="Background" Value="#2A2A30"/>
-        </Style>
-        <Style Selector="Button.Accent">
-            <Setter Property="Background" Value="#005FB8"/>
-            <Setter Property="BorderBrush" Value="#006CD0"/>
-        </Style>
-        <Style Selector="Button.Accent:pointerover /template/ ContentPresenter">
-            <Setter Property="Background" Value="#006CD0"/>
         </Style>
         <Style Selector="CheckBox">
             <Setter Property="Foreground" Value="#EDEDED"/>
@@ -70,6 +55,7 @@
                         <!-- Windows Hello -->
                         <StackPanel Spacing="6">
                             <TextBlock Classes="h" Text="Windows Hello quick unlock"/>
+                            <TextBlock Classes="hint" Text="Applies immediately - not affected by Save or Cancel." Foreground="#8AB4F8"/>
                             <TextBlock Classes="hint" Text="Binds this PC so you can unlock with fingerprint, face or PIN instead of typing the master password. The key never leaves this machine's TPM."/>
                             <StackPanel Orientation="Horizontal" Spacing="10">
                                 <Button Name="BtnToggleHello" Content="Enable quick unlock" Click="BtnToggleHello_Click"
@@ -83,6 +69,7 @@
                         <!-- Master Password & Recovery -->
                         <StackPanel Spacing="8">
                             <TextBlock Classes="h" Text="Master password and emergency recovery"/>
+                            <TextBlock Classes="hint" Text="Applies immediately - not affected by Save or Cancel." Foreground="#8AB4F8"/>
                             <TextBlock Name="TxtRecoveryStatus" Classes="hint" Text=""/>
                             <StackPanel Orientation="Horizontal" Spacing="10">
                                 <Button Name="BtnChangePassword" Content="Change master password" Click="BtnChangePassword_Click"
@@ -210,7 +197,7 @@
 
         <Border Grid.Row="2" Background="#141417" BorderBrush="#2E2E35" BorderThickness="0,1,0,0" Padding="24,14">
             <Grid ColumnDefinitions="*,Auto">
-                <TextBlock Grid.Column="0" Name="TxtError" Foreground="#E83030" FontSize="12" IsVisible="False"
+                <TextBlock Grid.Column="0" Name="TxtError" Foreground="#FF6B6B" FontSize="12" IsVisible="False"
                            TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,12,0"/>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
                     <Button Name="BtnCancel" Content="Cancel" Click="BtnCancel_Click" IsCancel="True"

@@ -8,24 +8,9 @@
         Topmost="True">
 
     <Window.Styles>
+        <!-- Shared button look lives in App.axaml; only the padding differs here. -->
         <Style Selector="Button">
-            <Setter Property="Background" Value="#1A1A1E"/>
-            <Setter Property="Foreground" Value="#EDEDED"/>
-            <Setter Property="BorderBrush" Value="#2E2E35"/>
-            <Setter Property="CornerRadius" Value="4"/>
             <Setter Property="Padding" Value="16,10"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="Cursor" Value="Hand"/>
-        </Style>
-        <Style Selector="Button:pointerover /template/ ContentPresenter">
-            <Setter Property="Background" Value="#2A2A30"/>
-        </Style>
-        <Style Selector="Button.Accent">
-            <Setter Property="Background" Value="#005FB8"/>
-            <Setter Property="BorderBrush" Value="#006CD0"/>
-        </Style>
-        <Style Selector="Button.Accent:pointerover /template/ ContentPresenter">
-            <Setter Property="Background" Value="#006CD0"/>
         </Style>
     </Window.Styles>
 

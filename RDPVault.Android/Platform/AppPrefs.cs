@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using Android.Content;
 
 namespace RDPVault.Android.Platform;
@@ -14,6 +14,8 @@ public static class AppPrefs
     public const string KeyLastVaultChangeUtcTicks = "last_vault_change_utc_ticks";
     public const string KeyBackupReminderDismissedTicks = "backup_reminder_dismissed_ticks";
     public const string KeyHasSeenGestureHelp = "has_seen_gesture_help";
+    public const string KeyAutoKeyboardOnText = "session_auto_keyboard_on_text";
+    public const string KeySessionToolbarOffset = "session_toolbar_offset";
 
     private static ISharedPreferences? Store
     {

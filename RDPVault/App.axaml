@@ -6,5 +6,51 @@
 
     <Application.Styles>
         <FluentTheme />
+
+        <!-- Shared button styles for every window and the code-built dialogs (Dialogs.cs). -->
+        <Style Selector="Button">
+            <Setter Property="Background" Value="#1A1A1E"/>
+            <Setter Property="Foreground" Value="#EDEDED"/>
+            <Setter Property="BorderBrush" Value="#2E2E35"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="4"/>
+            <Setter Property="Padding" Value="12,8"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Cursor" Value="Hand"/>
+        </Style>
+        <Style Selector="Button:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="#2A2A30"/>
+            <Setter Property="BorderBrush" Value="#454550"/>
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+        </Style>
+        <Style Selector="Button.Accent">
+            <Setter Property="Background" Value="#005FB8"/>
+            <Setter Property="BorderBrush" Value="#006CD0"/>
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+        </Style>
+        <Style Selector="Button.Accent:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="#006CD0"/>
+            <Setter Property="BorderBrush" Value="#007AE8"/>
+        </Style>
+        <Style Selector="Button.Danger">
+            <Setter Property="Background" Value="#B80000"/>
+            <Setter Property="BorderBrush" Value="#D00000"/>
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+        </Style>
+        <Style Selector="Button.Danger:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="#D00000"/>
+            <Setter Property="BorderBrush" Value="#E81010"/>
+        </Style>
+        <Style Selector="Button.Link">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Foreground" Value="#8AB4F8"/>
+            <Setter Property="FontWeight" Value="Normal"/>
+            <Setter Property="Padding" Value="2"/>
+        </Style>
+        <Style Selector="Button.Link:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="#B5CEFA"/>
+        </Style>
     </Application.Styles>
 </Application>

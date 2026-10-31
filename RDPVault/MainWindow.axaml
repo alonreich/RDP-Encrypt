@@ -14,53 +14,6 @@
         FontFamily="Inter, Arial">
 
     <Window.Styles>
-        <Style Selector="Button">
-            <Setter Property="Background" Value="#1A1A1E"/>
-            <Setter Property="Foreground" Value="#EDEDED"/>
-            <Setter Property="BorderBrush" Value="#2E2E35"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="CornerRadius" Value="4"/>
-            <Setter Property="Padding" Value="12,8"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Transitions">
-                <Transitions>
-                    <BrushTransition Property="Background" Duration="0:0:0.2"/>
-                    <BrushTransition Property="BorderBrush" Duration="0:0:0.2"/>
-                </Transitions>
-            </Setter>
-        </Style>
-        <Style Selector="Button:pointerover /template/ ContentPresenter">
-            <Setter Property="Background" Value="#2A2A30"/>
-            <Setter Property="BorderBrush" Value="#454550"/>
-        </Style>
-        <Style Selector="Button.Accent">
-            <Setter Property="Background" Value="#005FB8"/>
-            <Setter Property="BorderBrush" Value="#006CD0"/>
-            <Setter Property="Foreground" Value="White"/>
-        </Style>
-        <Style Selector="Button.Accent:pointerover /template/ ContentPresenter">
-            <Setter Property="Background" Value="#006CD0"/>
-            <Setter Property="BorderBrush" Value="#007AE8"/>
-        </Style>
-        <Style Selector="Button.Danger">
-            <Setter Property="Background" Value="#B80000"/>
-            <Setter Property="BorderBrush" Value="#D00000"/>
-        </Style>
-        <Style Selector="Button.Danger:pointerover /template/ ContentPresenter">
-            <Setter Property="Background" Value="#D00000"/>
-        </Style>
-        <Style Selector="Button.Link">
-            <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="Foreground" Value="#8AB4F8"/>
-            <Setter Property="FontWeight" Value="Normal"/>
-            <Setter Property="Padding" Value="2"/>
-            <Setter Property="Cursor" Value="Hand"/>
-        </Style>
-        <Style Selector="Button.Link:pointerover /template/ ContentPresenter">
-            <Setter Property="Background" Value="Transparent"/>
-        </Style>
         <Style Selector="TextBox">
             <Setter Property="Background" Value="#141417"/>
             <Setter Property="BorderBrush" Value="#2E2E35"/>
@@ -175,18 +128,26 @@
                             <Border Background="#121215" BorderBrush="#2E2E35" BorderThickness="1"
                                     CornerRadius="6" Padding="16">
                                 <StackPanel Spacing="12">
-                                    <TextBlock Text="{Binding Name}" FontSize="18" FontWeight="Bold" Foreground="#FFFFFF"
-                                               TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}"/>
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="{Binding Name}" FontSize="18" FontWeight="Bold" Foreground="#FFFFFF"
+                                                   TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}"/>
+                                        <TextBlock Text="{Binding CardSubtitle}" FontSize="12" Foreground="#A8A8B3"
+                                                   TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding CardSubtitle}"/>
+                                    </StackPanel>
                                     <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                                         <Button Content="Connect" Classes="Accent" Click="BtnConnect_Click" Tag="{Binding .}"
                                                 VerticalAlignment="Center" VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
-                                                AutomationProperties.Name="Connect to Remote Desktop"/>
+                                                AutomationProperties.Name="{Binding Name, StringFormat='Connect to {0}'}"/>
+                                        <Button Content="Shortcut" Click="BtnShortcut_Click" Tag="{Binding .}"
+                                                VerticalAlignment="Center" VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
+                                                ToolTip.Tip="Create a desktop shortcut that connects in one click"
+                                                AutomationProperties.Name="{Binding Name, StringFormat='Create desktop shortcut for {0}'}"/>
                                         <Button Content="Edit" Click="BtnEdit_Click" Tag="{Binding .}"
                                                 VerticalAlignment="Center" VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
-                                                AutomationProperties.Name="Edit Profile"/>
+                                                AutomationProperties.Name="{Binding Name, StringFormat='Edit {0}'}"/>
                                         <Button Content="Delete" Classes="Danger" Click="BtnDelete_Click" Tag="{Binding .}"
                                                 VerticalAlignment="Center" VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
-                                                AutomationProperties.Name="Delete Profile"/>
+                                                AutomationProperties.Name="{Binding Name, StringFormat='Delete {0}'}"/>
                                     </StackPanel>
                                 </StackPanel>
                             </Border>
@@ -198,12 +159,12 @@
             <Grid Grid.Row="4" Margin="0,16,0,0" ColumnDefinitions="Auto,*">
                 <Button Grid.Column="0" Name="BtnAddProfile" Content="+ Add Profile" Click="BtnAddProfile_Click"
                         AutomationProperties.Name="Add New Connection Profile"/>
-                <TextBlock Grid.Column="1" Name="TxtStatus" Text="" FontSize="12" Foreground="#D0E2FF"
-                           HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="520"/>
+                <TextBlock Grid.Column="1" Name="TxtStatus" Text="" FontSize="12" Foreground="#D0E2FF" Margin="12,0,0,0"
+                           HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
             </Grid>
         </Grid>
 
-        <!-- ================= TACTICAL LAUNCH & WOL PROGRESS OVERLAY ================= -->
+        <!-- ================= LAUNCH & WOL PROGRESS OVERLAY (doubles as the failure panel) ================= -->
         <Border Name="OverlayLaunch" Background="#E00A0A0C" IsVisible="False" ZIndex="200">
             <Border Background="#141417" BorderBrush="#2E2E35" BorderThickness="1" CornerRadius="8"
                     Width="460" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="24">
@@ -222,7 +183,7 @@
                                    HorizontalAlignment="Right" IsVisible="False"/>
                     </StackPanel>
 
-                    <!-- Tactical step details -->
+                    <!-- Step details / failure reason -->
                     <Border Background="#0E0E10" BorderBrush="#24242A" BorderThickness="1" CornerRadius="4" Padding="12,10">
                         <Grid ColumnDefinitions="Auto,*">
                             <TextBlock Text="▶ " FontSize="12" Foreground="#007AE8" VerticalAlignment="Top"/>
@@ -237,7 +198,11 @@
                                 Click="BtnSkipStage_Click" IsVisible="False" Margin="0,0,8,0"
                                 VerticalAlignment="Center" VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
                                 AutomationProperties.Name="Skip wait and proceed"/>
-                        <TextBlock Name="TxtLaunchSubStatus" Grid.Column="1" Text="" FontSize="11" Foreground="#6A6A73"
+                        <Button Grid.Column="0" Name="BtnRetryLaunch" Content="Retry" Classes="Accent"
+                                Click="BtnRetryLaunch_Click" IsVisible="False" Margin="0,0,8,0"
+                                VerticalAlignment="Center" VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
+                                AutomationProperties.Name="Retry connection"/>
+                        <TextBlock Name="TxtLaunchSubStatus" Grid.Column="1" Text="" FontSize="11" Foreground="#8A8A93"
                                    VerticalAlignment="Center" TextWrapping="Wrap"/>
                         <Button Grid.Column="2" Name="BtnCancelLaunch" Content="Cancel" Click="BtnCancelLaunch_Click"
                                 VerticalAlignment="Center" VerticalContentAlignment="Center" HorizontalContentAlignment="Center"

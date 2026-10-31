@@ -531,6 +531,9 @@ public partial class MainView : UserControl
 
     private void SetupPasswordToggle(TextBox tb, Button btn)
     {
+        // Policy (project_structure.txt SECTION 33.B.2): password fields stay permanently masked.
+        // The reveal buttons are kept in the layout only so existing references compile; they are never shown.
+        btn.IsVisible = false;
         btn.Click += (_, _) =>
         {
             if (tb.PasswordChar == '\0')

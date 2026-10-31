@@ -13,6 +13,11 @@ public partial class MainWindow : Window
     private bool _busy;
     private bool _closing;
     private System.Threading.CancellationTokenSource? _connectCts;
+    private RdpProfile? _failedProfile;
+    private bool _failedFromShortcut;
+
+    private static readonly Avalonia.Media.IBrush StatusBrush = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#D0E2FF"));
+    private static readonly Avalonia.Media.IBrush StatusErrorBrush = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#FF6B6B"));
 
     public MainWindow()
     {
@@ -36,7 +41,7 @@ public partial class MainWindow : Window
 
         RdpLauncher.SessionStarted += name => Dispatcher.UIThread.Post(() => SetStatus($"Connecting to {name}..."));
         RdpLauncher.SessionEnded += status => Dispatcher.UIThread.Post(() => SetStatus(status));
-        RdpLauncher.LaunchFailed += msg => Dispatcher.UIThread.Post(() => SetStatus(msg));
+        RdpLauncher.LaunchFailed += msg => Dispatcher.UIThread.Post(() => SetStatus(msg, isError: true));
 
         TxtSearch.TextChanged += (_, _) => RefreshProfiles();
 
@@ -44,6 +49,7 @@ public partial class MainWindow : Window
                    RoutingStrategies.Tunnel, handledEventsToo: true);
         AddHandler(InputElement.KeyDownEvent, (_, _) => SessionManager.Current.Touch(),
                    RoutingStrategies.Tunnel, handledEventsToo: true);
+        AddHandler(InputElement.KeyDownEvent, OnOverlayKeyDown, RoutingStrategies.Tunnel);
 
         _uiTimer.Tick += (_, _) => UpdateIdleReadout();
         _uiTimer.Start();
@@ -146,9 +152,13 @@ public partial class MainWindow : Window
         }
     }
 
-    private void SetStatus(string text)
+    private void SetStatus(string text) => SetStatus(text, isError: false);
+
+    private void SetStatus(string text, bool isError)
     {
         TxtStatus.Text = text;
+        TxtStatus.Foreground = isError ? StatusErrorBrush : StatusBrush;
+        ToolTip.SetTip(TxtStatus, string.IsNullOrEmpty(text) ? null : text);
     }
 
     private void ShowWarning(string? text)
@@ -173,7 +183,25 @@ public partial class MainWindow : Window
         TxtIdle.Text = $"{sessions}locks in {(int)left.TotalMinutes:00}:{left.Seconds:00}";
     }
 
-    private void OnLocked() => Dispatcher.UIThread.Post(() => { UpdateUIState(); SetStatus("Vault locked."); });
+    private void OnLocked() => Dispatcher.UIThread.Post(() =>
+    {
+        // Editors, Settings and dialogs hold decrypted vault data; they must not outlive the lock,
+        // and the user must be told that whatever was open in them was not saved.
+        bool hadOpenWindows = false;
+        foreach (var owned in OwnedWindows.ToList())
+        {
+            hadOpenWindows = true;
+            owned.Close();
+        }
+
+        UpdateUIState();
+        SetStatus("Vault locked.");
+        if (hadOpenWindows)
+        {
+            TxtLockStatus.Text = "The vault locked while a window was open. Unsaved changes in it were discarded.";
+            TxtLockStatus.IsVisible = true;
+        }
+    });
     private void OnUnlocked() => Dispatcher.UIThread.Post(() => { UpdateUIState(); SetStatus("Vault unlocked."); });
 
     private void OnShowRequested() => Dispatcher.UIThread.Post(() =>
@@ -214,7 +242,7 @@ public partial class MainWindow : Window
         string pwd = TxtPassword.Text ?? "";
         if (pwd.Length == 0) return;
 
-        SetBusy(true, "Deriving encryption key via Argon2id (64 MiB RAM, 3 iterations)...");
+        SetBusy(true, "Unlocking...");
         try
         {
             await Task.Run(() => mgr.UnlockWithPassword(pwd));
@@ -239,7 +267,7 @@ public partial class MainWindow : Window
         string? password = await Dialogs.CreateVaultAsync(this);
         if (string.IsNullOrEmpty(password)) return;
 
-        SetBusy(true, "Generating encryption keys via Argon2id & AES-256-GCM...");
+        SetBusy(true, "Creating your vault...");
         string recoveryCode;
         try
         {
@@ -263,7 +291,7 @@ public partial class MainWindow : Window
         string? code = await Dialogs.AskRecoveryCodeAsync(this);
         if (string.IsNullOrWhiteSpace(code)) return;
 
-        SetBusy(true, "Verifying Crockford-Base32 Recovery Code via Argon2id...");
+        SetBusy(true, "Checking your Recovery Code...");
         try
         {
             bool ok = await Task.Run(() => SessionManager.Current.UnlockWithRecoveryCode(code));
@@ -343,7 +371,7 @@ public partial class MainWindow : Window
         Show();
         Activate();
 
-        SetBusy(true, "Awaiting Windows Hello biometric/PIN signature verification...");
+        SetBusy(true, "Waiting for Windows Hello...");
         try
         {
             bool ok = await SessionManager.Current.UnlockWithHelloAsync();
@@ -394,36 +422,57 @@ public partial class MainWindow : Window
 
     private async void BtnSettings_Click(object? sender, RoutedEventArgs e)
     {
+        if (_busy) return;
         SessionManager.Current.Touch();
-        await new SettingsWindow().ShowDialog(this);
+        bool saved = await new SettingsWindow().ShowDialog<bool>(this);
         SystemPromptFocus.SetOwner(TryGetPlatformHandle()?.Handle ?? IntPtr.Zero);
+        if (!SessionManager.Current.IsUnlocked) return;
         UpdateUIState();
-        SetStatus("Settings updated.");
+        if (saved) SetStatus("Settings saved.");
     }
 
     private async void BtnAddProfile_Click(object? sender, RoutedEventArgs e)
     {
+        if (_busy) return;
         SessionManager.Current.Touch();
         var editor = new ProfileEditorWindow();
-        if (await editor.ShowDialog<bool>(this) && SessionManager.Current.Payload != null)
+        if (!await editor.ShowDialog<bool>(this)) return;
+        var payload = SessionManager.Current.Payload;
+        if (payload == null) return;
+
+        payload.Profiles.Add(editor.Profile);
+        if (!await SaveOrReport())
         {
-            SessionManager.Current.Payload.Profiles.Add(editor.Profile);
-            await SaveOrReport();
+            payload.Profiles.Remove(editor.Profile);
             RefreshProfiles();
-            SetStatus($"Profile \"{editor.Profile.Name}\" created.");
+            SetStatus($"Profile \"{editor.Profile.Name}\" was NOT created - the vault could not be saved.", isError: true);
+            return;
         }
+        RefreshProfiles();
+        SetStatus($"Profile \"{editor.Profile.Name}\" created.");
     }
 
     private async void BtnEdit_Click(object? sender, RoutedEventArgs e)
     {
         if (sender is not Button b || b.Tag is not RdpProfile p) return;
+        if (_busy) return;
         SessionManager.Current.Touch();
 
         var editor = new ProfileEditorWindow(p);
         if (!await editor.ShowDialog<bool>(this)) return;
+        var payload = SessionManager.Current.Payload;
+        if (payload == null) return;
 
+        var before = p.Clone();
         editor.ApplyTo(p);
-        await SaveOrReport();
+        if (!await SaveOrReport())
+        {
+            int idx = payload.Profiles.IndexOf(p);
+            if (idx >= 0) payload.Profiles[idx] = before;
+            RefreshProfiles();
+            SetStatus($"Changes to \"{before.Name}\" were NOT saved - the vault could not be written.", isError: true);
+            return;
+        }
         RefreshProfiles();
         SetStatus($"Profile \"{p.Name}\" updated.");
     }
@@ -431,7 +480,7 @@ public partial class MainWindow : Window
     private async void BtnDelete_Click(object? sender, RoutedEventArgs e)
     {
         if (sender is not Button b || b.Tag is not RdpProfile p) return;
-        if (SessionManager.Current.Payload == null) return;
+        if (SessionManager.Current.Payload == null || _busy) return;
         SessionManager.Current.Touch();
 
         bool go = await Dialogs.ConfirmAsync(this, "Delete this profile?",
@@ -440,9 +489,18 @@ public partial class MainWindow : Window
             confirmText: "Delete", danger: true);
         if (!go) return;
 
+        var payload = SessionManager.Current.Payload;
+        if (payload == null) return;
         string removedName = string.IsNullOrWhiteSpace(p.Name) ? p.Host : p.Name;
-        SessionManager.Current.Payload.Profiles.Remove(p);
-        await SaveOrReport();
+        int index = payload.Profiles.IndexOf(p);
+        payload.Profiles.Remove(p);
+        if (!await SaveOrReport())
+        {
+            payload.Profiles.Insert(Math.Max(0, Math.Min(index, payload.Profiles.Count)), p);
+            RefreshProfiles();
+            SetStatus($"Profile \"{removedName}\" was NOT deleted - the vault could not be saved.", isError: true);
+            return;
+        }
         RefreshProfiles();
         SetStatus($"Profile \"{removedName}\" deleted.");
     }
@@ -495,6 +553,15 @@ public partial class MainWindow : Window
         _connectCts?.Dispose();
         _connectCts = new System.Threading.CancellationTokenSource();
 
+        string? failure = null;
+        void OnLaunchFailed(string msg) => failure = msg;
+        RdpLauncher.LaunchFailed += OnLaunchFailed;
+
+        _failedProfile = null;
+        BtnRetryLaunch.IsVisible = false;
+        BtnCancelLaunch.Content = "Cancel";
+        Avalonia.Automation.AutomationProperties.SetName(BtnCancelLaunch, "Cancel Connection");
+        ProgLaunch.IsVisible = true;
         TxtLaunchTitle.Text = p.EnableWol ? "WAKE-ON-LAN & CONNECT" : "CONNECTING TO REMOTE DESKTOP";
         TxtLaunchTarget.Text = $"{p.Name}  ·  {p.DisplayHost}";
         ProgLaunch.IsIndeterminate = true;
@@ -505,7 +572,9 @@ public partial class MainWindow : Window
         TxtLaunchSubStatus.Text = "";
         BtnCancelLaunch.IsEnabled = true;
         OverlayLaunch.IsVisible = true;
+        MainPanel.IsEnabled = false;
         _busy = true;
+        BtnCancelLaunch.Focus();
 
         void OnProgress(LaunchProgressUpdate u)
         {
@@ -597,28 +666,32 @@ public partial class MainWindow : Window
         }
         catch (OperationCanceledException)
         {
+            failure = null;
             SetStatus($"Connection to {p.Name} cancelled.");
             if (fromShortcut) BringToForeground();
         }
         catch (Exception ex)
         {
-            SetStatus($"Connection failed: {ex.Message}");
-            if (fromShortcut) BringToForeground();
+            failure = $"Connection failed: {ex.Message}";
+            SetStatus(failure, isError: true);
         }
         finally
         {
+            RdpLauncher.LaunchFailed -= OnLaunchFailed;
             _busy = false;
             BtnSkipStage.IsVisible = false;
-            if (!fromShortcut)
-            {
-                await Task.Delay(350);
-                OverlayLaunch.IsVisible = false;
-            }
-            else
-            {
-                OverlayLaunch.IsVisible = false;
-            }
         }
+
+        // Cancelling is the user's own choice; any other failure keeps the overlay up with the reason.
+        bool cancelled = _connectCts.IsCancellationRequested;
+        if (!launched && failure != null && !cancelled)
+        {
+            ShowLaunchFailure(p, failure, fromShortcut);
+            return;
+        }
+
+        if (!fromShortcut) await Task.Delay(350);
+        HideLaunchOverlay();
 
         if (launched && connectionVerified)
         {
@@ -649,6 +722,51 @@ public partial class MainWindow : Window
         }
     }
 
+    private void ShowLaunchFailure(RdpProfile p, string reason, bool fromShortcut)
+    {
+        _failedProfile = p;
+        _failedFromShortcut = fromShortcut;
+        TxtLaunchTitle.Text = "CONNECTION FAILED";
+        TxtLaunchStep.Text = reason;
+        TxtLaunchSubStatus.Text = "";
+        TxtLaunchCountdown.IsVisible = false;
+        ProgLaunch.IsVisible = false;
+        BtnSkipStage.IsVisible = false;
+        BtnRetryLaunch.IsVisible = true;
+        BtnCancelLaunch.Content = "Close";
+        BtnCancelLaunch.IsEnabled = true;
+        Avalonia.Automation.AutomationProperties.SetName(BtnCancelLaunch, "Close");
+        OverlayLaunch.IsVisible = true;
+        MainPanel.IsEnabled = false;
+        if (fromShortcut) BringToForeground();
+        BtnRetryLaunch.Focus();
+    }
+
+    private void HideLaunchOverlay()
+    {
+        OverlayLaunch.IsVisible = false;
+        MainPanel.IsEnabled = true;
+        ProgLaunch.IsVisible = true;
+        BtnRetryLaunch.IsVisible = false;
+        _failedProfile = null;
+    }
+
+    private async void BtnRetryLaunch_Click(object? sender, RoutedEventArgs e)
+    {
+        if (_failedProfile is not { } p) return;
+        bool fromShortcut = _failedFromShortcut;
+        HideLaunchOverlay();
+        await ValidateAndLaunchProfileAsync(p, fromShortcut);
+    }
+
+    private void OnOverlayKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Escape || !OverlayLaunch.IsVisible) return;
+        e.Handled = true;
+        if (_failedProfile != null) HideLaunchOverlay();
+        else if (BtnCancelLaunch.IsEnabled) BtnCancelLaunch_Click(BtnCancelLaunch, new RoutedEventArgs());
+    }
+
     private void BtnSkipStage_Click(object? sender, RoutedEventArgs e)
     {
         BtnSkipStage.IsEnabled = false;
@@ -657,6 +775,11 @@ public partial class MainWindow : Window
 
     private void BtnCancelLaunch_Click(object? sender, RoutedEventArgs e)
     {
+        if (_failedProfile != null)
+        {
+            HideLaunchOverlay();
+            return;
+        }
         BtnCancelLaunch.IsEnabled = false;
         TxtLaunchStep.Text = "Cancelling connection...";
         _connectCts?.Cancel();
@@ -665,6 +788,7 @@ public partial class MainWindow : Window
     private async void BtnShortcut_Click(object? sender, RoutedEventArgs e)
     {
         if (sender is not Button b || b.Tag is not RdpProfile p) return;
+        if (_busy) return;
         SessionManager.Current.Touch();
 
         var result = ShortcutGenerator.CreateDesktopShortcut(p, overwrite: false);
@@ -677,16 +801,17 @@ public partial class MainWindow : Window
             result = ShortcutGenerator.CreateDesktopShortcut(p, overwrite: true);
         }
 
-        SetStatus(result.Message);
+        SetStatus(result.Message, isError: !result.Ok);
         if (!result.Ok && result.Message != "exists")
             await Dialogs.MessageAsync(this, "Shortcut not created", result.Message, isError: true);
     }
 
-    private async Task SaveOrReport()
+    private async Task<bool> SaveOrReport()
     {
-        if (SessionManager.Current.TrySave(out string? error)) return;
+        if (SessionManager.Current.TrySave(out string? error)) return true;
         await Dialogs.MessageAsync(this, "Changes were not saved",
-            error ?? "The vault could not be saved.", isError: true);
+            (error ?? "The vault could not be saved.") + " Your change has been undone.", isError: true);
+        return false;
     }
 
 

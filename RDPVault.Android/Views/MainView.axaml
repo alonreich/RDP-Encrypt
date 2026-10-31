@@ -219,13 +219,13 @@
                                      Background="#1C1C21" Foreground="#EDEDED" BorderBrush="#2E2E35" FontSize="14"
                                      AcceptsReturn="False" TextWrapping="Wrap"
                                      FontFamily="Consolas, Courier New, monospace"/>
-                            <Button Grid.Column="1" Name="BtnPasteRecoveryCode" Content="📋 Paste" Background="#1C1C21" Foreground="#EDEDED"
+                            <Button Grid.Column="1" Name="BtnPasteRecoveryCode" Content="📋 Paste" AutomationProperties.Name="Paste Recovery Code" MinHeight="48" Background="#1C1C21" Foreground="#EDEDED"
                                     BorderBrush="#2E2E35" BorderThickness="1" Margin="6,0,0,0"/>
                         </Grid>
                         <Grid ColumnDefinitions="*,Auto">
                             <TextBlock Grid.Column="0" Name="TxtRecoveryCharCount" Text="0 / 52 characters" FontSize="12" Foreground="#9A9AA3" VerticalAlignment="Center"/>
                             <Button Grid.Column="1" Name="BtnClearRecoveryInput" Content="Clear" Background="Transparent" Foreground="#9A9AA3"
-                                    FontSize="12" MinHeight="32" Padding="8,2"/>
+                                    FontSize="12" MinHeight="48" MinWidth="48" Padding="8,2" AutomationProperties.Name="Clear Recovery Code"/>
                         </Grid>
 
                         <TextBlock Text="NEW MASTER PASSWORD" FontSize="12" FontWeight="Bold" Foreground="#9A9AA3" LetterSpacing="1" Margin="0,4,0,0"/>
@@ -271,7 +271,7 @@
                     <TextBlock Grid.Column="0" Text="RDP VAULT" FontSize="20" FontWeight="Bold" Foreground="#FFFFFF" VerticalAlignment="Center"/>
                     <Button Grid.Column="1" Name="BtnAddProfile" Content="+ Add" Background="#005FB8" Foreground="White"
                             Margin="0,0,6,0" CornerRadius="4" MinHeight="40" Padding="14,6"/>
-                    <Button Grid.Column="2" Name="BtnSettings" Content="⚙" Background="#1C1C21" Foreground="#EDEDED"
+                    <Button Grid.Column="2" Name="BtnSettings" Content="⚙" AutomationProperties.Name="Settings" Background="#1C1C21" Foreground="#EDEDED"
                             Margin="0,0,6,0" CornerRadius="4" MinHeight="40" MinWidth="44" Padding="8,6"/>
                     <Button Grid.Column="3" Name="BtnLock" Content="Lock" Background="#2E2E35" Foreground="#EDEDED"
                             CornerRadius="4" MinHeight="40" Padding="14,6"/>
@@ -290,9 +290,9 @@
                         <TextBlock Name="TxtActiveSessionSub" Text="" IsVisible="False"/>
                     </StackPanel>
                     <Button Grid.Column="2" Name="BtnReturnToRdp" Content="Resume" Background="#005FB8" Foreground="White" CornerRadius="4"
-                            MinHeight="32" Padding="12,4" Margin="8,0,0,0" FontSize="12" FontWeight="SemiBold"/>
+                            AutomationProperties.Name="Resume remote session" MinHeight="48" Padding="12,4" Margin="8,0,0,0" FontSize="12" FontWeight="SemiBold"/>
                     <Button Grid.Column="3" Name="BtnEndActiveSession" Content="✕" Background="#2E2E35" Foreground="#EDEDED" CornerRadius="4"
-                            MinHeight="32" MinWidth="32" Padding="6,4" Margin="6,0,0,0" FontSize="12"/>
+                            AutomationProperties.Name="End remote session" MinHeight="48" MinWidth="48" Padding="6,4" Margin="6,0,0,0" FontSize="12"/>
                 </Grid>
             </Border>
 
@@ -301,8 +301,8 @@
                 <Grid ColumnDefinitions="Auto,*,Auto,Auto">
                     <TextBlock Grid.Column="0" Text="⚠ " FontSize="12" Foreground="#E8A030" VerticalAlignment="Center"/>
                     <TextBlock Grid.Column="1" Text="Vault backup recommended (export encrypted backup)" FontSize="12" Foreground="#FFE9C2" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-                    <Button Grid.Column="2" Name="BtnBackupNow" Content="Back up" Background="#5A431A" Foreground="#FFE9C2" CornerRadius="4" MinHeight="32" Padding="10,4" Margin="8,0,0,0" FontSize="12"/>
-                    <Button Grid.Column="3" Name="BtnDismissBackupReminder" Content="✕" Background="Transparent" Foreground="#9A9AA3" MinHeight="32" Padding="8,4" FontSize="12"/>
+                    <Button Grid.Column="2" Name="BtnBackupNow" Content="Back up" Background="#5A431A" Foreground="#FFE9C2" CornerRadius="4" MinHeight="48" AutomationProperties.Name="Back up vault now" Padding="10,4" Margin="8,0,0,0" FontSize="12"/>
+                    <Button Grid.Column="3" Name="BtnDismissBackupReminder" Content="✕" Background="Transparent" Foreground="#9A9AA3" MinHeight="48" MinWidth="48" Padding="8,4" AutomationProperties.Name="Dismiss backup reminder" FontSize="12"/>
                 </Grid>
             </Border>
 
@@ -310,7 +310,7 @@
             <Grid Grid.Row="3" ColumnDefinitions="*,Auto" Margin="0,0,0,12">
                 <TextBox Grid.Column="0" Name="TxtSearch" Watermark="Search connections (name, host, user, notes)..."
                          Background="#141417" Foreground="#EDEDED" BorderBrush="#2E2E35" FontSize="14"/>
-                <Button Grid.Column="1" Name="BtnClearSearch" Content="✕" Background="#141417" Foreground="#9A9AA3"
+                <Button Grid.Column="1" Name="BtnClearSearch" Content="✕" AutomationProperties.Name="Clear search" Background="#141417" Foreground="#9A9AA3"
                         BorderBrush="#2E2E35" MinWidth="46" Margin="6,0,0,0"/>
             </Grid>
 
@@ -328,7 +328,7 @@
         <Grid Name="PanelProfileEditor" RowDefinitions="Auto,*,Auto" Margin="16,52,16,16" IsVisible="False">
             <!-- The ONLY Save / Cancel pair in this screen (audit item 10 / suggestion 5) -->
             <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,12">
-                <Button Grid.Column="0" Name="BtnTopCancelProfile" Content="←" Background="#2E2E35" Foreground="#EDEDED"
+                <Button Grid.Column="0" Name="BtnTopCancelProfile" Content="←" AutomationProperties.Name="Back" Background="#2E2E35" Foreground="#EDEDED"
                         MinWidth="46" CornerRadius="4" FontSize="18"/>
                 <TextBlock Grid.Column="1" Name="TxtEditorTitle" Text="New Connection" FontSize="17" FontWeight="Bold"
                            Foreground="#FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
@@ -365,7 +365,7 @@
                                 <Button Grid.Column="1" Name="BtnToggleProfilePass" Content="👁" Background="#1C1C21" Foreground="#9A9AA3"
                                         BorderBrush="#2E2E35" MinWidth="48" Margin="6,0,0,0"/>
                             </Grid>
-                            <TextBlock Text="Visible only while editing this connection. It is never shown on the connections list and is never copied to the clipboard."
+                            <TextBlock Text="Always masked. Never shown on the connections list and never copied to the clipboard."
                                        FontSize="12" Foreground="#8A8A93" TextWrapping="Wrap"/>
                         </StackPanel>
                     </Border>
@@ -504,7 +504,7 @@
 
                     <TextBlock Name="TxtProfileError" Foreground="#FF6B6B" FontSize="13" HorizontalAlignment="Center" IsVisible="False" TextWrapping="Wrap" TextAlignment="Center"/>
 
-                    <Button Name="BtnDeleteProfile" Content="🗑 Delete Connection" Background="#B80000" Foreground="White"
+                    <Button Name="BtnDeleteProfile" Content="🗑 Delete Connection" AutomationProperties.Name="Delete connection" Background="#B80000" Foreground="White"
                             HorizontalAlignment="Center" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                             CornerRadius="6" MinWidth="220" IsVisible="False" Margin="0,10,0,0"/>
                 </StackPanel>
@@ -679,7 +679,7 @@
                         </StackPanel>
                     </Border>
 
-                    <TextBlock Name="TxtSettingsVersion" Text="" FontSize="12" Foreground="#6A6A73" HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center"/>
+                    <TextBlock Name="TxtSettingsVersion" Text="" FontSize="12" Foreground="#8A8A93" HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center"/>
                 </StackPanel>
             </ScrollViewer>
         </Grid>

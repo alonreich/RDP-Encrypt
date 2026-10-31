@@ -2,7 +2,7 @@
 PROJECT_STRUCTURE.TXT  —  RDP VAULT
 SOURCE OF TRUTH & GUIDANCE FOR ANY AI AGENT (OR HUMAN) WORKING ON THIS PROJECT
 ================================================================================
-Last updated : 2026-10-16
+Last updated : 2026-10-31
 Version      : 2026.10.16  (Windows 1.1.0, Android companion 2.0.0 Embedded FreeRDP Engine)
 Status       : Windows: production release, compiled and tested with .NET 9 SDK on Windows 10/11 x64.
                SHA-256 (compiled\RDPVault.exe): 00136a82de90aa179d144034b31c922c946879732b9898d76ca3cf3f0997e9be
@@ -12,6 +12,12 @@ Status       : Windows: production release, compiled and tested with .NET 9 SDK 
                Minimum Android is 9 (API 28); built against API 34/35 with native ABIs arm64-v8a & x86_64.
                SECTIONS 30, 31, 32 & 33 supersede all prior statements regarding external intent handoff,
                RdpAutoTypeService, and Android Accessibility Service requirements.
+               NOTE: the SHA-256 values and sizes above describe the compiled\ binaries of release
+               2026.10.16. The source changes in SECTIONS 34 & 35 are NOT in those binaries until
+               build.cmd / build-apk.cmd are run again (then update these lines).
+               SECTION 34 (Windows + Android main view UI/UX) and SECTION 35 (Android remote-session
+               input & overlays) supersede every earlier statement they contradict; superseded passages
+               are marked inline with [SUPERSEDED ...].
 
 --------------------------------------------------------------------------------
 SECTION 0 — TL;DR (READ THIS FIRST)
@@ -36,8 +42,8 @@ keys inside the device's hardware Secure Element / ARM TrustZone TEE via Android
 Keystore and StrongBox Keymaster, gated by Class 3 Strong Biometrics (fingerprint/3D face).
 It embeds a native FreeRDP (aFreeRDP) engine directly within the application,
 rendering the remote desktop to a hardware-accelerated SurfaceView with relative
-virtual trackpad, direct touch, virtual mouse wheel, haptics, and soft keyboard
-modifier drawer (Ctrl, Alt, Shift, Win, Esc, Tab, F-keys). This eliminates external
+virtual trackpad, direct touch, two-finger scrolling, haptics, and a soft keyboard
+keys bar (Esc, Tab, Ctrl, Alt, Shift, Win, Ctrl+Alt+Del, arrows, F-keys). This eliminates external
 RDP app dependencies (Microsoft Remote Desktop / aRDP) and completely purges the
 Android Accessibility Service auto-type injector, requiring zero ADB commands, zero
 accessibility permissions, and never triggering Android 13-15 "Restricted Settings".
@@ -129,7 +135,7 @@ Android APIs & Architecture:
   - AndroidX Biometric (BiometricPrompt.CryptoObject) with Class 3 Strong Biometrics.
   - Native Embedded FreeRDP Engine: P/Invoke bindings (NativeFreeRdp.cs) and in-memory parameter bridge (RdpSessionBridge.cs).
   - Interactive Session Activity (RdpSessionActivity.cs): Fullscreen SurfaceView canvas,
-    relative virtual trackpad (accelerated mouse pointer), direct touch, pinch-zoom, virtual wheel,
+    relative virtual trackpad (zoom-independent pointer speed), direct touch, pinch-zoom, two-finger scroll,
     soft keyboard IME integration, and expandable modifier drawer.
   - RdpSessionService: Bound Android ForegroundService maintaining active session status and background continuity.
   - Activity Lifecycle Synchronization: OnPause / OnResume reflective hooks into AvaloniaView.OnVisibilityChanged.
@@ -189,7 +195,7 @@ RDP_Encrypt\                       (repository root)
 │   ├── keystore.jks  RSA-2048 production release keystore.
 │   ├── Activities\
 │   │   └── RdpSessionActivity.cs  Embedded FreeRDP session UI: SurfaceView rendering, virtual trackpad,
-│   │                              direct touch, pinch-zoom/pan, virtual wheel, modifier drawer, IME input.
+│   │                              direct touch, pinch-zoom/pan, two-finger scroll, keys bar, IME input.
 │   ├── Rdp\
 │   │   ├── NativeFreeRdp.cs       P/Invoke declarations, FreeRDP native lifecycle loop, GDI callbacks.
 │   │   ├── RdpSessionBridge.cs    In-memory credential bridge, profile settings mapper, RAM zero-wiping.
@@ -581,8 +587,14 @@ MainWindow is the only persistent window and flips between:
                  must NEVER be extracted outwards or rendered as plaintext on-screen.
                  This prevents physical shoulder-surfing, screen scrapers, OS screen
                  recording, and display memory retention.
-  MainPanel    : optional warning strip, profile cards (Connect / Shortcut /
-                 Edit / Delete), live "locks in mm:ss", status line.
+  MainPanel    : optional warning strip, profile cards (name, "host:port · user"
+                 line, Connect / Shortcut / Edit / Delete), live "locks in mm:ss",
+                 status line (red for failures, full text on hover).
+  OverlayLaunch: connection / WOL / knock progress. On failure it stays up as
+                 "CONNECTION FAILED" with the full reason, Retry and Close; Esc
+                 cancels or closes it; the main panel is disabled while it shows.
+  Lock         : closes every window MainWindow owns (editor, Settings, dialogs)
+                 and says on the locked panel that unsaved changes were discarded.
 
 The status line reports real events (connecting, session closed, traces cleaned,
 locked, USB removed, shortcut results).
@@ -591,7 +603,10 @@ The warning strip tells the truth about state, e.g. "this vault has no Recovery
 Code".
 
 ProfileEditorWindow edits a CLONE and exposes ApplyTo(target), so Cancel really
-cancels and editing never changes the profile's Id.
+cancels and editing never changes the profile's Id. Cancel / Esc / close with unsaved
+edits asks "Discard changes?". A failed validation expands Advanced and focuses the
+offending field. If the vault cannot be written, MainWindow rolls the add / edit /
+delete back in memory and says so.
 Controls & validation:
   - Display name, host (space-free, required), port (1-65535).
   - Permanently masked password input (strictly omits reveal/unmask toggle).
@@ -605,7 +620,8 @@ Controls & validation:
     or unchecked per profile), Drives, Printers, Smart cards.
   - Unverified server bypass checkbox.
 
-SettingsWindow:
+SettingsWindow (ShowDialog<bool>: true only when Save succeeded; Windows Hello,
+master password and Recovery Code actions apply immediately and are labelled so):
   - Auto-lock (1-1440 minutes).
   - Master password change & Recovery Code generation / replacement.
   - Windows Hello quick unlock on/off.
@@ -618,7 +634,10 @@ SettingsWindow:
 
 Dialogs.cs: ConfirmAsync (with optional type-to-confirm), MessageAsync,
 CreateVaultAsync, ShowRecoveryCodeAsync, AskRecoveryCodeAsync,
-ChangePasswordAsync.
+ChangePasswordAsync. Every input has a persistent caption + accessible name;
+error / danger TEXT uses #FF6B6B (#B80000 is a button fill only, ~2.8:1 as text).
+Button look (Button / Accent / Danger / Link incl. hover) lives ONLY in App.axaml;
+windows override Padding, nothing else. Do not set Background on buttons in code.
 
 XAML / WinRT gotchas (do not re-learn these):
   - CheckBox has NO TextWrapping -> wrap Content in a <TextBlock>.
@@ -920,6 +939,8 @@ Resolutions for the 10 system-level audit findings and the tactical UX overlay:
       allowing the user to abort at any moment.
     - LockedPanel features an unlock ProgressBar (ProgUnlock) with KDF Argon2id derivation
       telemetry ("Deriving encryption keys with Argon2id (64 MiB)...", "Verifying hardware seal...").
+      [SUPERSEDED by SECTION 34.10: status text is now plain language - "Unlocking...",
+      "Creating your vault...", "Checking your Recovery Code...", "Waiting for Windows Hello..."]
 
  3. SELF-SABOTAGING RUNTIME ASSEMBLY DELETION (Issue 3):
     TraceCleaner previously purged `%TEMP%\.net\*` via CleanBundleResidue() inside routine
@@ -1273,8 +1294,8 @@ PASSWORD-VISIBILITY CODE.
 
          Policy, in full:
            - A remote desktop password can be TYPED and CHANGED while editing the
-             connection it belongs to, and REVEALED there with the eye toggle
-             (BtnToggleProfilePass in Views/MainView.axaml).
+             connection it belongs to. [SUPERSEDED by SECTIONS 33.B.2 / 34.8: it is
+             never REVEALED; BtnToggleProfilePass and all other eye toggles are hidden.]
            - Nowhere else in the app may a stored password be shown, copied,
              exported, logged, or placed on the clipboard. Not on connection
              cards, not in the launch overlay, not in Settings, not in a
@@ -1312,7 +1333,8 @@ PASSWORD-VISIBILITY CODE.
 
  19.B.1  (See 19.A.1 — closed as "working as designed", with the dead-end removed:
          the reveal now exists inside the profile editor and the app tells the user
-         where to find it when Auto-Type fails.)
+         where to find it when Auto-Type fails.) [SUPERSEDED by SECTION 34.8: no
+         reveal exists anywhere; the user retypes the password in the editor.]
 
  19.B.2  "END SESSION" NO LONGER LIES.
          Before: the red End Session button hid the banner and stopped a
@@ -2162,13 +2184,14 @@ SECTION 30 — COMPLETE MIGRATION OF RDPVAULT.ANDROID TO EMBEDDED FREERDP ENGINE
        * Smooth pointer acceleration with physical display pixel clamping.
      - Direct Touch:
        * Tapping screen maps directly to host X,Y coordinates via inverted matrix transformation.
-     - Virtual Mouse Wheel:
-       * Dedicated vertical edge-scroll gesture transmitting WHEEL_ROTATION PDUs to Windows host.
+     - Virtual Mouse Wheel: [SUPERSEDED by SECTION 35.7-35.8: the edge strip was never attached
+       and has been deleted; scrolling is two-finger vertical drag.]
      - Haptic Feedback:
        * Subtle vibration pulses (VibrationEffect.CreateOneShot) on clicks and drawer taps.
   3. Soft Keyboard & Modifier Drawer:
      - Collapsible modifier toolbar docked to screen edge with toggleable state:
        * Ctrl, Alt, Shift, Win (Super), Esc, Tab, Enter, Backspace, Delete, and F1-F12 keys.
+         [SUPERSEDED by SECTION 35.14 for order / layout.]
      - Full soft keyboard integration:
        * Toggles native Android InputMethodManager (IME).
        * Intercepts hardware keys and software character inputs, translating them to Windows Virtual Key (VK) codes
@@ -2274,6 +2297,7 @@ SECTION 32 — PRE-CONNECT SEQUENCING, VIEWPORT REPAIR & INTERACTIVE GESTURES (2
      - Double-tap and hold initiates Left Click Drag.
      - Two-finger quick tap (<350ms, <12px movement) issues Right Click.
      - Two-finger drag pans the viewport when zoomed in, or scrolls the virtual mouse wheel when at 1.0x fit.
+       [SUPERSEDED by SECTION 35.7: scroll is accumulated; zoomed-in drags scroll once the view hits its edge.]
   2. Virtual Pointer Confinement:
      - Pointer coordinates (_cursorX, _cursorY) are strictly clamped to [0..RemoteWidth, 0..RemoteHeight].
      - RemoteToScreen translation ensures the pointer is always rendered cleanly inside the desktop display area and never in the black margins.
@@ -2284,6 +2308,7 @@ SECTION 32 — PRE-CONNECT SEQUENCING, VIEWPORT REPAIR & INTERACTIVE GESTURES (2
   2. Anchored Modifier Drawer:
      - Modifier drawer is anchored strictly below the top pill bar with dedicated vertical margin, completely eliminating overlap.
      - Drawer hosts modifier keys (Esc, Tab, Ctrl, Alt, Shift, Win, Ctrl+Alt+Del) and a horizontally scrollable container for F1-F12 keys.
+       [SUPERSEDED by SECTION 35.14: the keys bar docks above the IME; F1-F12 fold behind "Fn".]
 
 32.E - SECURE RESUME FLOW, SMART-COLLAPSE TOOLBAR, ONE-SHOT CLICK FLIPPER & EDGE SCROLLING (2026-10-09):
   1. Zero False-Positive Session Notification & Service Lifecycle:
@@ -2303,13 +2328,15 @@ SECTION 32 — PRE-CONNECT SEQUENCING, VIEWPORT REPAIR & INTERACTIVE GESTURES (2
      - Zoom reset button completely removed; users control viewport magnification freely via pinch-to-zoom.
      - Floating toolbar auto-collapses after 3.5 seconds of inactivity into an unobtrusive top mini-tab (`[ ☰ ]`, 46x18dp)
        to avoid obstructing remote windows, taskbars, or menus. Tapping the mini-tab smoothly expands the toolbar.
+       [SUPERSEDED by SECTION 35.10-35.12: 4.5 s, 72x48dp handle, draggable sideways, stays open while right click is armed.]
   4. One-Shot Right/Left Click Flipper:
      - Located prominently on the top toolbar (avoiding clumsy cursor-attached overlays).
      - Tapping toggles to armed Right Click state (highlighted in vivid amber).
      - The next touch or click executes a remote right-click and immediately auto-reverts to Left Click (One-Shot design).
+       [SUPERSEDED by SECTION 35.10: labels "Tap = Left" / "Tap = Right ●", R badge on the trackpad cursor.]
   5. Zoomed-In Edge Auto-Scrolling:
      - When viewport is zoomed in (`_scale > 1.05f`), moving the virtual cursor within 28dp of the screen boundary triggers
-       smooth, accelerating viewport panning.
+       smooth, accelerating viewport panning. [SUPERSEDED by SECTION 35.6: 36dp zone, capped speed, no zoom multiplier.]
      - Clamped strictly to physical PC boundaries `(0..rw, 0..rh)`, preventing false scrolling past desktop borders.
   6. Back Gesture Confirmation Guard & Native Mouse Forwarding:
      - Android Back navigation intercepted with native confirmation dialog ("Disconnect Remote Desktop? [Disconnect] / [Keep Connected]").
@@ -2402,6 +2429,8 @@ SECTION 33 — OCTOBER 2026 AUDIT RESOLUTIONS & CRITICAL UX / STABILIZATION ENHA
        c) Gliding the trackpad cursor across text without clicking changes the visual cursor bitmap to I-beam but does NOT
           spurious pop-up the keyboard.
        d) Tapping away on an arrow cursor area (`SYSPTR_DEFAULT` / `0x7F00`) smoothly auto-dismisses the keyboard.
+       [SUPERSEDED by SECTION 35.13: the I-beam also shows over plain web / document text, so auto-open is now
+       OPT-IN (keys bar "Auto ⌨", AppPrefs.KeyAutoKeyboardOnText, default off).]
        e) Explicit keyboard dismissal by the user sets a cooldown timestamp, preventing the keyboard from immediately re-opening
           unless the user taps/clicks again.
 
@@ -2417,12 +2446,88 @@ SECTION 33 — OCTOBER 2026 AUDIT RESOLUTIONS & CRITICAL UX / STABILIZATION ENHA
        `zoomMultiplier = 1.0f + Max(0, _scale - 1.0f) * 1.5f`.
      - When zoomed out (`_scale == 1.0`), edge scrolling maintains a controlled base pace (`zoomMultiplier = 1.0`).
      - When zoomed in (e.g. 3x to 5x), velocity scales up to 7x, allowing users to effortlessly traverse wide desktop resolutions.
+     [SUPERSEDED by SECTION 35.6: the zoom multiplier made zoomed panning overshoot (pan is in screen px, which
+     already covers more desktop when zoomed). zoomMultiplier is fixed at 1.0; speed 1.5-12dp per frame.]
   3. Continuous Pinned Cursor Tracking:
      - In Trackpad mode (`!_directTouchMode`), `EdgeScrollStep` translates `_cursorX` and `_cursorY` synchronously with viewport
        delta panning (`actualDeltaPan / effectiveScale`).
      - The mouse cursor stays pinned to the screen bezel rather than drifting inward, continuously streaming `SendMouseMove`
        to the remote host and allowing sustained panning without frantic, repeated sideways swipe gestures.
      - Pulling the finger inward away from the edge or lifting the touch immediately stops scrolling without inertia lag.
+
+--------------------------------------------------------------------------------
+SECTION 34 — 2026-10-31 UI/UX AUDIT RESOLUTIONS (WINDOWS + ANDROID MAIN VIEW)
+--------------------------------------------------------------------------------
+  1. Lock closes every window owned by MainWindow (editor, Settings, dialogs);
+     the locked panel says unsaved changes were discarded. The editor discard
+     guard and the Recovery Code acknowledgement never block a lock-driven close.
+  2. SaveOrReport returns bool. Add / Edit / Delete roll the in-memory change
+     back when the vault cannot be written and never report success.
+  3. Launch failures keep OverlayLaunch open as a "CONNECTION FAILED" panel
+     (full reason, Retry, Close). Esc cancels / closes it; MainPanel is disabled
+     while it is up, and Edit / Delete / Shortcut / Settings honour _busy.
+  4. Error text uses #FF6B6B (>= 4.5:1). #B80000 is a button FILL only.
+  5. Profile cards: Connect / Shortcut / Edit / Delete, a host:port · user line
+     (RdpProfile.CardSubtitle, [JsonIgnore]) and per-profile accessible names.
+  6. ProfileEditorWindow asks "Discard changes?" on Cancel / Esc / close when
+     dirty; validation expands Advanced and focuses the invalid field.
+  7. SettingsWindow returns true only on Save; Hello / password / Recovery Code
+     actions are labelled "Applies immediately".
+  8. Password reveal toggles are gone (Windows) / hidden (Android
+     SetupPasswordToggle) per SECTION 33.B.2.
+  9. Dialogs.cs fields carry persistent captions + accessible names; buttons use
+     the shared App.axaml Button / Accent / Danger / Link styles. Windows keep
+     only a per-window Padding override.
+ 10. Unlock status strings are plain language (no algorithm names).
+ 11. Android MainView: icon buttons have AutomationProperties.Name; banner and
+     recovery-input buttons are at least 48dp.
+
+--------------------------------------------------------------------------------
+SECTION 35 — 2026-10-31 ANDROID REMOTE-SESSION INPUT & OVERLAY OVERHAUL (RdpSessionActivity.cs)
+--------------------------------------------------------------------------------
+Supersedes conflicting statements in SECTIONS 30, 32.C-E and 33.D-F (marked inline).
+  1. Soft keyboard reaches the PC. The hidden EditText uses VisiblePassword |
+     NoSuggestions (no held-back "composing" words) and ImeFlags NoExtractUi |
+     NoFullscreen (no full-screen text box in landscape). RdpInputConnection
+     also handles SetComposingText / FinishComposingText by diffing the composing
+     text and sending Backspace + new characters live (ApplyComposingDiff).
+  2. Shortcuts from the soft keyboard. SendTypedText sends letters / digits /
+     space as scancodes while Ctrl, Alt or Win is latched (TryMapCharToScancode),
+     otherwise as Unicode.
+  3. Direct Touch right click: the button actually pressed (_directPressButton) is
+     the one released. The old code released BUTTON1 after pressing BUTTON2.
+  4. Direct Touch never clicks during gestures. The press is deferred
+     (_directPressPending): lift without movement = click at the touch point;
+     one-finger slide > 14px = press at the start point, then drag; a second
+     finger cancels the pending press or releases an active one.
+  5. Trackpad pointer speed is divided by EffectiveScale() (fit scale x zoom), so
+     the same finger movement moves the pointer the same on-screen distance at
+     any zoom. Acceleration is 1.0 / 1.3 / 1.8 by finger speed in dp.
+  6. Edge auto-pan: 36dp zone, 1.5-12dp per 16ms frame, NO zoom multiplier.
+  7. Two-finger scroll: AccumulateTwoFingerScroll turns vertical movement into
+     wheel notches (one per 28dp, max 3 per event). Zoomed in, the drag pans
+     first and the part the viewport cannot absorb scrolls the page.
+  8-9. CreateScrollWheelBar and CreateFloatingKeyboardButton were never added to
+     the layout (dead code); both were deleted. Do not re-add an edge strip or a
+     bottom-right bubble: they cover remote scrollbars and the system tray.
+  10. Click flipper reads "Tap = Left" / "Tap = Right ●". While armed the
+     toolbar does not collapse, and Trackpad mode shows an amber "R" badge on
+     the cursor (_rightArmedBadge).
+  11. Toolbar handle can be dragged sideways (clamped to the screen); the offset
+     is stored as a fraction of screen width in AppPrefs.KeySessionToolbarOffset.
+  12. Collapsed handle is 72x48dp, 12sp, semi-transparent; toolbar pills 40dp.
+  13. Auto-opening the keyboard on an I-beam caret is opt-in (keys bar
+     "Auto ⌨ On/Off", AppPrefs.KeyAutoKeyboardOnText, default off) because the
+     I-beam also appears over plain web / document text.
+  14. Keys bar: 48dp tall, 40dp keys. Order: Esc, Tab, Ctrl, Alt, Shift, Win,
+     Ctrl+Alt+Del, arrows, Del, "Fn ▸" (F1-F12 folded), Auto ⌨, Release, Hide.
+     Fn / Auto toggles do not release latched modifiers.
+  15. ShowHint() shows a 1.8s status line under the toolbar; mode / modifier /
+     "Connected" toasts are gone.
+  16. Physical keyboards (non-virtual InputDevice) send real scancode down / up
+     via TryMapPhysicalKey (letters, digits, punctuation, F1-F12, navigation,
+     both-side Ctrl / Shift / Alt / Meta, CapsLock, Insert).
+  The first-session gesture guide lists the gestures above.
 
 --------------------------------------------------------------------------------
 END OF FILE — keep synchronized with the code.

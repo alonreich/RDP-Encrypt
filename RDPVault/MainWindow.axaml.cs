@@ -177,9 +177,14 @@ public partial class MainWindow : Window
         var mgr = SessionManager.Current;
         if (!mgr.IsUnlocked) { TxtIdle.Text = ""; return; }
 
-        TimeSpan left = mgr.IdleRemaining();
         int live = RdpLauncher.LiveCount();
         string sessions = live > 0 ? $"{live} session{(live != 1 ? "s" : "")} open  ·  " : "";
+        if (mgr.AutoLockDisabled)
+        {
+            TxtIdle.Text = $"{sessions}auto-lock off";
+            return;
+        }
+        TimeSpan left = mgr.IdleRemaining();
         TxtIdle.Text = $"{sessions}locks in {(int)left.TotalMinutes:00}:{left.Seconds:00}";
     }
 

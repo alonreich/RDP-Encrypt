@@ -7,8 +7,15 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>12</LangVersion>
     <ApplicationId>com.rdpvault.app</ApplicationId>
-    <ApplicationVersion>3</ApplicationVersion>
-    <ApplicationDisplayVersion>2.0.0</ApplicationDisplayVersion>
+    <!-- versionCode must rise with every build or Android refuses to install it over the copy already
+         on the phone. yyMMddHH (UTC) always increases and stays below the 2100000000 limit.
+         Pass -p:RdpVaultVersionCode=N to pin it. -->
+    <RdpVaultVersionCode Condition="'$(RdpVaultVersionCode)' == ''">$([System.DateTime]::UtcNow.ToString('yyMMddHH'))</RdpVaultVersionCode>
+    <ApplicationVersion>$(RdpVaultVersionCode)</ApplicationVersion>
+    <ApplicationDisplayVersion>2.0.1</ApplicationDisplayVersion>
+    <!-- Sign with every scheme. A v3-only APK is valid on API 28+, but some OEM installers and
+         file managers silently refuse it. -->
+    <AndroidApkSignerAdditionalArguments>--v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true</AndroidApkSignerAdditionalArguments>
     <AndroidPackageFormat>apk</AndroidPackageFormat>
     <AndroidEnableProfiledAot>false</AndroidEnableProfiledAot>
     <RunAOTCompilation>false</RunAOTCompilation>

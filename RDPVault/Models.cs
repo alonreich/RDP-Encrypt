@@ -98,6 +98,9 @@ public class RdpProfile
 
     public string CertThumbprint { get; set; } = "";
 
+    // FreeRDP (Android) fingerprint; kept apart from the Windows mstsc CertHash, which uses a different hash.
+    public string AndroidCertFingerprint { get; set; } = "";
+
     public bool EnableWol { get; set; } = false;
     public string WolMacAddress { get; set; } = "";
     public string WolBroadcastIp { get; set; } = "255.255.255.255";
@@ -170,7 +173,8 @@ public class RdpProfile
         string clean = preset.Trim().ToLowerInvariant();
         var (w, h, native) = clean switch
         {
-            "device" or "match device" or "native" => (1920, 1080, false),
+            // Callers that know the screen (Android) replace this with the real device size.
+            "device" or "match device" or "native" => (1920, 1080, true),
             "1920x1080" or "1080p" => (1920, 1080, false),
             "1280x720" or "720p" => (1280, 720, false),
             "1600x900" or "900p" => (1600, 900, false),
@@ -227,6 +231,8 @@ public class VaultSettings
     public SweepScope SweepScope { get; set; } = SweepScope.OwnHostsOnly;
 
     public bool WarnIfDriveNotEncrypted { get; set; } = false;
+
+    public VaultSettings Clone() => (VaultSettings)MemberwiseClone();
 }
 
 public class VaultPayload
@@ -262,6 +268,8 @@ public class VaultPolicy
     }
 
     public bool ThrottleEnabled { get; set; } = true;
+
+    public VaultPolicy Clone() => (VaultPolicy)MemberwiseClone();
 }
 
 public class FailState

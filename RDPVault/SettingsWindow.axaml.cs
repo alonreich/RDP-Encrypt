@@ -239,9 +239,9 @@ public partial class SettingsWindow : Window
         if (settings == null || file == null) { Close(false); return; }
 
         if (!int.TryParse((TxtLockMinutes.Text ?? "").Trim(), out int lockMinutes) ||
-            lockMinutes < 1 || lockMinutes > 1440)
+            lockMinutes < 0 || lockMinutes > 1440)
         {
-            ShowError("Auto-lock must be a whole number of minutes between 1 and 1440.");
+            ShowError("Auto-lock must be a whole number of minutes between 1 and 1440, or 0 to never auto-lock.");
             return;
         }
 
@@ -265,6 +265,10 @@ public partial class SettingsWindow : Window
             }
         }
 
+        var payload = SessionManager.Current.Payload!;
+        var previousSettings = settings.Clone();
+        var previousPolicy = file.Policy.Clone();
+
         settings.LockMinutes = lockMinutes;
         settings.KillSessionsOnUsbRemoval = ChkKillSessions.IsChecked == true;
         settings.DeepSweep = ChkDeepSweep.IsChecked == true;
@@ -274,7 +278,6 @@ public partial class SettingsWindow : Window
         settings.DefaultFullScreen = ChkDefaultFullScreen.IsChecked == true;
         settings.DefaultUseMultiMon = ChkDefaultMultiMon.IsChecked == true;
         settings.DefaultAllowClipboard = ChkDefaultAllowClipboard.IsChecked == true;
-        settings.ForceMultiMon = settings.DefaultUseMultiMon;
 
         file.Policy.SelfDestructEnabled = armed;
         file.Policy.MaxAttempts = attempts;
@@ -282,6 +285,10 @@ public partial class SettingsWindow : Window
 
         if (!SessionManager.Current.TrySave(out string? error))
         {
+            // Put everything back: otherwise the next successful save (or a failed-unlock counter
+            // update) would quietly write the settings and self-destruct policy reported as unsaved.
+            payload.Settings = previousSettings;
+            file.Policy = previousPolicy;
             await Dialogs.MessageAsync(this, "Settings were not saved",
                 error ?? "The vault could not be saved.", isError: true);
             return;

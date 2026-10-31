@@ -56,7 +56,9 @@ public static class AndroidHardwareKeyStore
 
             builder.SetUserAuthenticationValidityDurationSeconds(-1);
 
-            builder.SetInvalidatedByBiometricEnrollment(false);
+            // Required (project_structure.txt SECTION 18): enrolling a new fingerprint or face must destroy
+            // the seal instead of silently extending vault access to it.
+            builder.SetInvalidatedByBiometricEnrollment(true);
         }
 
         keyGenerator.Init(builder.Build());
@@ -94,6 +96,26 @@ public static class AndroidHardwareKeyStore
             var keyStore = KeyStore.GetInstance(KeyStoreProvider);
             keyStore?.Load(null);
             return keyStore?.ContainsAlias(KeyAliasPrefix + keyId) == true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    // Keys created by builds before the fix were not invalidated by new fingerprint enrolments.
+    // Such a key still works, so it is upgraded (re-sealed) after the next successful unlock.
+    public static bool IsLegacyNonInvalidatingKey(string keyId)
+    {
+        try
+        {
+            var keyStore = KeyStore.GetInstance(KeyStoreProvider);
+            keyStore?.Load(null);
+            if (keyStore?.GetKey(KeyAliasPrefix + keyId, null) is not ISecretKey key) return false;
+            var factory = SecretKeyFactory.GetInstance(key.Algorithm, KeyStoreProvider);
+            var spec = factory?.GetKeySpec(key, Java.Lang.Class.FromType(typeof(KeyInfo)));
+            var info = spec == null ? null : global::Android.Runtime.Extensions.JavaCast<KeyInfo>(spec);
+            return info != null && !info.IsInvalidatedByBiometricEnrollment;
         }
         catch
         {

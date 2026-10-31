@@ -232,6 +232,8 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
         session.Disconnected += OnSessionDisconnected;
         session.FramebufferUpdated += OnFramebufferUpdated;
         session.PointerTypeChanged += OnPointerTypeChanged;
+        session.CertificateTrusted += OnCertificateTrusted;
+        session.CertificatePrompt = PromptCertificateTrust;
     }
 
     private void UnbindSessionEvents(FreeRdpSession session)
@@ -241,6 +243,50 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
         session.Disconnected -= OnSessionDisconnected;
         session.FramebufferUpdated -= OnFramebufferUpdated;
         session.PointerTypeChanged -= OnPointerTypeChanged;
+        session.CertificateTrusted -= OnCertificateTrusted;
+        session.CertificatePrompt = null;
+    }
+
+    // Runs on the FreeRDP network thread and blocks it until the user answers (or 2 minutes pass).
+    private bool PromptCertificateTrust(string host, string fingerprint, bool changed)
+    {
+        if (IsFinishing || IsDestroyed) return false;
+
+        bool accepted = false;
+        using var answered = new System.Threading.ManualResetEventSlim(false);
+        RunOnUiThread(() =>
+        {
+            try
+            {
+                string intro = changed
+                    ? $"WARNING: the certificate of {host} is DIFFERENT from the one you trusted before. " +
+                      "This happens when the computer was reinstalled or its certificate renewed - or when someone is intercepting the connection."
+                    : $"This is the first connection to {host} with certificate checking on. Compare the fingerprint with the one shown on the remote computer before trusting it.";
+                var builder = new AndroidX.AppCompat.App.AlertDialog.Builder(this);
+                builder.SetTitle(changed ? "Remote certificate changed" : "Verify remote computer");
+                builder.SetMessage($"{intro}\n\nFingerprint:\n{fingerprint}");
+                builder.SetCancelable(false);
+                builder.SetPositiveButton(changed ? "Trust new certificate" : "Trust and connect", (_, _) =>
+                {
+                    accepted = true;
+                    answered.Set();
+                });
+                builder.SetNegativeButton("Cancel", (_, _) => answered.Set());
+                builder.Show();
+            }
+            catch
+            {
+                answered.Set();
+            }
+        });
+
+        answered.Wait(TimeSpan.FromMinutes(2));
+        return accepted;
+    }
+
+    private void OnCertificateTrusted(string fingerprint)
+    {
+        MainActivity.Instance?.PersistCertificatePin(_session?.Config.Profile, fingerprint);
     }
 
     protected override void OnNewIntent(Intent? intent)
@@ -333,6 +379,7 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
             _statusText.Text = $"Connecting to {config.ProfileName}...";
         }
 
+        _isExplicitDisconnect = false;
         _session = new FreeRdpSession(config);
         RdpSessionBridge.ActiveSession = _session;
 
@@ -2771,7 +2818,14 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
                 RdpSessionBridge.ActiveSession = null;
                 RdpSessionBridge.SessionStateChanged?.Invoke();
                 MainActivity.Instance?.OnSessionEnded();
+                _config?.ClearSecrets();
+                _config = null;
             }
+        }
+        else
+        {
+            _config?.ClearSecrets();
+            _config = null;
         }
 
         _frameBitmap?.Recycle();

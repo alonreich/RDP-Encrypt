@@ -93,6 +93,7 @@
                         <!-- Display & Monitor Mode -->
                         <TextBlock Text="Display &amp; Monitor Mode" FontSize="13" FontWeight="SemiBold" Foreground="#8A8A93" Margin="0,4,0,0"/>
                         <ComboBox Name="CmbDisplayMode" HorizontalAlignment="Stretch" AutomationProperties.Name="Display and Monitor Mode">
+                            <ComboBoxItem Content="Use Settings defaults (Display Defaults)"/>
                             <ComboBoxItem Content="1080p Standard (1920 x 1080 Full Screen) [Recommended]"/>
                             <ComboBoxItem Content="Multi-Monitor Spanning (Use all physical displays)"/>
                             <ComboBoxItem Content="Custom Resolution..."/>

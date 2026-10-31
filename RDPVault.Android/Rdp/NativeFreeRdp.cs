@@ -252,6 +252,11 @@ public sealed class FreeRdpSession : IDisposable
     public event Action<int, int, int, int, IntPtr, int>? FramebufferUpdated;
     public event Action<string>? RemoteClipboardReceived;
     public event Action<uint>? PointerTypeChanged;
+    public event Action<string>? CertificateTrusted;
+
+    // Asked on the FreeRDP network thread: (host, fingerprint, pinnedFingerprintChanged) -> trust?
+    // It may block while the user decides.
+    public Func<string, string, bool, bool>? CertificatePrompt { get; set; }
 
     public RdpSessionConfig Config { get; }
     public bool IsConnected { get; private set; }
@@ -283,6 +288,7 @@ public sealed class FreeRdpSession : IDisposable
     private void RunSessionLoop()
     {
         string? failureReason = null;
+        bool failureReported = false;
         try
         {
             NativeFreeRdp.EnsureNativeLibrariesLoaded();
@@ -333,6 +339,7 @@ public sealed class FreeRdpSession : IDisposable
                     ? $"Connection failed (0x{err:X}). Target: {Config.Host}:{Config.Port}."
                     : $"Connection failed ({errStr}, 0x{err:X}). Target: {Config.Host}:{Config.Port}.";
                 global::Android.Util.Log.Error("RDPVault", failureReason);
+                failureReported = true;
                 ConnectionFailed?.Invoke(failureReason);
                 return;
             }
@@ -357,17 +364,18 @@ public sealed class FreeRdpSession : IDisposable
         {
             failureReason = ex.Message;
             global::Android.Util.Log.Error("RDPVault", "FreeRDP session loop error: " + ex);
+            failureReported = true;
             ConnectionFailed?.Invoke(failureReason);
         }
         finally
         {
-            if (Config.PasswordChars != null)
-            {
-                Array.Clear(Config.PasswordChars, 0, Config.PasswordChars.Length);
-            }
+            // The password stays in Config so Retry / Reconnect can reuse it; the owning
+            // activity wipes it (RdpSessionConfig.ClearSecrets) when the session is discarded.
             IsConnected = false;
             CleanupNative();
-            Disconnected?.Invoke();
+            // A failure was already reported; a second "disconnected" event would close the
+            // failure dialog before the user can read it or press Retry.
+            if (!failureReported) Disconnected?.Invoke();
         }
     }
 
@@ -974,15 +982,7 @@ public sealed class FreeRdpSession : IDisposable
         string issuer,
         string fingerprint,
         bool hostMismatch)
-    {
-        if (Config.SuppressCertWarnings) return 2;
-        if (!string.IsNullOrEmpty(Config.PinnedFingerprint) &&
-            string.Equals(Config.PinnedFingerprint.Replace(":", "").Trim(), fingerprint?.Replace(":", "").Trim(), StringComparison.OrdinalIgnoreCase))
-        {
-            return 1;
-        }
-        return 0;
-    }
+        => DecideCertificate(Config.Host, fingerprint);
 
     private uint OnVerifyCertificateEx(
         IntPtr instance,
@@ -993,15 +993,36 @@ public sealed class FreeRdpSession : IDisposable
         string issuer,
         string fingerprint,
         uint flags)
+        => DecideCertificate(string.IsNullOrEmpty(host) ? Config.Host : host, fingerprint);
+
+    // FreeRDP verdicts: 0 = reject, 1 = accept and remember, 2 = accept for this session.
+    private uint DecideCertificate(string host, string? fingerprint)
     {
         if (Config.SuppressCertWarnings) return 2;
-        if (!string.IsNullOrEmpty(Config.PinnedFingerprint) &&
-            string.Equals(Config.PinnedFingerprint.Replace(":", "").Trim(), fingerprint?.Replace(":", "").Trim(), StringComparison.OrdinalIgnoreCase))
-        {
-            return 1;
-        }
-        return 0;
+
+        string seen = NormalizeFingerprint(fingerprint);
+        if (seen.Length == 0) return 0;
+
+        string pinned = NormalizeFingerprint(Config.PinnedFingerprint);
+        if (pinned.Length > 0 && string.Equals(pinned, seen, StringComparison.Ordinal)) return 2;
+
+        var prompt = CertificatePrompt;
+        if (prompt == null) return 0;
+
+        bool trusted;
+        try { trusted = prompt(host, fingerprint!, pinned.Length > 0); }
+        catch { trusted = false; }
+        if (!trusted) return 0;
+
+        Config.PinnedFingerprint = seen;
+        try { CertificateTrusted?.Invoke(seen); } catch { }
+        return 2;
     }
+
+    public static string NormalizeFingerprint(string? fingerprint)
+        => string.IsNullOrWhiteSpace(fingerprint)
+            ? ""
+            : new string(fingerprint.Where(Uri.IsHexDigit).Select(char.ToUpperInvariant).ToArray());
 
     private bool OnBeginPaint(IntPtr context) => true;
 

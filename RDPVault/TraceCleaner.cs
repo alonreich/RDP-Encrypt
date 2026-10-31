@@ -20,14 +20,16 @@ public static class TraceCleaner
     private static readonly object Gate = new();
     private static SweepScope _scope = SweepScope.OwnHostsOnly;
     private static string[] _hosts = Array.Empty<string>();
+    private static bool _deepSweep;
     private static int _itemsCleaned;
     private static int _itemsLocked;
 
-    public static void Configure(SweepScope scope, IEnumerable<string> hosts)
+    public static void Configure(SweepScope scope, IEnumerable<string> hosts, bool deepSweep)
     {
         lock (Gate)
         {
             _scope = scope;
+            _deepSweep = deepSweep;
             _hosts = hosts.Where(h => !string.IsNullOrWhiteSpace(h))
                           .Select(h => h.Trim())
                           .Distinct(StringComparer.OrdinalIgnoreCase)
@@ -47,16 +49,44 @@ public static class TraceCleaner
 
     private static bool Everything => Snapshot().scope == SweepScope.Everything;
 
-    private static bool MentionsOurHost(string text) => MentionsTargetHost(text, null);
+    private static bool DeepSweepEnabled
+    {
+        get { lock (Gate) return _deepSweep; }
+    }
 
     private static bool MentionsTargetHost(string text, string[]? explicitHosts)
     {
         if (explicitHosts != null && explicitHosts.Length > 0)
-            return explicitHosts.Any(h => text.Contains(h, StringComparison.OrdinalIgnoreCase));
+            return explicitHosts.Any(h => ContainsHost(text, h));
 
         var (_, hosts) = Snapshot();
-        return hosts.Any(h => text.Contains(h, StringComparison.OrdinalIgnoreCase));
+        return hosts.Any(h => ContainsHost(text, h));
     }
+
+    private static bool AnyHost(IEnumerable<string> hosts, string text) => hosts.Any(h => ContainsHost(text, h));
+
+    // A whole-host match: "pc1" matches "pc1", "pc1:3389" and "TERMSRV/pc1", but not "pc10",
+    // "pc1.contoso.local" or the "SRV" inside "TERMSRV". Plain substring matching used to wipe
+    // history and saved credentials of unrelated computers.
+    internal static bool ContainsHost(string text, string host)
+    {
+        if (string.IsNullOrEmpty(text) || string.IsNullOrWhiteSpace(host)) return false;
+        host = host.Trim();
+        int start = 0;
+        while (start <= text.Length - host.Length)
+        {
+            int i = text.IndexOf(host, start, StringComparison.OrdinalIgnoreCase);
+            if (i < 0) return false;
+            int end = i + host.Length;
+            bool leftOk = i == 0 || !IsHostChar(text[i - 1]);
+            bool rightOk = end >= text.Length || !IsHostChar(text[end]);
+            if (leftOk && rightOk) return true;
+            start = i + 1;
+        }
+        return false;
+    }
+
+    private static bool IsHostChar(char c) => char.IsLetterOrDigit(c) || c is '-' or '.' or '_';
 
 
     public static SweepReport Sweep()
@@ -87,7 +117,9 @@ public static class TraceCleaner
         JumpLists(targetHosts);
         RecentItems(targetHosts);
         TempLaunchers();
-        DeleteSavedRdpCredentials(targetHosts);
+        // Saved Remote Desktop credentials belong to the user; they are removed only with the
+        // opt-in Deep sweep (the vault's own session credentials are released by RdpLauncher).
+        if (DeepSweepEnabled) DeleteSavedRdpCredentials(targetHosts);
         return new SweepReport { ItemsCleaned = _itemsCleaned, ItemsLocked = _itemsLocked };
     }
 
@@ -116,7 +148,7 @@ public static class TraceCleaner
                     if (name.StartsWith("MRU", StringComparison.OrdinalIgnoreCase))
                     {
                         string val = key.GetValue(name)?.ToString() ?? "";
-                        if (!liveHosts.Any(h => val.Contains(h, StringComparison.OrdinalIgnoreCase)))
+                        if (!AnyHost(liveHosts, val))
                             key.DeleteValue(name, throwOnMissingValue: false);
                     }
                 }
@@ -128,7 +160,7 @@ public static class TraceCleaner
                         foreach (var name in def.GetValueNames())
                         {
                             string val = def.GetValue(name)?.ToString() ?? "";
-                            if (!liveHosts.Any(h => val.Contains(h, StringComparison.OrdinalIgnoreCase)))
+                            if (!AnyHost(liveHosts, val))
                                 def.DeleteValue(name, throwOnMissingValue: false);
                         }
                     }
@@ -140,7 +172,7 @@ public static class TraceCleaner
                     {
                         foreach (string sub in servers.GetSubKeyNames())
                         {
-                            if (!liveHosts.Any(h => sub.Contains(h, StringComparison.OrdinalIgnoreCase)))
+                            if (!AnyHost(liveHosts, sub))
                                 servers.DeleteSubKeyTree(sub, throwOnMissingSubKey: false);
                         }
                     }
@@ -152,7 +184,7 @@ public static class TraceCleaner
             {
                 if (!name.StartsWith("MRU", StringComparison.OrdinalIgnoreCase)) continue;
                 string val = key.GetValue(name)?.ToString() ?? "";
-                if (liveHosts.Any(h => val.Contains(h, StringComparison.OrdinalIgnoreCase))) continue;
+                if (AnyHost(liveHosts, val)) continue;
                 if (MentionsTargetHost(val, explicitHosts))
                     key.DeleteValue(name, throwOnMissingValue: false);
             }
@@ -163,8 +195,8 @@ public static class TraceCleaner
                     foreach (var name in def.GetValueNames())
                     {
                         string val = def.GetValue(name)?.ToString() ?? "";
-                        if (liveHosts.Any(h => val.Contains(h, StringComparison.OrdinalIgnoreCase))) continue;
-                        if (MentionsTargetHost(def.GetValue(name)?.ToString() ?? "", explicitHosts))
+                        if (AnyHost(liveHosts, val)) continue;
+                        if (MentionsTargetHost(val, explicitHosts))
                             def.DeleteValue(name, throwOnMissingValue: false);
                     }
             }
@@ -174,7 +206,7 @@ public static class TraceCleaner
                 if (servers != null)
                     foreach (string sub in servers.GetSubKeyNames())
                     {
-                        if (liveHosts.Any(h => sub.Contains(h, StringComparison.OrdinalIgnoreCase))) continue;
+                        if (AnyHost(liveHosts, sub)) continue;
                         if (MentionsTargetHost(sub, explicitHosts))
                             servers.DeleteSubKeyTree(sub, throwOnMissingSubKey: false);
                     }
@@ -323,8 +355,10 @@ public static class TraceCleaner
                     string? target = Marshal.PtrToStringUni(c.TargetName);
                     if (target == null) continue;
                     if (!target.StartsWith("TERMSRV/", StringComparison.OrdinalIgnoreCase)) continue;
-                    if (liveHosts.Any(h => target.Contains(h, StringComparison.OrdinalIgnoreCase))) continue;
-                    if (!Everything && !MentionsTargetHost(target, explicitHosts)) continue;
+                    // Only the part after "TERMSRV/" names a computer.
+                    string server = target.Substring("TERMSRV/".Length);
+                    if (AnyHost(liveHosts, server)) continue;
+                    if (!Everything && !MentionsTargetHost(server, explicitHosts)) continue;
                     _ = CredDeleteW(target, c.Type, 0);
                 }
             }

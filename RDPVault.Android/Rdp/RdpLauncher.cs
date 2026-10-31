@@ -22,7 +22,8 @@ public static class RdpLauncher
         }
 
         var endpoint = ConnectionEndpoint.FromProfile(profile);
-        var (width, height, _) = profile.ResolveResolution(settings);
+        var (width, height, matchDevice) = profile.ResolveResolution(settings);
+        if (matchDevice) (width, height) = DeviceLandscapeSize(context, width, height);
         bool allowClipboard = profile.ResolveAllowClipboard(settings);
         bool suppressCert = profile.ResolveSuppressCertWarnings(settings);
 
@@ -48,7 +49,7 @@ public static class RdpLauncher
             Height = targetHeight,
             AllowClipboard = allowClipboard,
             SuppressCertWarnings = suppressCert,
-            PinnedFingerprint = profile.CertThumbprint,
+            PinnedFingerprint = profile.AndroidCertFingerprint,
             ProfileName = profile.Name,
             Profile = profile,
             GatewayHost = profile.GatewayHost,
@@ -70,6 +71,38 @@ public static class RdpLauncher
         {
             message = "Failed to launch embedded session: " + ex.Message;
             return RdpLaunchStatus.Failed;
+        }
+    }
+
+    // "Match Phone Screen": the phone's full physical resolution, landscape, rounded to a multiple of 4
+    // (some RDP servers reject odd desktop widths).
+    private static (int Width, int Height) DeviceLandscapeSize(Context context, int fallbackWidth, int fallbackHeight)
+    {
+        try
+        {
+            int w, h;
+            if (OperatingSystem.IsAndroidVersionAtLeast(30))
+            {
+                var wm = context.GetSystemService(Context.WindowService) as global::Android.Views.IWindowManager;
+                var bounds = wm?.MaximumWindowMetrics?.Bounds;
+                w = bounds?.Width() ?? 0;
+                h = bounds?.Height() ?? 0;
+            }
+            else
+            {
+                var metrics = context.Resources?.DisplayMetrics;
+                w = metrics?.WidthPixels ?? 0;
+                h = metrics?.HeightPixels ?? 0;
+            }
+            if (w <= 0 || h <= 0) return (fallbackWidth, fallbackHeight);
+
+            int longSide = Math.Clamp(Math.Max(w, h), 640, 8192) & ~3;
+            int shortSide = Math.Clamp(Math.Min(w, h), 480, 8192) & ~3;
+            return (longSide, shortSide);
+        }
+        catch
+        {
+            return (fallbackWidth, fallbackHeight);
         }
     }
 

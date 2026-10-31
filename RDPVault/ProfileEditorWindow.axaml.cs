@@ -14,6 +14,7 @@ public partial class ProfileEditorWindow : Window
     private string _initialState = "";
     private bool _allowClose;
     private Control? _invalidField;
+    private readonly bool _isNewProfile;
 
     public ProfileEditorWindow() : this(null) { }
 
@@ -28,6 +29,7 @@ public partial class ProfileEditorWindow : Window
 
         Title = existing == null ? "Add Profile" : "Edit Profile";
         Profile = existing?.Clone() ?? new RdpProfile();
+        _isNewProfile = existing == null;
         LoadProfileToUI();
         Opened += (_, _) => _initialState = CaptureState();
     }
@@ -95,6 +97,7 @@ public partial class ProfileEditorWindow : Window
         target.AllowSmartCards = Profile.AllowSmartCards;
         target.AllowUnverifiedServer = Profile.AllowUnverifiedServer;
         target.CertThumbprint = Profile.CertThumbprint;
+        target.AndroidCertFingerprint = Profile.AndroidCertFingerprint;
         target.ResolutionPreset = Profile.ResolutionPreset;
         target.Notes = Profile.Notes;
     }
@@ -132,26 +135,37 @@ public partial class ProfileEditorWindow : Window
         TxtKnockTcpPort.Text = Profile.KnockTcpPort > 0 ? Profile.KnockTcpPort.ToString() : "7777";
         TxtKnockDelay.Text = Profile.KnockDelaySeconds >= 0 ? Profile.KnockDelaySeconds.ToString() : "2";
 
-        if (Profile.MultiMonOverride == TriStateOverride.Enabled || Profile.UseMultiMon || Profile.ResolutionPreset == "MultiMon")
+        // New profiles keep starting on the recommended 1080p mode; "Use Settings defaults" is a choice.
+        bool followsDefaults = !_isNewProfile &&
+                               Profile.FullScreenOverride == TriStateOverride.InheritGlobal &&
+                               Profile.MultiMonOverride == TriStateOverride.InheritGlobal &&
+                               (string.IsNullOrWhiteSpace(Profile.ResolutionPreset) ||
+                                string.Equals(Profile.ResolutionPreset, "InheritGlobal", StringComparison.OrdinalIgnoreCase));
+
+        if (followsDefaults)
         {
-            CmbDisplayMode.SelectedIndex = 1;
+            CmbDisplayMode.SelectedIndex = 0;
+        }
+        else if (Profile.MultiMonOverride == TriStateOverride.Enabled || Profile.UseMultiMon || Profile.ResolutionPreset == "MultiMon")
+        {
+            CmbDisplayMode.SelectedIndex = 2;
         }
         else if (Profile.ResolutionPreset == "Custom" || (Profile.Width > 0 && Profile.Height > 0 && (Profile.Width != 1920 || Profile.Height != 1080)))
         {
-            CmbDisplayMode.SelectedIndex = 2;
+            CmbDisplayMode.SelectedIndex = 3;
             TxtCustomWidth.Text = Profile.Width > 0 ? Profile.Width.ToString() : "1920";
             TxtCustomHeight.Text = Profile.Height > 0 ? Profile.Height.ToString() : "1080";
         }
         else
         {
-            CmbDisplayMode.SelectedIndex = 0;
+            CmbDisplayMode.SelectedIndex = 1;
         }
 
-        PnlCustomRes.IsVisible = CmbDisplayMode.SelectedIndex == 2;
+        PnlCustomRes.IsVisible = CmbDisplayMode.SelectedIndex == 3;
         UpdateDisplayModeDesc();
         CmbDisplayMode.SelectionChanged += (_, _) =>
         {
-            PnlCustomRes.IsVisible = CmbDisplayMode.SelectedIndex == 2;
+            PnlCustomRes.IsVisible = CmbDisplayMode.SelectedIndex == 3;
             UpdateDisplayModeDesc();
         };
 
@@ -184,9 +198,10 @@ public partial class ProfileEditorWindow : Window
         int idx = CmbDisplayMode.SelectedIndex;
         TxtDisplayModeDesc.Text = idx switch
         {
-            0 => "Opens Remote Desktop in 1920 x 1080 (1080p Full HD) full screen.",
-            1 => "Spans Remote Desktop across all physical monitors in full screen.",
-            2 => "Opens Remote Desktop in a window sized to your custom width and height.",
+            0 => "Follows Settings > Display Defaults (full screen and all-monitor spanning), so changing them there updates this profile.",
+            1 => "Opens Remote Desktop in 1920 x 1080 (1080p Full HD) full screen.",
+            2 => "Spans Remote Desktop across all physical monitors in full screen.",
+            3 => "Opens Remote Desktop in a window sized to your custom width and height.",
             _ => ""
         };
     }
@@ -282,7 +297,7 @@ public partial class ProfileEditorWindow : Window
             }
         }
 
-        if (CmbDisplayMode.SelectedIndex == 2)
+        if (CmbDisplayMode.SelectedIndex == 3)
         {
             string wText = (TxtCustomWidth.Text ?? "").Trim();
             string hText = (TxtCustomHeight.Text ?? "").Trim();
@@ -332,6 +347,7 @@ public partial class ProfileEditorWindow : Window
             Profile.Port != newPort)
         {
             Profile.CertThumbprint = "";
+            Profile.AndroidCertFingerprint = "";
         }
 
         Profile.Name = (TxtName.Text ?? "").Trim();
@@ -342,7 +358,15 @@ public partial class ProfileEditorWindow : Window
         Profile.GatewayHost = (TxtGateway.Text ?? "").Trim();
 
         int dispIdx = CmbDisplayMode.SelectedIndex;
-        if (dispIdx == 1)
+        if (dispIdx == 0)
+        {
+            Profile.ResolutionPreset = "InheritGlobal";
+            Profile.FullScreenOverride = TriStateOverride.InheritGlobal;
+            Profile.MultiMonOverride = TriStateOverride.InheritGlobal;
+            Profile.UseMultiMon = false;
+            Profile.FullScreen = true;
+        }
+        else if (dispIdx == 2)
         {
             Profile.ResolutionPreset = "MultiMon";
             Profile.FullScreenOverride = TriStateOverride.Enabled;
@@ -350,7 +374,7 @@ public partial class ProfileEditorWindow : Window
             Profile.UseMultiMon = true;
             Profile.FullScreen = true;
         }
-        else if (dispIdx == 2)
+        else if (dispIdx == 3)
         {
             Profile.ResolutionPreset = "Custom";
             Profile.FullScreenOverride = TriStateOverride.Disabled;

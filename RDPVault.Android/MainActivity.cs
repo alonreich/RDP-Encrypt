@@ -406,6 +406,15 @@ public class MainActivity : AvaloniaMainActivity<App>
         });
     }
 
+    public void PersistCertificatePin(RdpProfile? profile, string fingerprint)
+    {
+        if (profile == null || string.IsNullOrEmpty(fingerprint)) return;
+        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            try { ResolveMainView()?.PersistCertificatePin(profile.Id, fingerprint); } catch { }
+        });
+    }
+
     public void OnSessionEnded()
     {
         Avalonia.Threading.Dispatcher.UIThread.Post(() =>

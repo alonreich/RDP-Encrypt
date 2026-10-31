@@ -228,31 +228,48 @@ public static class VaultCrypto
                             bool regenerateRecovery = false, Action<string>? recoveryCodeOut = null,
                             bool retainRecoveryUntilAcknowledged = false)
     {
-        if (newSeals != null) file.Seals = newSeals;
-
-        if (newPassword != null)
+        // All-or-nothing: if the write fails, the in-memory envelope and payload are put back exactly as
+        // they were, so a later successful save can never persist a password, Recovery Code or seal list
+        // the user was told had NOT been changed.
+        var before = (file.V, file.Kdf.Salt, file.Wrap, file.Recovery, file.RecoverySalt, file.Seals, file.Data,
+                      payload.PendingRecoveryCode);
+        string? code = null;
+        try
         {
-            file.Seals = new List<SealEntry>();
-            file.Kdf.Salt = Convert.ToBase64String(RandomNumberGenerator.GetBytes(SaltBytes));
-            byte[] passwordKey = DerivePasswordKey(newPassword, file.Kdf);
-            try { file.Wrap = SealToBlob(passwordKey, master); }
-            finally { CryptographicOperations.ZeroMemory(passwordKey); }
+            if (newSeals != null) file.Seals = newSeals;
+
+            if (newPassword != null)
+            {
+                file.Seals = newSeals ?? new List<SealEntry>();
+                file.Kdf.Salt = Convert.ToBase64String(RandomNumberGenerator.GetBytes(SaltBytes));
+                byte[] passwordKey = DerivePasswordKey(newPassword, file.Kdf);
+                try { file.Wrap = SealToBlob(passwordKey, master); }
+                finally { CryptographicOperations.ZeroMemory(passwordKey); }
+            }
+
+            if (regenerateRecovery)
+            {
+                file.RecoverySalt = Convert.ToBase64String(RandomNumberGenerator.GetBytes(SaltBytes));
+                code = RecoveryCode.Generate();
+                byte[] recoveryKey = DeriveRecoveryKey(RecoveryCode.Normalize(code), file.RecoverySalt);
+                try { file.Recovery = SealToBlob(recoveryKey, master); }
+                finally { CryptographicOperations.ZeroMemory(recoveryKey); }
+                payload.PendingRecoveryCode = retainRecoveryUntilAcknowledged ? RecoveryCode.Normalize(code) : "";
+            }
+
+            file.V = 2;
+            file.Data = SealToBlob(master, Serialize(payload));
+            WriteAtomic(file, vaultPath);
+        }
+        catch
+        {
+            (file.V, file.Kdf.Salt, file.Wrap, file.Recovery, file.RecoverySalt, file.Seals, file.Data,
+             payload.PendingRecoveryCode) = before;
+            throw;
         }
 
-        if (regenerateRecovery)
-        {
-            file.RecoverySalt = Convert.ToBase64String(RandomNumberGenerator.GetBytes(SaltBytes));
-            string code = RecoveryCode.Generate();
-            byte[] recoveryKey = DeriveRecoveryKey(RecoveryCode.Normalize(code), file.RecoverySalt);
-            try { file.Recovery = SealToBlob(recoveryKey, master); }
-            finally { CryptographicOperations.ZeroMemory(recoveryKey); }
-            recoveryCodeOut?.Invoke(code);
-            payload.PendingRecoveryCode = retainRecoveryUntilAcknowledged ? RecoveryCode.Normalize(code) : "";
-        }
-
-        file.V = 2;
-        file.Data = SealToBlob(master, Serialize(payload));
-        WriteAtomic(file, vaultPath);
+        // Only a code that is actually on disk is ever handed out.
+        if (code != null) recoveryCodeOut?.Invoke(code);
     }
 
     public static void SaveEnvelopeOnly(VaultFile file, string vaultPath) => WriteAtomic(file, vaultPath);

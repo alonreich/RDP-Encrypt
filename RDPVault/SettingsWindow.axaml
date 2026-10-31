@@ -46,7 +46,7 @@
                         <!-- Auto-lock -->
                         <StackPanel Spacing="6">
                             <TextBlock Classes="h" Text="Auto-lock"/>
-                            <TextBlock Classes="hint" Text="Minutes of inactivity before the vault locks itself (1-1440). Open Remote Desktop windows are never closed by this."/>
+                            <TextBlock Classes="hint" Text="Minutes of inactivity before the vault locks itself (1-1440, or 0 to never auto-lock). Open Remote Desktop windows are never closed by this."/>
                             <TextBox Name="TxtLockMinutes" Width="120" HorizontalAlignment="Left" Watermark="60"/>
                         </StackPanel>
 
@@ -123,7 +123,7 @@
                                            TextWrapping="Wrap" Foreground="#EDEDED"/>
                             </CheckBox>
                             <TextBlock Classes="hint"
-                                       Text="Default: both checked. Can be overridden on individual connection profiles."/>
+                                       Text="Default: both checked. Applies to every profile whose Display Mode is &quot;Use Settings defaults&quot;; other modes override it."/>
                         </StackPanel>
 
                         <Border Height="1" Background="#1A1A1E"/>

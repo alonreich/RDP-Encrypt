@@ -58,4 +58,12 @@ public class RdpSessionConfig
     public string ProfileName { get; set; } = "Remote PC";
     public string? GatewayHost { get; set; }
     public int GatewayPort { get; set; } = 443;
+
+    // Called by RdpSessionActivity once the session is discarded (Retry / Reconnect reuse the password until then).
+    public void ClearSecrets()
+    {
+        if (PasswordChars == null) return;
+        Array.Clear(PasswordChars, 0, PasswordChars.Length);
+        PasswordChars = null;
+    }
 }

@@ -60,10 +60,21 @@ public readonly record struct ConnectionEndpoint(string Host, int Port)
             host = host[..colon];
         }
 
-        int finalPort = port;
-        if (finalPort is < 1 or > 65535)
+        // A port typed after the address ("server:3390") wins over the default 3389 in the Port
+        // field; two different explicit ports are a mistake the user has to resolve.
+        int finalPort;
+        if (embedded > 0)
         {
-            finalPort = embedded > 0 ? embedded : 3389;
+            if (port is >= 1 and <= 65535 && port != DefaultRdpPort && port != embedded)
+            {
+                error = $"The address ends in port {embedded} but the Port field says {port}. Remove one of them.";
+                return false;
+            }
+            finalPort = embedded;
+        }
+        else
+        {
+            finalPort = port is >= 1 and <= 65535 ? port : DefaultRdpPort;
         }
 
         if (string.IsNullOrWhiteSpace(host) || host.Any(char.IsWhiteSpace) || host.IndexOfAny(['/', '\\', '&', '?', '#', '"']) >= 0 || Uri.CheckHostName(host) == UriHostNameType.Unknown)
@@ -75,6 +86,8 @@ public readonly record struct ConnectionEndpoint(string Host, int Port)
         endpoint = new ConnectionEndpoint(host, finalPort);
         return true;
     }
+
+    public const int DefaultRdpPort = 3389;
 
     public static bool TryParseGatewayAuthority(string? input, out ConnectionEndpoint endpoint, out string error, int defaultPort = 443)
     {

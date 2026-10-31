@@ -1,8 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- versionCode / versionName come from ApplicationVersion / ApplicationDisplayVersion in the csproj. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-          package="com.rdpvault.app"
-          android:versionCode="3"
-          android:versionName="2.0.0">
+          package="com.rdpvault.app">
 
     <!-- minSdk 28 (Android 9): StrongBox Keymaster, Class 3 BiometricPrompt and
          ClipboardManager.ClearPrimaryClip all require API 28. Optimised for API 34/35. -->

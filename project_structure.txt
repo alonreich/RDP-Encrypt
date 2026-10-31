@@ -2049,6 +2049,8 @@ SECTION 26 — APP DECLUTTERING, MINIMAL LAUNCH & 1080P LANDSCAPE DEFAULTS (2026
   1. Default Resolution & Orientation Contract:
      - When connecting from Android to PC, the connection defaults strictly to 1920x1080 native Windows landscape ratio.
      - RdpProfile.ResolveResolution() safely maps "device" or legacy presets to (1920, 1080, false).
+       [SUPERSEDED by SECTION 36: "device" now returns (1920, 1080, true) and Android substitutes the phone's
+       real landscape resolution.]
      - If width < height, RdpProfile.ResolveResolution() and RdpLauncher.LaunchRdp() automatically swap dimensions to ensure width >= height (landscape).
   2. Smart-Scroll & Pan Preservation:
      - RDP URI query sets dynamic resolution=i:0 to strictly block client-side display control PDUs (MS-RDPEDISP) from shrinking the remote Windows OS desktop.
@@ -2533,6 +2535,53 @@ Supersedes conflicting statements in SECTIONS 30, 32.C-E and 33.D-F (marked inli
      via TryMapPhysicalKey (letters, digits, punctuation, F1-F12, navigation,
      both-side Ctrl / Shift / Alt / Meta, CapsLock, Insert).
   The first-session gesture guide lists the gestures above.
+
+--------------------------------------------------------------------------------
+SECTION 36 — 2026-10-31 QA AUDIT RESOLUTIONS (14 DEFECTS) & APK INSTALLABILITY
+--------------------------------------------------------------------------------
+Supersedes every earlier statement it contradicts. Build-verified only (dotnet build, Windows +
+Android Release); not yet exercised on a phone or against a live RDP host.
+
+  1. AndroidHardwareKeyStore.GenerateHardwareKey uses SetInvalidatedByBiometricEnrollment(true)
+     (the code had drifted to false). Keys made by earlier builds are detected
+     (IsLegacyNonInvalidatingKey) and re-sealed after the next unlock; the old key is deleted only
+     once the new seal is saved (RepairBiometricSealAsync).
+  2. VaultCrypto.Save is all-or-nothing: if WriteAtomic throws, V, Kdf.Salt, Wrap, Recovery,
+     RecoverySalt, Seals, Data and payload.PendingRecoveryCode are restored, and recoveryCodeOut
+     is invoked only after the write succeeded. SettingsWindow restores Settings + Policy clones on a
+     failed save. Android deletes hardware keys only after the new password / seal list is on disk.
+  3. FreeRdpSession fires Disconnected only when no failure was reported, so the "Remote Connection
+     Failed" dialog stays up. InitializeAndConnect resets _isExplicitDisconnect.
+  4. Config.PasswordChars is no longer wiped when a session ends (Retry / Reconnect reuse it);
+     RdpSessionConfig.ClearSecrets() wipes it when RdpSessionActivity discards the session.
+  5. Android profile / settings / biometric saves go through TrySaveVault and roll back on failure
+     instead of crashing the app.
+  6. TraceCleaner matches whole host names (ContainsHost) - "pc1" no longer matches "pc10" or the
+     "SRV" in "TERMSRV". Saved TERMSRV credentials are removed at session end only with Deep sweep.
+  7. Android certificate checking: first use prompts with the fingerprint, a changed certificate
+     warns, a trusted fingerprint is stored in RdpProfile.AndroidCertFingerprint (separate from the
+     Windows mstsc CertThumbprint, which is a different hash). Changing host/port clears both.
+  8. ConnectionEndpoint.TryParse: "server:3390" uses 3390 when the Port field is the default 3389;
+     two different explicit ports are rejected with a message.
+  9. Windows profile editor has a "Use Settings defaults" display mode (index 0) that keeps the
+     overrides on InheritGlobal, so Settings > Display Defaults take effect. New profiles still
+     start on 1080p.
+ 10. "Match Phone Screen" requests the phone's real landscape resolution (rounded to a multiple of 4).
+ 11. Android Back on the Recovery Code screen (box ticked) behaves like Finish
+     (FinishRecoveryAcknowledgement) instead of reopening the screen.
+ 12. LockMinutes 0 = never auto-lock on both platforms (Windows Settings accepts 0..1440).
+ 13. The single-instance pipe is RDPVault_Show_<sessionId> with PipeOptions.CurrentUserOnly.
+ 14. Android recovery-code reset requires 10 characters like every other password path.
+
+APK installability:
+  - versionCode = ApplicationVersion = yyMMddHH (UTC) unless -p:RdpVaultVersionCode=N is passed;
+    versionName 2.0.1. The manifest no longer carries a fixed versionCode="3".
+  - AndroidApkSignerAdditionalArguments enables v1+v2+v3 signing (previously v3 only).
+  - Both the local build and the CI release are signed by the same tracked keystore
+    (standard release signing certificate). A copy installed from a debug build or another key cannot be
+    updated in place; Android then refuses the install.
+  - NOTE: a push to main triggers .github/workflows/build-and-release.yml, which deletes and
+    re-creates the day's release with CI-built binaries, replacing what build.cmd uploaded.
 
 --------------------------------------------------------------------------------
 END OF FILE — keep synchronized with the code.

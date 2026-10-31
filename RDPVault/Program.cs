@@ -16,6 +16,11 @@ internal static class Program
     private static Mutex? _singleInstanceMutex;
     private static bool _ownsMutex;
 
+    // Pipe names are machine-wide, unlike the Local\ mutex; the session id keeps each Windows
+    // session's instance (and its desktop shortcuts) separate, and CurrentUserOnly keeps other users out.
+    internal static string ShowPipeName =>
+        $"RDPVault_Show_{System.Diagnostics.Process.GetCurrentProcess().SessionId}";
+
     [STAThread]
     public static void Main(string[] args)
     {
@@ -69,7 +74,7 @@ internal static class Program
                     string pipeMsg = FormatPipeMessage(args);
                     try
                     {
-                        using var client = new NamedPipeClientStream(".", "RDPVault_Show", PipeDirection.Out);
+                        using var client = new NamedPipeClientStream(".", ShowPipeName, PipeDirection.Out, PipeOptions.CurrentUserOnly);
                         client.Connect(500);
                         using var w = new StreamWriter(client) { AutoFlush = true };
                         w.Write(pipeMsg);

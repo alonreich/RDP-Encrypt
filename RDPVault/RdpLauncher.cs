@@ -688,16 +688,21 @@ public static class RdpLauncher
         bool suppressWarnings = p.ResolveSuppressCertWarnings(settings);
         int authLevel = suppressWarnings ? 0 : 2;
 
+        bool followsDefaults = string.IsNullOrWhiteSpace(p.ResolutionPreset) ||
+                               string.Equals(p.ResolutionPreset, "InheritGlobal", StringComparison.OrdinalIgnoreCase);
+        int width = followsDefaults && settings?.DefaultWidth > 0 ? settings.DefaultWidth : p.Width;
+        int height = followsDefaults && settings?.DefaultHeight > 0 ? settings.DefaultHeight : p.Height;
+
         var sb = new StringBuilder();
         sb.AppendLine("screen mode id:i:" + (fullScreen ? 2 : 1));
         if (!fullScreen)
         {
-            sb.AppendLine($"desktopwidth:i:{p.Width}");
-            sb.AppendLine($"desktopheight:i:{p.Height}");
+            sb.AppendLine($"desktopwidth:i:{width}");
+            sb.AppendLine($"desktopheight:i:{height}");
         }
         sb.AppendLine("use multimon:i:" + (useMulti ? "1" : "0"));
         sb.AppendLine("session bpp:i:32");
-        sb.AppendLine($"winposstr:s:0,1,0,0,{Math.Max(800, p.Width)},{Math.Max(600, p.Height)}");
+        sb.AppendLine($"winposstr:s:0,1,0,0,{Math.Max(800, width)},{Math.Max(600, height)}");
         sb.AppendLine("compression:i:1");
         sb.AppendLine("keyboardhook:i:2");
         sb.AppendLine("audiocapturemode:i:0");

@@ -204,17 +204,7 @@ public partial class MainView : UserControl
         {
             BtnFinishSetupAndEnter.IsEnabled = ChkConfirmRecoverySaved.IsChecked == true;
         };
-        BtnFinishSetupAndEnter.Click += (_, _) =>
-        {
-            _activeRecoveryCode = "";
-            if (_payload != null)
-            {
-                _payload.PendingRecoveryCode = "";
-                SaveVault();
-            }
-            PanelRecoveryDisplay.IsVisible = false;
-            SwitchToUnlocked();
-        };
+        BtnFinishSetupAndEnter.Click += (_, _) => FinishRecoveryAcknowledgement();
 
         BtnBiometricUnlock.Click += async (_, _) =>
         {
@@ -633,9 +623,7 @@ public partial class MainView : UserControl
         {
             if (ChkConfirmRecoverySaved.IsChecked == true && _payload != null)
             {
-                _activeRecoveryCode = "";
-                PanelRecoveryDisplay.IsVisible = false;
-                SwitchToUnlocked();
+                FinishRecoveryAcknowledgement();
             }
             else
             {
@@ -654,6 +642,20 @@ public partial class MainView : UserControl
         }
 
         return false;
+    }
+
+    // The user confirmed the Recovery Code is saved: stop showing it on every unlock.
+    // If the save fails the code is shown again at the next unlock, which is the safe direction.
+    private void FinishRecoveryAcknowledgement()
+    {
+        _activeRecoveryCode = "";
+        if (_payload != null)
+        {
+            _payload.PendingRecoveryCode = "";
+            SaveVault();
+        }
+        PanelRecoveryDisplay.IsVisible = false;
+        SwitchToUnlocked();
     }
 
     public bool IsVaultUnlocked => _masterKey != null;
@@ -1004,6 +1006,7 @@ public partial class MainView : UserControl
                 AppPrefs.SetString(KeyLastAuthMethod, "Biometric");
                 ApplyLockSettingsToActivity();
                 SwitchToUnlocked();
+                UpgradeLegacyBiometricSealIfNeeded(seal);
             }
             catch (Exception ex)
             {
@@ -1095,6 +1098,10 @@ public partial class MainView : UserControl
             {
                 OverlayRepairBiometrics.IsVisible = true;
             }
+            else if (deviceSeal != null)
+            {
+                UpgradeLegacyBiometricSealIfNeeded(deviceSeal);
+            }
         }
         catch (Exception ex)
         {
@@ -1112,6 +1119,14 @@ public partial class MainView : UserControl
         }
     }
 
+    private void UpgradeLegacyBiometricSealIfNeeded(SealEntry seal)
+    {
+        if (string.IsNullOrEmpty(seal.KeyId) || !AndroidHardwareKeyStore.IsLegacyNonInvalidatingKey(seal.KeyId)) return;
+        if (AndroidHardwareKeyStore.DescribeBiometricUnavailability(MainActivity.Instance) != null) return;
+        ShowToast("Security upgrade: confirm your fingerprint or face once more to re-seal the vault key.");
+        _ = RepairBiometricSealAsync();
+    }
+
     private async Task RepairBiometricSealAsync()
     {
         OverlayRepairBiometrics.IsVisible = false;
@@ -1121,11 +1136,10 @@ public partial class MainView : UserControl
 
         string machineId = VaultCrypto.CurrentMachineId();
 
+        // The old key is deleted only after the new seal is safely saved, so a cancelled prompt
+        // or a failed save never leaves the phone without fingerprint unlock.
         var old = _vaultFile.Seals?.FirstOrDefault(s => s.MachineId == machineId);
-        if (old != null && !string.IsNullOrEmpty(old.KeyId))
-        {
-            AndroidHardwareKeyStore.DeleteHardwareKey(old.KeyId);
-        }
+        string? oldKeyId = string.IsNullOrEmpty(old?.KeyId) ? null : old!.KeyId;
 
         var enroll = await AndroidHardwareKeyStore.EnrollAndSealAsync(
             MainActivity.Instance, _masterKey,
@@ -1140,12 +1154,13 @@ public partial class MainView : UserControl
                 var seals = (_vaultFile.Seals ?? new List<SealEntry>()).Where(s => s.MachineId != machineId).ToList();
                 seals.Add(new SealEntry { MachineId = machineId, KeyId = enroll.KeyId, TpmBlob = enroll.Seal });
                 VaultCrypto.Save(_vaultFile, _masterKey, _payload, VaultPath, newSeals: seals);
-                _vaultFile.Seals = seals;
+                if (oldKeyId != null && oldKeyId != enroll.KeyId) AndroidHardwareKeyStore.DeleteHardwareKey(oldKeyId);
                 TxtUnlockedStatus.Text = "Vault Unlocked (Fingerprint / Face Protected)";
                 global::Android.Util.Log.Info("RDPVault", $"[Biometrics] Successfully repaired biometric seal for machineId {machineId}, keyId {enroll.KeyId}");
             }
             catch (Exception ex)
             {
+                AndroidHardwareKeyStore.DeleteHardwareKey(enroll.KeyId);
                 global::Android.Util.Log.Error("RDPVault", $"[Biometrics] Failed to save repaired seal: {ex}");
             }
         }
@@ -1186,9 +1201,9 @@ public partial class MainView : UserControl
             return;
         }
 
-        if (newPass.Length < 8)
+        if (newPass.Length < 10)
         {
-            TxtRecoveryUnlockError.Text = "New master password must be at least 8 characters.";
+            TxtRecoveryUnlockError.Text = "New master password must be at least 10 characters.";
             TxtRecoveryUnlockError.IsVisible = true;
             return;
         }
@@ -1223,22 +1238,29 @@ public partial class MainView : UserControl
             }
 
             var (masterKey, payload) = result.Value;
+
+            var oldKeyIds = (_vaultFile.Seals ?? new List<SealEntry>())
+                .Select(s => s.KeyId).Where(id => !string.IsNullOrEmpty(id)).ToList();
+
+            string freshCode = "";
+            try
+            {
+                VaultCrypto.Save(_vaultFile, masterKey, payload, VaultPath,
+                    newPassword: newPass, newSeals: new List<SealEntry>(),
+                    regenerateRecovery: true, recoveryCodeOut: c => freshCode = c,
+                    retainRecoveryUntilAcknowledged: true);
+            }
+            catch
+            {
+                CryptographicOperations.ZeroMemory(masterKey);
+                throw;
+            }
+
+            foreach (string keyId in oldKeyIds) AndroidHardwareKeyStore.DeleteHardwareKey(keyId);
+
             _masterKey = masterKey;
             _payload = payload;
             ApplyLockSettingsToActivity();
-
-            var survivingSeals = new List<SealEntry>();
-            foreach (var s in _vaultFile.Seals ?? new List<SealEntry>())
-            {
-                if (!string.IsNullOrEmpty(s.KeyId)) AndroidHardwareKeyStore.DeleteHardwareKey(s.KeyId);
-            }
-
-            string freshCode = "";
-            VaultCrypto.Save(_vaultFile, masterKey, payload, VaultPath,
-                newPassword: newPass, newSeals: survivingSeals,
-                regenerateRecovery: true, recoveryCodeOut: c => freshCode = c,
-                retainRecoveryUntilAcknowledged: true);
-            _vaultFile.Seals = survivingSeals;
 
             _isFormattingRecovery = true;
             try { TxtRecoveryInput.Text = ""; }
@@ -1284,6 +1306,8 @@ public partial class MainView : UserControl
             RdpLauncher.ResumeRemoteDesktop(AndroidContext);
             return;
         }
+
+        ApplyPendingCertPins();
 
         bool hasBio = FindDeviceSeal() != null;
         TxtUnlockedStatus.Text = hasBio
@@ -1346,12 +1370,77 @@ public partial class MainView : UserControl
     }
 
 
-    private void SaveVault()
+    private bool TrySaveVault(out string? error)
     {
-        if (_payload == null || _vaultFile == null || _masterKey == null) return;
-        VaultCrypto.Save(_vaultFile, _masterKey, _payload, VaultPath);
+        error = null;
+        if (_payload == null || _vaultFile == null || _masterKey == null)
+        {
+            error = "The vault is locked.";
+            return false;
+        }
+        try
+        {
+            VaultCrypto.Save(_vaultFile, _masterKey, _payload, VaultPath);
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+            return false;
+        }
         AppPrefs.MarkVaultChanged();
         RefreshBackupReminder();
+        return true;
+    }
+
+    private bool SaveVault()
+    {
+        if (TrySaveVault(out string? error)) return true;
+        ShowToast("Changes were not saved: " + error);
+        return false;
+    }
+
+    private static void ShowToast(string message)
+    {
+        try { global::Android.Widget.Toast.MakeText(AndroidContext, message, global::Android.Widget.ToastLength.Long)?.Show(); }
+        catch { }
+    }
+
+    // Certificate fingerprints the user trusted while the vault was locked; saved at the next unlock.
+    private static readonly Dictionary<string, string> PendingCertPins = new();
+
+    public void PersistCertificatePin(string profileId, string fingerprint)
+    {
+        PendingCertPins[profileId] = fingerprint;
+        ApplyPendingCertPins();
+    }
+
+    private void ApplyPendingCertPins()
+    {
+        if (_payload?.Profiles == null || PendingCertPins.Count == 0) return;
+
+        var previous = new List<(RdpProfile Profile, string Fingerprint)>();
+        foreach (var (id, fingerprint) in PendingCertPins)
+        {
+            var target = _payload.Profiles.FirstOrDefault(p => p.Id == id);
+            if (target == null) continue;
+            previous.Add((target, target.AndroidCertFingerprint));
+            target.AndroidCertFingerprint = fingerprint;
+        }
+
+        if (previous.Count == 0)
+        {
+            PendingCertPins.Clear();
+            return;
+        }
+
+        if (TrySaveVault(out _))
+        {
+            PendingCertPins.Clear();
+        }
+        else
+        {
+            foreach (var (profile, fingerprint) in previous) profile.AndroidCertFingerprint = fingerprint;
+        }
     }
 
     private void RefreshBackupReminder()
@@ -1837,6 +1926,10 @@ public partial class MainView : UserControl
 
         string gateway = TxtProfileGateway.Text?.Trim() ?? "";
 
+        RdpProfile? added = null;
+        RdpProfile? before = null;
+        int editIndex = -1;
+
         if (_editingProfile == null)
         {
             var p = new RdpProfile
@@ -1868,9 +1961,18 @@ public partial class MainView : UserControl
                 SuppressCertWarningsOverride = certOverride
             };
             _payload.Profiles.Add(p);
+            added = p;
         }
         else
         {
+            before = _editingProfile.Clone();
+            editIndex = _payload.Profiles.IndexOf(_editingProfile);
+            if (!string.Equals(_editingProfile.Host, host, StringComparison.OrdinalIgnoreCase) || _editingProfile.Port != port)
+            {
+                // A different computer: certificates trusted for the old address no longer apply.
+                _editingProfile.CertThumbprint = "";
+                _editingProfile.AndroidCertFingerprint = "";
+            }
             _editingProfile.Name = name;
             _editingProfile.Host = host;
             _editingProfile.Port = port;
@@ -1895,7 +1997,20 @@ public partial class MainView : UserControl
             _editingProfile.SuppressCertWarningsOverride = certOverride;
         }
 
-        SaveVault();
+        if (!TrySaveVault(out string? saveError))
+        {
+            if (added != null)
+            {
+                _payload.Profiles.Remove(added);
+            }
+            else if (before != null && editIndex >= 0)
+            {
+                _payload.Profiles[editIndex] = before;
+                _editingProfile = before;
+            }
+            ShowProfileError("The connection was NOT saved: " + saveError, false);
+            return;
+        }
 
         PanelProfileEditor.IsVisible = false;
         PanelUnlocked.IsVisible = true;
@@ -1918,8 +2033,14 @@ public partial class MainView : UserControl
     {
         if (_editingProfile != null && _payload != null && _vaultFile != null && _masterKey != null)
         {
+            int index = _payload.Profiles.IndexOf(_editingProfile);
             _payload.Profiles.Remove(_editingProfile);
-            SaveVault();
+            if (!TrySaveVault(out string? deleteError))
+            {
+                _payload.Profiles.Insert(Math.Clamp(index, 0, _payload.Profiles.Count), _editingProfile);
+                ShowProfileError("The connection was NOT deleted: " + deleteError, false);
+                return;
+            }
         }
 
         _editingProfile = null;
@@ -2031,6 +2152,8 @@ public partial class MainView : UserControl
         if (_suppressSettingsSave) return;
         if (_payload?.Settings == null || _vaultFile == null || _masterKey == null) return;
 
+        var previous = _payload.Settings.Clone();
+
         int lockMins = CmbSettingsAutoLock.SelectedIndex switch
         {
             0 => 1,
@@ -2072,8 +2195,13 @@ public partial class MainView : UserControl
         _payload.Settings.DefaultSmartSizing = ChkSettingsPreserveNative.IsChecked != true;
         _payload.Settings.SuppressCertWarnings = ChkSettingsSuppressCert.IsChecked == true;
 
-        VaultCrypto.Save(_vaultFile, _masterKey, _payload, VaultPath);
-        AppPrefs.MarkVaultChanged();
+        if (!TrySaveVault(out string? error))
+        {
+            _payload.Settings = previous;
+            ApplyLockSettingsToActivity();
+            ShowSettings();
+            ShowBackupStatus("Settings were NOT saved: " + error, false);
+        }
     }
 
     private async Task ToggleBiometricsAsync()
@@ -2085,10 +2213,17 @@ public partial class MainView : UserControl
 
         if (existing != null)
         {
-            if (!string.IsNullOrEmpty(existing.KeyId)) AndroidHardwareKeyStore.DeleteHardwareKey(existing.KeyId);
             var updated = (_vaultFile.Seals ?? new List<SealEntry>()).Where(s => s.MachineId != machineId).ToList();
-            VaultCrypto.Save(_vaultFile, _masterKey, _payload, VaultPath, newSeals: updated);
-            _vaultFile.Seals = updated;
+            try
+            {
+                VaultCrypto.Save(_vaultFile, _masterKey, _payload, VaultPath, newSeals: updated);
+            }
+            catch (Exception ex)
+            {
+                TxtBiometricStatus.Text = "Could not remove fingerprint unlock: " + ex.Message;
+                return;
+            }
+            if (!string.IsNullOrEmpty(existing.KeyId)) AndroidHardwareKeyStore.DeleteHardwareKey(existing.KeyId);
 
             TxtBiometricStatus.Text = "Fingerprint / Face Unlock: not set up on this device";
             BtnToggleBiometrics.Content = "Enroll Biometrics";
@@ -2106,8 +2241,16 @@ public partial class MainView : UserControl
         {
             var seals = (_vaultFile.Seals ?? new List<SealEntry>()).Where(s => s.MachineId != machineId).ToList();
             seals.Add(new SealEntry { MachineId = machineId, KeyId = enroll.KeyId, TpmBlob = enroll.Seal });
-            VaultCrypto.Save(_vaultFile, _masterKey, _payload, VaultPath, newSeals: seals);
-            _vaultFile.Seals = seals;
+            try
+            {
+                VaultCrypto.Save(_vaultFile, _masterKey, _payload, VaultPath, newSeals: seals);
+            }
+            catch (Exception ex)
+            {
+                AndroidHardwareKeyStore.DeleteHardwareKey(enroll.KeyId);
+                TxtBiometricStatus.Text = "Could not set up fingerprint unlock: " + ex.Message;
+                return;
+            }
 
             TxtBiometricStatus.Text = "Fingerprint / Face Unlock: active on this device";
             BtnToggleBiometrics.Content = "Remove Biometric Seal";
@@ -2129,27 +2272,41 @@ public partial class MainView : UserControl
             return;
         }
 
+        if (_vaultFile == null || _masterKey == null || _payload == null) return;
+        var vaultFile = _vaultFile;
+
         try
         {
-            if (_vaultFile == null || _masterKey == null || _payload == null) return;
-
-            await Task.Run(() => VaultCrypto.Open(_vaultFile, pass));
-
-            string freshCode = "";
-            VaultCrypto.Save(_vaultFile, _masterKey, _payload, VaultPath,
-                regenerateRecovery: true, recoveryCodeOut: c => freshCode = c,
-                retainRecoveryUntilAcknowledged: true);
-
-            TxtVerifyPassForRecovery.Text = "";
-            OverlayPromptPasswordForRecovery.IsVisible = false;
-            AppPrefs.MarkVaultChanged();
-            ShowRecoveryDisplay(freshCode);
+            var (verifyMaster, _) = await Task.Run(() => VaultCrypto.Open(vaultFile, pass));
+            CryptographicOperations.ZeroMemory(verifyMaster);
         }
         catch
         {
             TxtVerifyPassForRecoveryError.Text = "Incorrect master password. Please try again.";
             TxtVerifyPassForRecoveryError.IsVisible = true;
+            return;
         }
+
+        if (_vaultFile == null || _masterKey == null || _payload == null) return;
+
+        string freshCode = "";
+        try
+        {
+            VaultCrypto.Save(_vaultFile, _masterKey, _payload, VaultPath,
+                regenerateRecovery: true, recoveryCodeOut: c => freshCode = c,
+                retainRecoveryUntilAcknowledged: true);
+        }
+        catch (Exception ex)
+        {
+            TxtVerifyPassForRecoveryError.Text = "The Recovery Code was NOT changed - the vault could not be saved: " + ex.Message;
+            TxtVerifyPassForRecoveryError.IsVisible = true;
+            return;
+        }
+
+        TxtVerifyPassForRecovery.Text = "";
+        OverlayPromptPasswordForRecovery.IsVisible = false;
+        AppPrefs.MarkVaultChanged();
+        ShowRecoveryDisplay(freshCode);
     }
 
     private async Task ChangeMasterPasswordAsync()
@@ -2187,24 +2344,21 @@ public partial class MainView : UserControl
         {
             if (_vaultFile == null || _masterKey == null || _payload == null) return;
 
-            await Task.Run(() => VaultCrypto.Open(_vaultFile, current));
+            var vaultFile = _vaultFile;
+            var (verifyMaster, _) = await Task.Run(() => VaultCrypto.Open(vaultFile, current));
+            CryptographicOperations.ZeroMemory(verifyMaster);
+            if (_vaultFile == null || _masterKey == null || _payload == null) return;
 
-            if (_vaultFile.Seals != null)
-            {
-                foreach (var s in _vaultFile.Seals)
-                {
-                    if (!string.IsNullOrEmpty(s.KeyId))
-                    {
-                        AndroidHardwareKeyStore.DeleteHardwareKey(s.KeyId);
-                    }
-                }
-                _vaultFile.Seals = new List<SealEntry>();
-            }
+            var oldKeyIds = (_vaultFile.Seals ?? new List<SealEntry>())
+                .Select(s => s.KeyId).Where(id => !string.IsNullOrEmpty(id)).ToList();
 
             string freshCode = "";
             VaultCrypto.Save(_vaultFile, _masterKey, _payload, VaultPath,
                 newPassword: newPass, newSeals: new List<SealEntry>(), regenerateRecovery: true,
                 recoveryCodeOut: c => freshCode = c, retainRecoveryUntilAcknowledged: true);
+
+            // Only now that the new password is on disk do the old fingerprint keys become useless.
+            foreach (string keyId in oldKeyIds) AndroidHardwareKeyStore.DeleteHardwareKey(keyId);
 
             TxtSettingsCurrentPass.Text = "";
             TxtSettingsNewPass.Text = "";

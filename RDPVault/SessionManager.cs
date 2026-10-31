@@ -335,7 +335,8 @@ public sealed class SessionManager : IDisposable
         var settings = Payload?.Settings;
         TraceCleaner.Configure(
             settings?.SweepScope ?? SweepScope.OwnHostsOnly,
-            Payload?.Profiles.Select(p => p.Host) ?? Enumerable.Empty<string>());
+            Payload?.Profiles.Select(p => p.Host) ?? Enumerable.Empty<string>(),
+            settings?.DeepSweep == true);
     }
 
 
@@ -418,6 +419,9 @@ public sealed class SessionManager : IDisposable
 
     public void Touch() => _lastActivity = DateTime.UtcNow;
 
+    // 0 (or less) = never auto-lock; the Android app writes 0 for its "Never" choice.
+    public bool AutoLockDisabled => Payload != null && Payload.Settings.LockMinutes <= 0;
+
     public TimeSpan IdleRemaining()
     {
         int minutes = Math.Clamp(Payload?.Settings.LockMinutes ?? 60, 1, 1440);
@@ -427,7 +431,7 @@ public sealed class SessionManager : IDisposable
 
     private void CheckAutoLock()
     {
-        if (!IsUnlocked || Payload == null) return;
+        if (!IsUnlocked || Payload == null || AutoLockDisabled) return;
         if (IdleRemaining() == TimeSpan.Zero) Lock(killSessions: false);
     }
 
@@ -508,11 +512,11 @@ public sealed class SessionManager : IDisposable
             try
             {
                 var server = new NamedPipeServerStream(
-                    "RDPVault_Show",
+                    Program.ShowPipeName,
                     PipeDirection.In,
                     NamedPipeServerStream.MaxAllowedServerInstances,
                     PipeTransmissionMode.Byte,
-                    PipeOptions.Asynchronous);
+                    PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
 
                 await server.WaitForConnectionAsync();
                 _ = Task.Run(() => HandlePipeClientAsync(server));

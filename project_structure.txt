@@ -144,6 +144,10 @@ Android APIs & Architecture:
     and are zeroed immediately (Array.Clear); clipboard redirection defaults to disabled (redirectclipboard = 0).
   - Host Desktop Protection: Dynamic resolution negotiation (MS-RDPEDISP) disabled; supports native 1:1 scrollable canvas.
 
+SDK pin         : global.json pins the .NET 9 SDK (9.0.300 band, latestFeature). Without it a
+                  newer SDK (e.g. 10.x) becomes the default and the Android Release restore asks for
+                  win-x64 Mono runtime packs that do not exist on nuget.org (NU1102), failing build.cmd.
+
 Build commands (canonical):
   Windows:  build.cmd                 clean, publish, then REPLACE the GitHub release
             build.cmd --no-publish    clean and publish only, touch no release

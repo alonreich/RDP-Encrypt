@@ -38,7 +38,7 @@
     <Grid RowDefinitions="Auto,*,Auto">
         <TextBlock Grid.Row="0" Text="VAULT SETTINGS" FontSize="18" FontWeight="Bold" LetterSpacing="1" Margin="24,20,24,10"/>
 
-        <TabControl Grid.Row="1" Margin="16,0,16,10">
+        <TabControl Name="TabSettings" Grid.Row="1" Margin="16,0,16,10">
             <!-- ============ TAB 1: SECURITY & UNLOCK ============ -->
             <TabItem Header="Security &amp; Unlock">
                 <ScrollViewer Margin="8,12,8,0">
@@ -47,7 +47,7 @@
                         <StackPanel Spacing="6">
                             <TextBlock Classes="h" Text="Auto-lock"/>
                             <TextBlock Classes="hint" Text="Minutes of inactivity before the vault locks itself (1-1440, or 0 to never auto-lock). Open Remote Desktop windows are never closed by this."/>
-                            <TextBox Name="TxtLockMinutes" Width="120" HorizontalAlignment="Left" Watermark="60"/>
+                            <TextBox Name="TxtLockMinutes" Width="120" HorizontalAlignment="Left" Watermark="60" AutomationProperties.Name="Auto-lock minutes"/>
                         </StackPanel>
 
                         <Border Height="1" Background="#1A1A1E"/>
@@ -93,11 +93,11 @@
                                 <Grid ColumnDefinitions="*,12,*">
                                     <StackPanel Grid.Column="0" Spacing="4">
                                         <TextBlock Classes="hint" Text="Attempts allowed (5-500)"/>
-                                        <TextBox Name="TxtSelfDestructAttempts" Watermark="25"/>
+                                        <TextBox Name="TxtSelfDestructAttempts" Watermark="25" AutomationProperties.Name="Self-destruct allowed attempts"/>
                                     </StackPanel>
                                     <StackPanel Grid.Column="2" Spacing="4">
                                         <TextBlock Classes="hint" Text="Counting window in minutes"/>
-                                        <TextBox Name="TxtSelfDestructWindow" Watermark="60"/>
+                                        <TextBox Name="TxtSelfDestructWindow" Watermark="60" AutomationProperties.Name="Self-destruct counting window minutes"/>
                                     </StackPanel>
                                 </Grid>
                                 <TextBlock Name="TxtSelfDestructNote" Classes="hint" Text=""/>
@@ -136,7 +136,7 @@
                                            TextWrapping="Wrap" Foreground="#EDEDED"/>
                             </CheckBox>
                             <TextBlock Classes="hint"
-                                       Text="Default: checked (streamlined). Bypasses cert mismatch warnings on trusted private/LAN networks."/>
+                                       Text="Default: unchecked (secure). Verifies remote PC identity and pins trusted certificates; check to bypass warnings on private/LAN networks."/>
                         </StackPanel>
 
                         <Border Height="1" Background="#1A1A1E"/>
@@ -164,7 +164,7 @@
                             <TextBlock Classes="h" Text="Trace cleaning"/>
                             <TextBlock Classes="hint" Text="What gets erased after every Remote Desktop session, and when the vault locks."/>
                             <ComboBox Name="CmbSweepScope" HorizontalAlignment="Stretch" Background="#141417"
-                                      BorderBrush="#2E2E35" Foreground="#EDEDED">
+                                      BorderBrush="#2E2E35" Foreground="#EDEDED" AutomationProperties.Name="Trace cleaning scope">
                                 <ComboBoxItem Content="Only traces of hosts stored in this vault (recommended)"/>
                                 <ComboBoxItem Content="Every Remote Desktop trace on this PC"/>
                             </ComboBox>

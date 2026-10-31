@@ -1,4 +1,4 @@
-﻿using Avalonia.Controls;
+using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using System;
@@ -10,6 +10,7 @@ namespace RDPVault;
 public partial class SetupWindow : Window
 {
     private string _logText = "";
+    private bool _installFailed;
 
     public SetupWindow()
     {
@@ -27,6 +28,10 @@ public partial class SetupWindow : Window
     private void BtnPortable_Click(object? sender, RoutedEventArgs e)
     {
         var main = new MainWindow();
+        if (Avalonia.Application.Current?.ApplicationLifetime is Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime desktop)
+        {
+            desktop.MainWindow = main;
+        }
         main.Show();
         Close();
     }
@@ -41,15 +46,7 @@ public partial class SetupWindow : Window
 
         try
         {
-            foreach (string path in new[]
-                     {
-                         AppPaths.InstalledVaultPath,
-                         AppPaths.InstalledVaultPath + AppPaths.BackupSuffix,
-                         AppPaths.InstalledVaultPath + AppPaths.TempSuffix
-                     })
-            {
-                if (File.Exists(path)) File.Delete(path);
-            }
+            SecurityEnforcer.ShredVault(AppPaths.InstalledVaultPath);
         }
         catch (Exception ex)
         {
@@ -66,6 +63,8 @@ public partial class SetupWindow : Window
     {
         PnlSelection.IsVisible = false;
         PnlProgress.IsVisible = true;
+        ProgInstall.IsIndeterminate = true;
+        ProgInstall.Foreground = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#005FB8"));
 
         _ = Task.Run(() =>
         {
@@ -82,17 +81,30 @@ public partial class SetupWindow : Window
             }
             catch (Exception ex)
             {
+                _installFailed = true;
                 Dispatcher.UIThread.Post(() =>
                 {
                     ProgInstall.IsIndeterminate = false;
-                    ProgInstall.Foreground = Avalonia.Media.Brushes.Red;
+                    ProgInstall.Foreground = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#FF6B6B"));
                     Log("ERROR: " + ex.Message);
+                    BtnFinish.Content = "Close";
+                    BtnFinish.Classes.Clear();
+                    Avalonia.Automation.AutomationProperties.SetName(BtnFinish, "Close");
+                    BtnFinish.IsVisible = true;
                 });
             }
         });
     }
 
-    private void BtnFinish_Click(object? sender, RoutedEventArgs e) => InstallerService.LaunchInstalledAndExit();
+    private void BtnFinish_Click(object? sender, RoutedEventArgs e)
+    {
+        if (_installFailed)
+        {
+            Close();
+            return;
+        }
+        InstallerService.LaunchInstalledAndExit();
+    }
 
     private void Log(string message) => Dispatcher.UIThread.Post(() =>
     {

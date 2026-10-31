@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Threading.Tasks;
 using Android.App;
 using Android.Content;
@@ -120,7 +120,7 @@ public class MainActivity : AvaloniaMainActivity<App>
             }
             catch (Exception ex)
             {
-                global::Android.Util.Log.Warn("RDPVault", "SetConnectingKeepAwake error: " + ex.Message);
+                AppLog.Warn("SetConnectingKeepAwake error: " + ex.Message);
             }
         });
     }
@@ -139,7 +139,7 @@ public class MainActivity : AvaloniaMainActivity<App>
         }
         catch (Exception ex)
         {
-            global::Android.Util.Log.Warn("RDPVault", "Notification permission request: " + ex.Message);
+            AppLog.Warn("Notification permission request: " + ex.Message);
         }
     }
 
@@ -155,11 +155,12 @@ public class MainActivity : AvaloniaMainActivity<App>
             else
             {
                 Window?.SetFlags(WindowManagerFlags.Secure, WindowManagerFlags.Secure);
+            Activities.RdpSessionActivity.CurrentInstance?.ApplyScreenSecurity();
             }
         }
         catch (Exception ex)
         {
-            global::Android.Util.Log.Warn("RDPVault", "FLAG_SECURE apply failed: " + ex.Message);
+            AppLog.Warn("FLAG_SECURE apply failed: " + ex.Message);
         }
     }
 
@@ -180,7 +181,7 @@ public class MainActivity : AvaloniaMainActivity<App>
         }
         catch (Exception ex)
         {
-            global::Android.Util.Log.Warn("RDPVault", "Background service bind skipped: " + ex.Message);
+            AppLog.Warn("Background service bind skipped: " + ex.Message);
         }
     }
 
@@ -224,7 +225,7 @@ public class MainActivity : AvaloniaMainActivity<App>
         }
         catch (Exception ex)
         {
-            global::Android.Util.Log.Warn("RDPVault", "OnPause lock evaluation: " + ex.Message);
+            AppLog.Warn("OnPause lock evaluation: " + ex.Message);
         }
     }
 
@@ -295,7 +296,7 @@ public class MainActivity : AvaloniaMainActivity<App>
         }
         catch (Exception ex)
         {
-            global::Android.Util.Log.Warn("RDPVault", "OnResume lifecycle restore: " + ex.Message);
+            AppLog.Warn("OnResume lifecycle restore: " + ex.Message);
         }
     }
 
@@ -442,14 +443,6 @@ public class MainActivity : AvaloniaMainActivity<App>
                 var intent = new Intent(this, typeof(RdpSessionService));
                 intent.SetAction(RdpSessionService.ActionStartSession);
                 intent.PutExtra(RdpSessionService.ExtraProfileName, profile.Name);
-                intent.PutExtra(RdpSessionService.ExtraProfileHost, profile.Host);
-                intent.PutExtra(RdpSessionService.ExtraProfilePort, profile.Port);
-                if (!string.IsNullOrWhiteSpace(profile.GatewayHost) &&
-                    ConnectionEndpoint.TryParseGatewayAuthority(profile.GatewayHost, out var gwEp, out _))
-                {
-                    intent.PutExtra(RdpSessionService.ExtraProfileGatewayHost, gwEp.Host);
-                    intent.PutExtra(RdpSessionService.ExtraProfileGatewayPort, gwEp.Port);
-                }
                 if (OperatingSystem.IsAndroidVersionAtLeast(26))
                 {
                     StartForegroundService(intent);
@@ -462,7 +455,7 @@ public class MainActivity : AvaloniaMainActivity<App>
         }
         catch (Exception ex)
         {
-            global::Android.Util.Log.Warn("RDPVault", "Failed to start foreground session: " + ex.Message);
+            AppLog.Warn("Failed to start foreground session: " + ex.Message);
         }
     }
 
@@ -474,7 +467,7 @@ public class MainActivity : AvaloniaMainActivity<App>
         }
         catch (Exception ex)
         {
-            global::Android.Util.Log.Warn("RDPVault", "Failed to end foreground session: " + ex.Message);
+            AppLog.Warn("Failed to end foreground session: " + ex.Message);
         }
     }
 

@@ -130,7 +130,7 @@ public class RdpProfile
     {
         if (SuppressCertWarningsOverride == TriStateOverride.Enabled) return true;
         if (SuppressCertWarningsOverride == TriStateOverride.Disabled) return false;
-        return settings?.SuppressCertWarnings ?? true;
+        return settings?.SuppressCertWarnings ?? false;
     }
 
     public bool ResolveFullScreen(VaultSettings? settings)
@@ -194,6 +194,13 @@ public class RdpProfile
     }
 
     public RdpProfile Clone() => (RdpProfile)MemberwiseClone();
+
+    public void ClearSensitiveMemory()
+    {
+        if (_encPassword != null) { CryptographicOperations.ZeroMemory(_encPassword); _encPassword = null; }
+        if (_passwordNonce != null) { CryptographicOperations.ZeroMemory(_passwordNonce); _passwordNonce = null; }
+        if (_passwordTag != null) { CryptographicOperations.ZeroMemory(_passwordTag); _passwordTag = null; }
+    }
 }
 
 public enum SweepScope
@@ -210,7 +217,7 @@ public class VaultSettings
     public bool KillSessionsOnUsbRemoval { get; set; } = true;
     public bool ForceMultiMon { get; set; } = false;
 
-    public bool SuppressCertWarnings { get; set; } = true;
+    public bool SuppressCertWarnings { get; set; } = false;
 
     public bool DefaultFullScreen { get; set; } = true;
 
@@ -240,6 +247,16 @@ public class VaultPayload
     public List<RdpProfile> Profiles { get; set; } = new();
     public VaultSettings Settings { get; set; } = new();
     public string PendingRecoveryCode { get; set; } = "";
+
+    public void ClearSensitiveMemory()
+    {
+        if (Profiles != null)
+        {
+            foreach (var p in Profiles) p?.ClearSensitiveMemory();
+            Profiles.Clear();
+        }
+        PendingRecoveryCode = "";
+    }
 }
 
 public class SealEntry

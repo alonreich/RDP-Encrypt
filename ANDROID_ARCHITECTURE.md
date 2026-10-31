@@ -27,19 +27,16 @@ RDP Vault Android is a parallel distribution branch providing zero-compromise en
   1. `AndroidManifest.xml` declares:
      `android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density"`
      Orientation changes are handled in-place via `OnConfigurationChanged` without destroying the activity.
-  2. Session metadata and the hand-off state reside inside a dedicated Android `ForegroundService` (`RdpSessionService`).
-     > **CORRECTION (see 5.4):** there is no FreeRDP socket or framebuffer. This app embeds no RDP protocol stack; the session lives inside the external RDP client.
-  3. The activity acts solely as a viewport. When flipped from portrait to landscape, the viewport merely adjusts display dimensions while the underlying session remains uninterrupted.
+  2. Session metadata and active connection state reside inside a dedicated Android `ForegroundService` (`RdpSessionService`) bound to the in-process native FreeRDP session.
+  3. The activity (`RdpSessionActivity`) acts as an immersive viewport with hardware-accelerated `TextureView` rendering. When flipped from portrait to landscape, sensor orientation is handled in-place without activity destruction or session disconnect.
   4. Auto-lock timers are suspended while a foreground session is active.
 
-### 2.3 Mobile RDP Client Intent Handoff & Strict Credential Isolation
-- **Architecture**: `RdpLauncher` dispatches connections via standard Android RDP Intent handoff (`rdp://`).
-- **Target Clients**: Microsoft Remote Desktop / Windows App (`com.microsoft.rdc.androidx`, `com.microsoft.rdc.android`), Free aRDP (`com.iiordanov.freeaRDP`), and aRDP Pro (`com.iiordanov.aRDP`).
-- **Store Fallback**: Direct one-tap redirect to Google Play Store if no client is installed.
-- **Zero Clipboard Exposure**: Passwords NEVER touch the system clipboard, eliminating credential leakage to predictive keyboards, clipboard logging services, or cloud sync.
-- **Multi-Monitor Desktop Protection**: Pre-rotates device into Landscape orientation before hand-off, forces `dynamic resolution=i:0`, and sets fixed target desktop width/height parameters. This prevents Microsoft Remote Desktop from querying portrait mobile metrics (1080x1920) and sending an RDP PDU that forces Windows into a vertical single-monitor session (which squashes open windows and scrambles multi-monitor desktop icons).
-- **Certificate Warning Suppression**: Automatically configures `authentication level=i:0` and `promptcredentialonce=i:1` to suppress untrusted certificate and server identity warnings.
-- **Network Resilience**: Dynamic DNS resolution and dual-endpoint WOL (broadcast + unicast across WOL port and custom RDP port).
+### 2.3 Embedded Native FreeRDP Engine & In-Memory Credential Streaming
+- **Architecture**: In version 2.0.0, external intent handoffs (`rdp://`), Microsoft Remote Desktop dependencies, and accessibility service auto-typing were purged. Connections run in-process via embedded native FreeRDP C/C++ libraries (`libfreerdp.so`, `libwinpr.so`, etc.).
+- **Zero Clipboard Exposure**: Passwords stream directly in-memory from `VaultMemoryGuard` to native FreeRDP NLA structures and managed buffers are zeroed immediately (`Array.Clear`). Clipboard redirection is disabled by default (`redirectclipboard = 0`).
+- **Host Layout Protection**: Native 1:1 display dimensions are locked with dynamic desktop resizing disabled (`dynamic resolution = 0`), preventing remote window reorganization and icon scrambling.
+- **Certificate Pinning**: Automatic certificate fingerprint verification and suppression of untrusted cert warning dialogs.
+- **Network Resilience**: Pre-connect Wake-on-LAN (broadcast and unicast) followed by stealth TCP/HTTP port knocking to dynamically whitelist client IP on firewalls.
 
 ### 2.4 Vault Interchangeability
 - The Android app directly opens, imports, and updates the exact same `vault.rdpv` file used on Windows.
@@ -50,22 +47,51 @@ RDP Vault Android is a parallel distribution branch providing zero-compromise en
 ## 3. Project Map & Build Pipeline
 
 ```
-<REPO_ROOT>\RDP_Encrypt\
-├── RDPVault.Core\                (Shared .NET 9 BCL library)
-│   ├── AppPaths.cs
-│   ├── Crypto.cs                 (Argon2id + AES-256-GCM)
-│   ├── Models.cs                 (RdpProfile, VaultSettings, VaultMemoryGuard)
-│   └── RecoveryKeyGenerator.cs   (Crockford-32 code generator)
-├── RDPVault\                     (Windows Desktop App - compiled\RDPVault.exe)
-├── RDPVault.Android\             (Android Companion - compiled\RDPVault.apk)
+RDP_Encrypt\
+├── RDPVault.Core\                (Shared .NET 9 BCL library linking core components)
+│   ├── RDPVault.Core.csproj
+│   ├── AppPaths.cs               (linked)
+│   ├── Crypto.cs                 (linked)
+│   ├── Models.cs                 (linked)
+│   ├── RecoveryKeyGenerator.cs   (linked)
+│   ├── ConnectionEndpoint.cs     (linked)
+│   ├── IcmpKnock.cs              (linked)
+│   ├── VaultValidation.cs        (linked)
+│   ├── UnlockThrottle.cs         (linked)
+│   └── SecurityEnforcer.cs       (linked)
+├── RDPVault\                     (Windows Desktop App — compiled\RDPVault.exe)
+├── RDPVault.Android\             (Android Companion App — compiled\RDPVault.apk)
 │   ├── AndroidManifest.xml
 │   ├── MainActivity.cs
-│   ├── Services\RdpSessionService.cs
-│   ├── Security\AndroidHardwareKeyStore.cs
-│   ├── Rdp\FreeRdpClient.cs
-│   └── Rdp\RdpLauncher.cs
+│   ├── App.axaml / .cs
+│   ├── Directory.Build.targets
+│   ├── RDPVault.Android.csproj
+│   ├── keystore.jks
+│   ├── Activities\
+│   │   └── RdpSessionActivity.cs (Immersive TextureView rendering, trackpad, touch, keys bar)
+│   ├── Rdp\
+│   │   ├── NativeFreeRdp.cs      (FreeRDP P/Invoke declarations & GDI callbacks)
+│   │   ├── RdpSessionBridge.cs   (In-memory credential bridge & zero-wiping)
+│   │   ├── FreeRdpClient.cs      (Protocol constants and helpers)
+│   │   └── RdpLauncher.cs        (Session launcher passing secure memory)
+│   ├── Platform\
+│   │   ├── AppPrefs.cs           (SharedPreferences persistence & setting keys)
+│   │   └── AppLog.cs             (Rolling diagnostic in-memory log)
+│   ├── lib\                      (Native FreeRDP C/C++ shared libraries: arm64-v8a, x86_64)
+│   ├── Resources\
+│   │   ├── values\styles.xml, strings.xml
+│   │   ├── drawable\, mipmap-*\
+│   │   └── xml\data_extraction_rules.xml, file_paths.xml
+│   ├── Security\
+│   │   └── AndroidHardwareKeyStore.cs (StrongBox HSM / TrustZone AES-GCM wrap keys)
+│   ├── Services\
+│   │   └── RdpSessionService.cs  (Bound ForegroundService tracking FreeRDP session)
+│   └── Views\
+│       ├── MainView.axaml
+│       └── MainView.axaml.cs
 ├── build.cmd                     (Builds & publishes Windows RDPVault.exe)
-└── build-apk.cmd                 (Builds & publishes Android RDPVault.apk)
+├── build-apk.cmd                 (Builds & publishes Android RDPVault.apk)
+└── dev_build.cmd                 (Offline local development build script)
 ```
 
 ### Local Build Requirements
@@ -266,19 +292,8 @@ Authoritative implementation details recorded in `project_structure.txt` **SECTI
 - **Multi-Port Dispatch**: Sends magic packets (6x `0xFF` + 16x MAC address) across WOL port 9, echo port 7, and custom RDP ports.
 - **Unrestricted Mobile WOL**: Cellular data checks no longer abort WAN WOL magic packet delivery.
 
-### 6.3 Post-APK-Upgrade Accessibility Service Recovery (`RdpAutoTypeService.cs`)
-> **SUPERSEDED IN 2.0.0 (see Section 7)**: RdpAutoTypeService and accessibility requirements were purged in 2.0.0.
-
-- **Stale Package Unbind State**: On in-place APK upgrades, Android OS marks accessibility services as `Crashed services:{}` until re-registered.
-- **Active State Check**: `IsServiceActive => Instance != null` verifies that the service is physically bound and receiving events, while `IsServiceConfigured` queries `Settings.Secure`.
-- **UI Diagnostics**: If configured in settings but `Instance == null`, the UI warns `AUTO-TYPE UNBOUND (UPDATE DETECTED)` and provides a direct shortcut to Android Accessibility Settings.
-- **ADB Rebind Protocol**:
-  ```cmd
-  adb shell settings delete secure enabled_accessibility_services
-  adb shell settings put secure accessibility_enabled 1
-  adb shell settings put secure enabled_accessibility_services com.rdpvault.app/com.rdpvault.app.services.RdpAutoTypeService
-  adb shell pm grant com.rdpvault.app android.permission.POST_NOTIFICATIONS
-  ```
+### 6.3 Accessibility Service Deprecation & Purge
+> **SUPERSEDED IN 2.0.0 (see Section 7)**: RdpAutoTypeService, accessibility service configurations, and ADB rebind requirements were completely purged in release 2.0.0. All credential injection and session rendering are handled natively in-process by the embedded FreeRDP engine without elevated Android permissions.
 
 ---
 
@@ -308,7 +323,7 @@ Authoritative implementation details recorded in `project_structure.txt` **SECTI
 
 ### 7.3 Immersive Session View & Touch Controls (`Activities/RdpSessionActivity.cs`)
 - **Hardware-Accelerated Framebuffer Rendering**:
-  - Double-buffered ARGB_8888 bitmap rendering onto native Android `SurfaceView`.
+  - Double-buffered ARGB_8888 bitmap rendering onto native Android `TextureView`.
   - Matrix-based Pan and Pinch-to-Zoom engine for 1:1 desktop navigation.
 - **Relative Virtual Trackpad**:
   - Cursor delta is divided by the effective zoom (`EffectiveScale()`), so speed is constant on screen at any zoom.

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using Android.App;
 using Android.Content;
 using Android.OS;
@@ -81,7 +81,7 @@ public class RdpSessionService : Service
 
         if (_isConnected)
         {
-            StartForeground(NotificationId, BuildNotification());
+            TryPromoteForeground();
         }
 
         return StartCommandResult.Sticky;
@@ -102,11 +102,27 @@ public class RdpSessionService : Service
         _isConnected = true;
 
         HookNativeSession();
-        StartForeground(NotificationId, BuildNotification());
+        TryPromoteForeground();
+    }
+
+    private void TryPromoteForeground()
+    {
+        try
+        {
+            StartForeground(NotificationId, BuildNotification());
+        }
+        catch { }
     }
 
     private void HookNativeSession()
     {
+        if (_activeSession != null)
+        {
+            _activeSession.Connected -= OnNativeConnected;
+            _activeSession.Disconnected -= OnNativeDisconnected;
+            _activeSession.ConnectionFailed -= OnNativeConnectionFailed;
+        }
+
         _activeSession = RdpSessionBridge.ActiveSession;
         if (_activeSession != null)
         {
@@ -202,11 +218,9 @@ public class RdpSessionService : Service
             endIntent,
             PendingIntentFlags.UpdateCurrent | PendingIntentFlags.Immutable);
 
-        string target = string.IsNullOrWhiteSpace(_sessionHost)
-            ? _sessionName
-            : $"{_sessionName} ({_sessionHost}:{_sessionPort})";
-
-        string statusText = $"Connected to {target}";
+        string statusText = string.IsNullOrWhiteSpace(_sessionName)
+            ? "Active Remote Desktop connection"
+            : $"Connected to {_sessionName}";
 
         var builder = new NotificationCompat.Builder(this, ChannelId);
         builder.SetContentTitle("Remote Desktop Session Active");

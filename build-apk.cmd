@@ -72,11 +72,19 @@ set "SDK_PARAM="
 if defined ANDROID_HOME set "SDK_PARAM=-p:AndroidSdkDirectory="!ANDROID_HOME!""
 if defined JAVA_HOME set "SDK_PARAM=!SDK_PARAM! -p:JavaSdkDirectory="!JAVA_HOME!""
 
+set "KEYSTORE_PARAM="
+if defined ANDROID_KEYSTORE_PATH if exist "%ANDROID_KEYSTORE_PATH%" (
+  set "KEYSTORE_PARAM=-p:AndroidKeyStore=true -p:AndroidSigningKeyStore="%ANDROID_KEYSTORE_PATH%""
+  if defined ANDROID_KEYSTORE_PASS set "KEYSTORE_PARAM=!KEYSTORE_PARAM! -p:AndroidSigningStorePass="%ANDROID_KEYSTORE_PASS%""
+  if defined ANDROID_KEY_ALIAS set "KEYSTORE_PARAM=!KEYSTORE_PARAM! -p:AndroidSigningKeyAlias="%ANDROID_KEY_ALIAS%""
+  if defined ANDROID_KEY_PASS set "KEYSTORE_PARAM=!KEYSTORE_PARAM! -p:AndroidSigningKeyPass="%ANDROID_KEY_PASS%""
+)
+
 echo.
 echo ###########################################################
 echo BUILDING RDP Vault: Android APK Release (ARM64 / x86_64)
 echo ###########################################################
-dotnet publish "%PROJECT_FILE%" -c Release -p:AndroidPackageFormat=apk !SDK_PARAM! -o "%FINAL_DIR%" -consoleLoggerParameters:Summary
+dotnet publish "%PROJECT_FILE%" -c Release -p:AndroidPackageFormat=apk !SDK_PARAM! !KEYSTORE_PARAM! -o "%FINAL_DIR%" -consoleLoggerParameters:Summary
 if errorlevel 1 exit /b 1
 
 for /r "%FINAL_DIR%" %%F in (*-Signed.apk) do (
@@ -95,6 +103,15 @@ if not defined FOUND_APK (
 
 copy /y "!FOUND_APK!" "%OUTPUT_DIR%\%OUTPUT_APK%" >nul
 if errorlevel 1 exit /b 1
+
+if defined ANDROID_HOME (
+  for /f "delims=" %%A in ('dir /s /b "!ANDROID_HOME!\build-tools\apksigner.bat" 2^>nul') do (
+    if exist "%%A" (
+      echo [ANDROID] Verifying APK signature:
+      call "%%A" verify --print-certs "%OUTPUT_DIR%\%OUTPUT_APK%"
+    )
+  )
+)
 
 echo.
 echo ###########################################################

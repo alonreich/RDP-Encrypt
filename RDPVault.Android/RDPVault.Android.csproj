@@ -27,12 +27,25 @@
     <NoWarn>$(NoWarn);CA1422;CA1416;CS0067;CS0414</NoWarn>
   </PropertyGroup>
 
-  <PropertyGroup Condition="'$(Configuration)' == 'Release' and Exists('$(MSBuildThisFileDirectory)keystore.jks')">
+  <!-- Release signing: driven by external environment / MSBuild properties if provided,
+       or falls back to the project's keystore.jks so public APK updates preserve identity. -->
+  <PropertyGroup Condition="'$(Configuration)' == 'Release' and '$(ANDROID_KEYSTORE_PATH)' != '' and Exists('$(ANDROID_KEYSTORE_PATH)')">
+    <AndroidKeyStore>true</AndroidKeyStore>
+    <AndroidSigningKeyStore>$(ANDROID_KEYSTORE_PATH)</AndroidSigningKeyStore>
+    <AndroidSigningStorePass>$(ANDROID_KEYSTORE_PASS)</AndroidSigningStorePass>
+    <AndroidSigningKeyAlias>$(ANDROID_KEY_ALIAS)</AndroidSigningKeyAlias>
+    <AndroidSigningKeyPass>$(ANDROID_KEY_PASS)</AndroidSigningKeyPass>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(Configuration)' == 'Release' and '$(AndroidKeyStore)' != 'true' and Exists('$(MSBuildThisFileDirectory)keystore.jks')">
     <AndroidKeyStore>true</AndroidKeyStore>
     <AndroidSigningKeyStore>$(MSBuildThisFileDirectory)keystore.jks</AndroidSigningKeyStore>
-    <AndroidSigningStorePass>$(ANDROID_KEYSTORE_PASS)</AndroidSigningStorePass>
-    <AndroidSigningKeyAlias>rdpvault</AndroidSigningKeyAlias>
-    <AndroidSigningKeyPass>$(ANDROID_KEYSTORE_PASS)</AndroidSigningKeyPass>
+    <AndroidSigningStorePass Condition="'$(ANDROID_KEYSTORE_PASS)' != ''">$(ANDROID_KEYSTORE_PASS)</AndroidSigningStorePass>
+    <AndroidSigningStorePass Condition="'$(AndroidSigningStorePass)' == ''">$(ANDROID_KEYSTORE_PASS)</AndroidSigningStorePass>
+    <AndroidSigningKeyAlias Condition="'$(ANDROID_KEY_ALIAS)' != ''">$(ANDROID_KEY_ALIAS)</AndroidSigningKeyAlias>
+    <AndroidSigningKeyAlias Condition="'$(AndroidSigningKeyAlias)' == ''">rdpvault</AndroidSigningKeyAlias>
+    <AndroidSigningKeyPass Condition="'$(ANDROID_KEY_PASS)' != ''">$(ANDROID_KEY_PASS)</AndroidSigningKeyPass>
+    <AndroidSigningKeyPass Condition="'$(AndroidSigningKeyPass)' == ''">$(ANDROID_KEYSTORE_PASS)</AndroidSigningKeyPass>
   </PropertyGroup>
 
   <ItemGroup>

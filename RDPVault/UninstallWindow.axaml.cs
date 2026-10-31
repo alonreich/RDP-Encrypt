@@ -1,4 +1,4 @@
-﻿using Avalonia.Controls;
+using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using System;
@@ -33,6 +33,7 @@ public partial class UninstallWindow : Window
         {
             if (_quiet) Start(keepVault: true);
         };
+        Closed += (_, _) => Environment.Exit(0);
     }
 
     private void BtnKeep_Click(object? sender, RoutedEventArgs e) => Start(keepVault: true);
@@ -65,12 +66,19 @@ public partial class UninstallWindow : Window
             }
             catch (Exception ex)
             {
-                Dispatcher.UIThread.Post(() =>
+                Dispatcher.UIThread.Post(async () =>
                 {
                     ProgInstall.IsIndeterminate = false;
-                    ProgInstall.Foreground = Avalonia.Media.Brushes.Red;
+                    ProgInstall.Foreground = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#FF6B6B"));
+                    BtnClose.IsVisible = true;
                     Log("ERROR: " + ex.Message);
+                    if (!_quiet)
+                    {
+                        await Dialogs.MessageAsync(this, "Uninstall Failed",
+                            "RDP Vault could not be uninstalled: " + ex.Message, isError: true);
+                    }
                 });
+                return;
             }
 
             Dispatcher.UIThread.Post(async () =>

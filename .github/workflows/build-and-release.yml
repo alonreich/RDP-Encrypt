@@ -56,21 +56,36 @@ jobs:
         run: dotnet workload install android
 
       - name: Build and Sign Android APK
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
         run: |
           set -e
-          KEYSTORE_PATH="$(pwd)/RDPVault.Android/keystore.jks"
+          KEYSTORE_PATH="${RUNNER_TEMP}/rdpvault-signing.keystore"
+          trap 'rm -f "$KEYSTORE_PATH"' EXIT
 
-          if [ ! -f "$KEYSTORE_PATH" ] || ! keytool -list -keystore "$KEYSTORE_PATH" -storepass "$(ANDROID_KEYSTORE_PASS)" >/dev/null 2>&1; then
-            echo "Generating production release keystore with Java keytool..."
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASS" ]; then
+            echo "Decoding release keystore from GitHub Secrets..."
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+            KEY_ALIAS="${ANDROID_KEY_ALIAS:-rdpvault}"
+            STORE_PASS="$ANDROID_KEYSTORE_PASS"
+            KEY_PASS="${ANDROID_KEY_PASS:-$ANDROID_KEYSTORE_PASS}"
+          else
+            echo "WARNING: ANDROID_KEYSTORE_BASE64 secret not configured; generating ephemeral signing key in temp storage..."
+            KEY_ALIAS="rdpvault-ephemeral"
+            STORE_PASS="$(openssl rand -hex 24)"
+            KEY_PASS="$STORE_PASS"
             rm -f "$KEYSTORE_PATH"
-            keytool -genkeypair -v \
+            keytool -genkeypair \
               -keystore "$KEYSTORE_PATH" \
-              -alias rdpvault \
+              -alias "$KEY_ALIAS" \
               -keyalg RSA \
               -keysize 2048 \
               -validity 10000 \
-              -storepass "$(ANDROID_KEYSTORE_PASS)" \
-              -keypass "$(ANDROID_KEYSTORE_PASS)" \
+              -storepass "$STORE_PASS" \
+              -keypass "$KEY_PASS" \
               -dname "CN=RDPVault, OU=Security, O=OpenSource, L=Global, S=Global, C=US"
           fi
 
@@ -79,9 +94,9 @@ jobs:
             -p:AndroidPackageFormat=apk \
             -p:AndroidKeyStore=true \
             -p:AndroidSigningKeyStore="$KEYSTORE_PATH" \
-            -p:AndroidSigningStorePass="$(ANDROID_KEYSTORE_PASS)" \
-            -p:AndroidSigningKeyAlias=rdpvault \
-            -p:AndroidSigningKeyPass="$(ANDROID_KEYSTORE_PASS)"
+            -p:AndroidSigningStorePass="$STORE_PASS" \
+            -p:AndroidSigningKeyAlias="$KEY_ALIAS" \
+            -p:AndroidSigningKeyPass="$KEY_PASS"
 
           mkdir -p compiled
 
@@ -104,11 +119,11 @@ jobs:
             $ZIPALIGN -p -f -v 4 "$RAW_APK" compiled/aligned.apk
 
             echo "Signing APK with $APKSIGNER (v1, v2, v3 schemes)..."
-            $APKSIGNER sign \
+            ks_env="$STORE_PASS" kp_env="$KEY_PASS" $APKSIGNER sign \
               --ks "$KEYSTORE_PATH" \
-              --ks-pass pass:"$(ANDROID_KEYSTORE_PASS)" \
-              --ks-key-alias rdpvault \
-              --key-pass pass:"$(ANDROID_KEYSTORE_PASS)" \
+              --ks-pass env:ks_env \
+              --ks-key-alias "$KEY_ALIAS" \
+              --key-pass env:kp_env \
               --v1-signing-enabled true \
               --v2-signing-enabled true \
               --v3-signing-enabled true \

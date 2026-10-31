@@ -155,7 +155,8 @@ public partial class SettingsWindow : Window
         try
         {
             string code = await Task.Run(() => SessionManager.Current.RegenerateRecoveryCode());
-            await Dialogs.ShowRecoveryCodeAsync(this, code);
+            if (await Dialogs.ShowRecoveryCodeAsync(this, code))
+                SessionManager.Current.AcknowledgeRecoveryCode();
             UpdateRecoveryUI();
         }
         catch (Exception ex)
@@ -241,6 +242,8 @@ public partial class SettingsWindow : Window
         if (!int.TryParse((TxtLockMinutes.Text ?? "").Trim(), out int lockMinutes) ||
             lockMinutes < 0 || lockMinutes > 1440)
         {
+            TabSettings.SelectedIndex = 0;
+            TxtLockMinutes.Focus();
             ShowError("Auto-lock must be a whole number of minutes between 1 and 1440, or 0 to never auto-lock.");
             return;
         }
@@ -254,12 +257,16 @@ public partial class SettingsWindow : Window
             if (!int.TryParse((TxtSelfDestructAttempts.Text ?? "").Trim(), out attempts) ||
                 attempts < 5 || attempts > 500)
             {
+                TabSettings.SelectedIndex = 0;
+                TxtSelfDestructAttempts.Focus();
                 ShowError("Self-destruct needs an attempt limit between 5 and 500.");
                 return;
             }
             if (!int.TryParse((TxtSelfDestructWindow.Text ?? "").Trim(), out window) ||
                 window < 1 || window > 10080)
             {
+                TabSettings.SelectedIndex = 0;
+                TxtSelfDestructWindow.Focus();
                 ShowError("The counting window must be between 1 and 10080 minutes (7 days).");
                 return;
             }

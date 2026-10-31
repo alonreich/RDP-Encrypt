@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using Android.Content;
 using RDPVault;
 using RDPVault.Android.Activities;
@@ -24,6 +24,7 @@ public static class RdpLauncher
         var endpoint = ConnectionEndpoint.FromProfile(profile);
         var (width, height, matchDevice) = profile.ResolveResolution(settings);
         if (matchDevice) (width, height) = DeviceLandscapeSize(context, width, height);
+        bool smartSizing = profile.ResolveSmartSizing(settings);
         bool allowClipboard = profile.ResolveAllowClipboard(settings);
         bool suppressCert = profile.ResolveSuppressCertWarnings(settings);
 
@@ -38,6 +39,21 @@ public static class RdpLauncher
 
         var (cleanUser, cleanDomain) = FreeRdpSession.SplitUserAndDomain(profile.Username, "");
 
+        string? gwHost = null;
+        int gwPort = 443;
+        if (!string.IsNullOrWhiteSpace(profile.GatewayHost))
+        {
+            if (ConnectionEndpoint.TryParseGatewayAuthority(profile.GatewayHost, out var gwEp, out _))
+            {
+                gwHost = gwEp.Host;
+                gwPort = gwEp.Port;
+            }
+            else
+            {
+                gwHost = profile.GatewayHost.Trim();
+            }
+        }
+
         var config = new RdpSessionConfig
         {
             Host = endpoint.Host,
@@ -47,13 +63,14 @@ public static class RdpLauncher
             PasswordChars = passChars,
             Width = targetWidth,
             Height = targetHeight,
+            SmartSizing = smartSizing,
             AllowClipboard = allowClipboard,
             SuppressCertWarnings = suppressCert,
             PinnedFingerprint = profile.AndroidCertFingerprint,
             ProfileName = profile.Name,
             Profile = profile,
-            GatewayHost = profile.GatewayHost,
-            GatewayPort = 443
+            GatewayHost = gwHost,
+            GatewayPort = gwPort
         };
 
         RdpSessionBridge.SetPendingConfig(config);
@@ -69,6 +86,9 @@ public static class RdpLauncher
         }
         catch (Exception ex)
         {
+            var leaked = RdpSessionBridge.ConsumePendingConfig();
+            leaked?.ClearSecrets();
+            config.ClearSecrets();
             message = "Failed to launch embedded session: " + ex.Message;
             return RdpLaunchStatus.Failed;
         }

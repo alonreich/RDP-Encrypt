@@ -151,7 +151,7 @@ public sealed class SessionManager : IDisposable
 
     public string CreateNew(string password, VaultPayload payload)
     {
-        File = VaultCrypto.CreateVault(password, payload, VaultPath, out string recoveryCode);
+        File = VaultCrypto.CreateVault(password, payload, VaultPath, out string recoveryCode, retainRecoveryUntilAcknowledged: true);
         UnlockWithPassword(password);
         return recoveryCode;
     }
@@ -228,6 +228,7 @@ public sealed class SessionManager : IDisposable
         if (!outcome.VaultDestroyed) return;
 
         Master = null;
+        Payload?.ClearSensitiveMemory();
         Payload = null;
         File = null;
         OnUi(() => VaultDestroyed?.Invoke());
@@ -362,11 +363,18 @@ public sealed class SessionManager : IDisposable
 
         string? code = null;
         VaultCrypto.Save(File, Master, Payload, VaultPath,
-                         regenerateRecovery: true, recoveryCodeOut: c => code = c);
+                         regenerateRecovery: true, recoveryCodeOut: c => code = c, retainRecoveryUntilAcknowledged: true);
         return code ?? throw new InvalidOperationException("Could not generate a Recovery Code.");
     }
 
     public bool HasRecoveryCode => File?.Recovery != null;
+
+    public void AcknowledgeRecoveryCode()
+    {
+        if (Payload == null || string.IsNullOrEmpty(Payload.PendingRecoveryCode)) return;
+        Payload.PendingRecoveryCode = "";
+        TrySave(out _);
+    }
 
     public void ChangePassword(string? oldPassword, string newPassword)
     {
@@ -386,7 +394,7 @@ public sealed class SessionManager : IDisposable
             catch (InvalidDataException) { throw new InvalidDataException("The current password is not correct."); }
 
             CryptographicOperations.ZeroMemory(verifyMaster);
-            _ = verifyPayload;
+            verifyPayload.ClearSensitiveMemory();
         }
 
         VaultCrypto.Save(File, Master, Payload, VaultPath, newPassword, newSeals: new List<SealEntry>());
@@ -403,6 +411,7 @@ public sealed class SessionManager : IDisposable
 
         if (Master != null) CryptographicOperations.ZeroMemory(Master);
         Master = null;
+        Payload?.ClearSensitiveMemory();
         Payload = null;
         UnlockedViaRecovery = false;
         Touch();
@@ -580,6 +589,7 @@ public sealed class SessionManager : IDisposable
         bool deep = Payload?.Settings.DeepSweep == true;
         if (Master != null) CryptographicOperations.ZeroMemory(Master);
         Master = null;
+        Payload?.ClearSensitiveMemory();
         Payload = null;
         UnlockedViaRecovery = false;
 

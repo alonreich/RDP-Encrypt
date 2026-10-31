@@ -21,5 +21,6 @@
     <Compile Include="..\RDPVault\IcmpKnock.cs" Link="IcmpKnock.cs" />
     <Compile Include="..\RDPVault\VaultValidation.cs" Link="VaultValidation.cs" />
     <Compile Include="..\RDPVault\UnlockThrottle.cs" Link="UnlockThrottle.cs" />
+    <Compile Include="..\RDPVault\SecurityEnforcer.cs" Link="SecurityEnforcer.cs" />
   </ItemGroup>
 </Project>

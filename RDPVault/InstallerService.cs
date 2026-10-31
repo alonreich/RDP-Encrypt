@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -191,9 +191,9 @@ public static class InstallerService
                 catch (UnauthorizedAccessException) when (!IsAdministrator())
                 {
                     log("Elevation required to overwrite existing installation. Requesting UAC...");
-                    if (TryElevate(new[] { "--setup" }))
-                        return;
-                    throw;
+                    if (!TryElevate(new[] { "--setup" }))
+                        throw new OperationCanceledException("Administrator permission was declined; could not overwrite the existing installation.");
+                    return;
                 }
                 catch (IOException ex)
                 {
@@ -305,9 +305,7 @@ public static class InstallerService
             else if (!keepVault && InstalledVaultExists())
             {
                 log("Securely erasing the vault at your request...");
-                ShredFile(AppPaths.InstalledVaultPath);
-                ShredFile(AppPaths.InstalledVaultPath + AppPaths.BackupSuffix);
-                ShredFile(AppPaths.InstalledVaultPath + AppPaths.TempSuffix);
+                SecurityEnforcer.ShredVault(AppPaths.InstalledVaultPath);
             }
 
             log("Removing the Programs and Features entry...");
@@ -329,13 +327,28 @@ public static class InstallerService
             bool isInstalledExe = IsInstalledLocation();
             if (isInstalledExe)
             {
-                string cmd = $"/C choice /C Y /N /D Y /T 2 & Del /F /Q \"{InstalledExe}\" & rmdir /S /Q \"{InstallDir}\"";
+                string batchPath = Path.Combine(Path.GetTempPath(), $"rdpvault_uninstall_{Environment.ProcessId}.cmd");
+                string batchContent =
+                    "@echo off\r\n" +
+                    "set /a count=0\r\n" +
+                    ":wait_loop\r\n" +
+                    "ping 127.0.0.1 -n 2 >nul\r\n" +
+                    "set /a count+=1\r\n" +
+                    $"del /f /q \"{InstalledExe}\" >nul 2>&1\r\n" +
+                    $"if exist \"{InstalledExe}\" (\r\n" +
+                    "    if %count% lss 300 goto wait_loop\r\n" +
+                    ")\r\n" +
+                    $"rmdir /s /q \"{InstallDir}\" >nul 2>&1\r\n" +
+                    "(goto) 2>nul & del /f /q \"%~f0\"\r\n";
+                File.WriteAllText(batchPath, batchContent);
+
                 Process.Start(new ProcessStartInfo
                 {
                     FileName = "cmd.exe",
-                    Arguments = cmd,
+                    Arguments = $"/C \"{batchPath}\"",
                     WindowStyle = ProcessWindowStyle.Hidden,
-                    CreateNoWindow = true
+                    CreateNoWindow = true,
+                    UseShellExecute = false
                 });
             }
             else
@@ -358,7 +371,14 @@ public static class InstallerService
     {
         Directory.CreateDirectory(AppPaths.RescueDir);
         string stamp = DateTime.Now.ToString("yyyy-MM-dd_HHmmss");
-        string dest = Path.Combine(AppPaths.RescueDir, $"vault-{stamp}{Path.GetExtension(AppPaths.VaultFileName)}");
+        string ext = Path.GetExtension(AppPaths.VaultFileName);
+        string dest = Path.Combine(AppPaths.RescueDir, $"vault-{stamp}{ext}");
+        int suffix = 1;
+        while (File.Exists(dest))
+        {
+            dest = Path.Combine(AppPaths.RescueDir, $"vault-{stamp}-{suffix}{ext}");
+            suffix++;
+        }
         File.Copy(AppPaths.InstalledVaultPath, dest, overwrite: false);
 
         string bak = AppPaths.InstalledVaultPath + AppPaths.BackupSuffix;
@@ -367,29 +387,5 @@ public static class InstallerService
             try { File.Copy(bak, dest + AppPaths.BackupSuffix, overwrite: false); } catch { }
         }
         return dest;
-    }
-
-    private static void ShredFile(string path)
-    {
-        try
-        {
-            if (!File.Exists(path)) return;
-            long len = new FileInfo(path).Length;
-            using (var fs = new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.None))
-            {
-                byte[] noise = System.Security.Cryptography.RandomNumberGenerator.GetBytes(
-                    (int)Math.Min(Math.Max(len, 1), 1 << 20));
-                long written = 0;
-                while (written < len)
-                {
-                    int chunk = (int)Math.Min(noise.Length, len - written);
-                    fs.Write(noise, 0, chunk);
-                    written += chunk;
-                }
-                fs.Flush(true);
-            }
-            File.Delete(path);
-        }
-        catch { }
     }
 }

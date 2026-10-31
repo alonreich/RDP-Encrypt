@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 
 namespace RDPVault.Android.Rdp;
 
@@ -21,6 +21,10 @@ public static class RdpSessionBridge
     {
         lock (_lock)
         {
+            if (_pendingConfig != null && !ReferenceEquals(_pendingConfig, config))
+            {
+                _pendingConfig.ClearSecrets();
+            }
             _pendingConfig = config;
         }
     }
@@ -52,8 +56,9 @@ public class RdpSessionConfig
     public char[]? PasswordChars { get; set; }
     public int Width { get; set; } = 1920;
     public int Height { get; set; } = 1080;
+    public bool SmartSizing { get; set; } = false;
     public bool AllowClipboard { get; set; } = false;
-    public bool SuppressCertWarnings { get; set; } = true;
+    public bool SuppressCertWarnings { get; set; } = false;
     public string? PinnedFingerprint { get; set; }
     public string ProfileName { get; set; } = "Remote PC";
     public string? GatewayHost { get; set; }

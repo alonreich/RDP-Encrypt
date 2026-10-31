@@ -41,13 +41,17 @@ __pycache__/
 *.nupkg
 packages/
 
-# Runtime data that must NEVER be committed ----------------------------------
-# A vault, its rolling backup, and failure counters belong to the user.
+# Runtime data & signing keys that must NEVER be committed --------------------
+# A vault, its rolling backup, failure counters, and signing keystores belong to the user/CI secrets.
 vault.rdpv
 vault.rdpv.bak
 vault.rdpv.tmp
+vault.rdpv.before-restore
+pending_certs.dat
 rdpvault_fails.json
 *.rdpvlink
+*.keystore
+*.jks
 
 # OS noise -------------------------------------------------------------------
 Thumbs.db

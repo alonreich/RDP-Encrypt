@@ -1,9 +1,12 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using RDPVault;
 using RDPVault.Android.Platform;
 
 namespace RDPVault.Android.Rdp;
@@ -31,12 +34,32 @@ public static class NativeFreeRdp
             Java.Lang.JavaSystem.LoadLibrary("winpr2");
             Java.Lang.JavaSystem.LoadLibrary("freerdp2");
             try { Java.Lang.JavaSystem.LoadLibrary("freerdp-client2"); } catch { }
+            try { Java.Lang.JavaSystem.LoadLibrary("OpenSLES"); } catch { }
+
+            try
+            {
+                IntPtr libClient = dlopen("libfreerdp-client2.so", 2 /* RTLD_NOW */);
+                if (libClient != IntPtr.Zero)
+                {
+                    IntPtr entrySym = dlsym(libClient, "freerdp_channels_load_static_addin_entry");
+                    if (entrySym != IntPtr.Zero)
+                    {
+                        _ = freerdp_register_addin_provider(entrySym, 0);
+                        AppLog.Info("Registered freerdp_channels_load_static_addin_entry as addin provider.");
+                    }
+                }
+            }
+            catch (Exception addinEx)
+            {
+                AppLog.Warn("freerdp_register_addin_provider warning: " + addinEx.Message);
+            }
+
             _librariesLoaded = true;
-            global::Android.Util.Log.Info("RDPVault", "FreeRDP native libraries loaded successfully.");
+            AppLog.Info("FreeRDP native libraries loaded successfully.");
         }
         catch (Exception ex)
         {
-            global::Android.Util.Log.Warn("RDPVault", "FreeRDP native library preload warning: " + ex.Message);
+            AppLog.Warn("FreeRDP native library preload warning: " + ex.Message);
         }
     }
 
@@ -172,8 +195,17 @@ public static class NativeFreeRdp
         [MarshalAs(UnmanagedType.LPUTF8Str)] string name,
         [MarshalAs(UnmanagedType.LPUTF8Str)] string val);
 
+    [DllImport(LibFreeRdp, EntryPoint = "freerdp_settings_set_value_for_name", CallingConvention = CallingConvention.Cdecl)]
+    public static extern bool freerdp_settings_set_value_for_name_ptr(
+        IntPtr settings,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string name,
+        IntPtr val);
+
     [DllImport(LibFreeRdp, CallingConvention = CallingConvention.Cdecl)]
     public static extern bool freerdp_settings_set_string(IntPtr settings, nuint key, [MarshalAs(UnmanagedType.LPUTF8Str)] string? val);
+
+    [DllImport(LibFreeRdp, EntryPoint = "freerdp_settings_set_string", CallingConvention = CallingConvention.Cdecl)]
+    public static extern bool freerdp_settings_set_string_ptr(IntPtr settings, nuint key, IntPtr val);
 
     [DllImport(LibFreeRdp, CallingConvention = CallingConvention.Cdecl)]
     public static extern bool freerdp_settings_set_uint32(IntPtr settings, nuint key, uint val);
@@ -222,6 +254,18 @@ public static class NativeFreeRdp
         int argc,
         [In] IntPtr[] argv,
         [MarshalAs(UnmanagedType.Bool)] bool allowUnknown);
+
+    [DllImport("dl", CallingConvention = CallingConvention.Cdecl)]
+    public static extern IntPtr dlopen(string filename, int flags);
+
+    [DllImport("dl", CallingConvention = CallingConvention.Cdecl)]
+    public static extern IntPtr dlsym(IntPtr handle, string symbol);
+
+    [DllImport(LibFreeRdp, CallingConvention = CallingConvention.Cdecl)]
+    public static extern int freerdp_register_addin_provider(IntPtr provider, uint flags);
+
+    [DllImport(LibFreeRdpClient, CallingConvention = CallingConvention.Cdecl)]
+    public static extern int freerdp_client_load_addins(IntPtr channels, IntPtr settings);
 }
 
 public sealed class FreeRdpSession : IDisposable
@@ -336,16 +380,23 @@ public sealed class FreeRdpSession : IDisposable
                 IntPtr errStrPtr = NativeFreeRdp.freerdp_get_last_error_string(err);
                 string errStr = errStrPtr != IntPtr.Zero ? Marshal.PtrToStringAnsi(errStrPtr) ?? "" : "";
                 failureReason = string.IsNullOrWhiteSpace(errStr)
-                    ? $"Connection failed (0x{err:X}). Target: {Config.Host}:{Config.Port}."
-                    : $"Connection failed ({errStr}, 0x{err:X}). Target: {Config.Host}:{Config.Port}.";
-                global::Android.Util.Log.Error("RDPVault", failureReason);
+                    ? $"Connection failed (0x{err:X})."
+                    : $"Connection failed ({errStr}, 0x{err:X}).";
+                AppLog.Warn($"FreeRDP connect returned false (0x{err:X}).");
                 failureReported = true;
                 ConnectionFailed?.Invoke(failureReason);
                 return;
             }
 
             IsConnected = true;
-            Connected?.Invoke();
+            try
+            {
+                Connected?.Invoke();
+            }
+            catch (Exception cbEx)
+            {
+                AppLog.Warn("Connected callback error: " + cbEx.GetType().Name);
+            }
 
             IntPtr[] handles = new IntPtr[64];
             while (!_stopRequested && !NativeFreeRdp.freerdp_shall_disconnect(_instance))
@@ -363,7 +414,7 @@ public sealed class FreeRdpSession : IDisposable
         catch (Exception ex)
         {
             failureReason = ex.Message;
-            global::Android.Util.Log.Error("RDPVault", "FreeRDP session loop error: " + ex);
+            AppLog.Error("FreeRDP session loop error: " + ex.GetType().Name);
             failureReported = true;
             ConnectionFailed?.Invoke(failureReason);
         }
@@ -457,7 +508,6 @@ public sealed class FreeRdpSession : IDisposable
             IntPtr ptr = Marshal.ReadIntPtr(context, 38 * IntPtr.Size);
             if (IsValidContextBacklink(ptr, context))
             {
-                AppLog.Info($"FreeRDP _input matched context offset 38: 0x{ptr.ToInt64():X}");
                 return ptr;
             }
         }
@@ -467,7 +517,6 @@ public sealed class FreeRdpSession : IDisposable
             IntPtr ptr = Marshal.ReadIntPtr(instance, 16 * IntPtr.Size);
             if (IsValidContextBacklink(ptr, context))
             {
-                AppLog.Info($"FreeRDP _input matched instance offset 16: 0x{ptr.ToInt64():X}");
                 return ptr;
             }
         }
@@ -482,7 +531,6 @@ public sealed class FreeRdpSession : IDisposable
                     IntPtr candidate = Marshal.ReadIntPtr(context, (i - 2) * IntPtr.Size);
                     if (IsValidContextBacklink(candidate, context))
                     {
-                        AppLog.Info($"FreeRDP _input matched context relative to settings (index {i - 2}): 0x{candidate.ToInt64():X}");
                         return candidate;
                     }
                 }
@@ -499,7 +547,6 @@ public sealed class FreeRdpSession : IDisposable
                     IntPtr candidate = Marshal.ReadIntPtr(instance, (i - 2) * IntPtr.Size);
                     if (IsValidContextBacklink(candidate, context))
                     {
-                        AppLog.Info($"FreeRDP _input matched instance relative to settings (index {i - 2}): 0x{candidate.ToInt64():X}");
                         return candidate;
                     }
                 }
@@ -513,7 +560,6 @@ public sealed class FreeRdpSession : IDisposable
                 IntPtr candidate = Marshal.ReadIntPtr(context, i * IntPtr.Size);
                 if (candidate != IntPtr.Zero && candidate != settings && IsValidContextBacklink(candidate, context))
                 {
-                    AppLog.Info($"FreeRDP _input matched context scan at index {i}: 0x{candidate.ToInt64():X}");
                     return candidate;
                 }
             }
@@ -526,7 +572,6 @@ public sealed class FreeRdpSession : IDisposable
                 IntPtr candidate = Marshal.ReadIntPtr(instance, i * IntPtr.Size);
                 if (candidate != IntPtr.Zero && candidate != settings && IsValidContextBacklink(candidate, context))
                 {
-                    AppLog.Info($"FreeRDP _input matched instance scan at index {i}: 0x{candidate.ToInt64():X}");
                     return candidate;
                 }
             }
@@ -543,7 +588,7 @@ public sealed class FreeRdpSession : IDisposable
             if (ptr != IntPtr.Zero) return ptr;
         }
 
-        AppLog.Warn("FreeRDP failed to resolve _input pointer!");
+        AppLog.Warn("FreeRDP failed to resolve _input pointer.");
         return IntPtr.Zero;
     }
 
@@ -597,6 +642,59 @@ public sealed class FreeRdpSession : IDisposable
             if (ptr != IntPtr.Zero) return ptr;
         }
         return IntPtr.Zero;
+    }
+
+    private static IntPtr AllocUtf8FromChars(char[] chars, out int totalLen)
+    {
+        byte[] bytes = Encoding.UTF8.GetBytes(chars);
+        try
+        {
+            totalLen = bytes.Length + 1;
+            IntPtr ptr = Marshal.AllocCoTaskMem(totalLen);
+            Marshal.Copy(bytes, 0, ptr, bytes.Length);
+            Marshal.WriteByte(ptr, bytes.Length, 0);
+            return ptr;
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(bytes);
+        }
+    }
+
+    private static void ZeroAndFreeCoTaskMem(IntPtr ptr, int totalLen)
+    {
+        if (ptr == IntPtr.Zero) return;
+        try
+        {
+            for (int i = 0; i < totalLen; i++)
+            {
+                Marshal.WriteByte(ptr, i, 0);
+            }
+        }
+        catch { }
+        Marshal.FreeCoTaskMem(ptr);
+    }
+
+    private static void SetSettingPasswordChars(IntPtr settings, char[]? chars)
+    {
+        if (settings == IntPtr.Zero || chars == null || chars.Length == 0) return;
+        IntPtr utf8Ptr = AllocUtf8FromChars(chars, out int totalLen);
+        try
+        {
+            try { NativeFreeRdp.freerdp_settings_set_value_for_name_ptr(settings, "FreeRDP_Password", utf8Ptr); } catch { }
+            try { NativeFreeRdp.freerdp_settings_set_value_for_name_ptr(settings, "Password", utf8Ptr); } catch { }
+
+            int dyn = -1;
+            try { dyn = NativeFreeRdp.freerdp_settings_get_key_for_name("FreeRDP_Password"); } catch { }
+            if (dyn < 0) { try { dyn = NativeFreeRdp.freerdp_settings_get_key_for_name("Password"); } catch { } }
+
+            nuint key = dyn >= 0 ? (nuint)dyn : NativeFreeRdp.FreeRDP_Password;
+            try { NativeFreeRdp.freerdp_settings_set_string_ptr(settings, key, utf8Ptr); } catch { }
+        }
+        finally
+        {
+            ZeroAndFreeCoTaskMem(utf8Ptr, totalLen);
+        }
     }
 
     private static void SetSettingString(IntPtr settings, string name, nuint fallbackKey, string? val)
@@ -694,35 +792,32 @@ public sealed class FreeRdpSession : IDisposable
         int height,
         string? user,
         string? domain,
-        char[]? passwordChars,
         bool allowClipboard,
         bool suppressCert,
-        string? gateway)
+        string? gatewayAuthority)
     {
         if (settings == IntPtr.Zero) return;
         try
         {
+            string formattedHost = host.Contains(':') ? $"[{host}]" : host;
             var args = new List<string> { "rdpvault" };
             if (port > 0)
             {
-                args.Add($"/v:{host}:{port}");
+                args.Add($"/v:{formattedHost}:{port}");
                 args.Add($"/port:{port}");
             }
             else
             {
-                args.Add($"/v:{host}");
+                args.Add($"/v:{formattedHost}");
             }
 
             if (!string.IsNullOrEmpty(user)) args.Add($"/u:{user}");
             if (!string.IsNullOrEmpty(domain)) args.Add($"/d:{domain}");
-            if (passwordChars != null && passwordChars.Length > 0)
-            {
-                args.Add($"/p:{new string(passwordChars)}");
-            }
             if (width > 0 && height > 0) args.Add($"/size:{width}x{height}");
             args.Add(allowClipboard ? "+clipboard" : "-clipboard");
             if (suppressCert) args.Add("/cert:ignore");
-            if (!string.IsNullOrEmpty(gateway)) args.Add($"/g:{gateway}");
+            if (!string.IsNullOrEmpty(gatewayAuthority)) args.Add($"/g:{gatewayAuthority}");
+            args.Add("/sound:sys:opensles");
 
             IntPtr[] argvPointers = new IntPtr[args.Count];
             try
@@ -731,8 +826,7 @@ public sealed class FreeRdpSession : IDisposable
                 {
                     argvPointers[i] = Marshal.StringToCoTaskMemUTF8(args[i]);
                 }
-                int status = NativeFreeRdp.freerdp_client_settings_parse_command_line(settings, args.Count, argvPointers, false);
-                global::Android.Util.Log.Info("RDPVault", $"FreeRDP parse_command_line: status={status}, args=[/v:{host}:{port}, /u:{user}, /d:{domain}]");
+                _ = NativeFreeRdp.freerdp_client_settings_parse_command_line(settings, args.Count, argvPointers, false);
             }
             finally
             {
@@ -744,7 +838,7 @@ public sealed class FreeRdpSession : IDisposable
         }
         catch (Exception ex)
         {
-            global::Android.Util.Log.Warn("RDPVault", "parse_command_line warning: " + ex.Message);
+            AppLog.Warn("parse_command_line warning: " + ex.GetType().Name);
         }
     }
 
@@ -752,23 +846,45 @@ public sealed class FreeRdpSession : IDisposable
     {
         if (settings == IntPtr.Zero) return;
 
-        string targetHost = Config.Host.Trim();
-        int targetPort = Config.Port > 0 ? Config.Port : 3389;
-        if (targetHost.StartsWith('[') && targetHost.Contains(']'))
+        int fallbackPort = Config.Port > 0 ? Config.Port : 3389;
+        string targetHost;
+        int targetPort;
+        if (ConnectionEndpoint.TryParse(Config.Host, out var parsedEp, out _, fallbackPort))
         {
-            int end = targetHost.IndexOf(']');
-            targetHost = targetHost.Substring(1, end - 1);
+            targetHost = parsedEp.Host;
+            targetPort = parsedEp.Port;
         }
-        else if (targetHost.Contains(':') && targetHost.IndexOf(':') == targetHost.LastIndexOf(':'))
+        else
         {
-            var parts = targetHost.Split(':');
-            targetHost = parts[0];
-            if (int.TryParse(parts[1], out int p) && p > 0) targetPort = p;
+            targetHost = Config.Host.Trim();
+            targetPort = fallbackPort;
+        }
+
+        string? gwHost = null;
+        int gwPort = Config.GatewayPort > 0 ? Config.GatewayPort : 443;
+        string? gwAuthority = null;
+        if (!string.IsNullOrWhiteSpace(Config.GatewayHost))
+        {
+            string rawGw = Config.GatewayHost.Trim();
+            string candidate = gwPort != 443 && !rawGw.Contains(':')
+                ? $"{rawGw}:{gwPort}"
+                : rawGw;
+            if (ConnectionEndpoint.TryParseGatewayAuthority(candidate, out var gwEp, out _))
+            {
+                gwHost = gwEp.Host;
+                gwPort = gwEp.Port;
+                gwAuthority = gwPort == 443 && !gwHost.Contains(':') ? gwHost : gwEp.Address;
+            }
+            else
+            {
+                gwHost = rawGw;
+                gwAuthority = rawGw;
+            }
         }
 
         var (cleanUser, cleanDomain) = SplitUserAndDomain(Config.Username, Config.Domain);
 
-        ParseCommandLineArgs(settings, targetHost, targetPort, RemoteWidth, RemoteHeight, cleanUser, cleanDomain, Config.PasswordChars, Config.AllowClipboard, Config.SuppressCertWarnings, Config.GatewayHost);
+        ParseCommandLineArgs(settings, targetHost, targetPort, RemoteWidth, RemoteHeight, cleanUser, cleanDomain, Config.AllowClipboard, Config.SuppressCertWarnings, gwAuthority);
 
         SetSettingString(settings, "ServerHostname", NativeFreeRdp.FreeRDP_ServerHostname, targetHost);
         SetSettingUint(settings, "ServerPort", NativeFreeRdp.FreeRDP_ServerPort, (uint)targetPort);
@@ -778,28 +894,9 @@ public sealed class FreeRdpSession : IDisposable
             SetSettingString(settings, "Username", NativeFreeRdp.FreeRDP_Username, cleanUser);
         }
 
-        if (!string.IsNullOrEmpty(cleanDomain))
-        {
-            SetSettingString(settings, "Domain", NativeFreeRdp.FreeRDP_Domain, cleanDomain);
-        }
-        else
-        {
-            SetSettingString(settings, "Domain", NativeFreeRdp.FreeRDP_Domain, "");
-        }
+        SetSettingString(settings, "Domain", NativeFreeRdp.FreeRDP_Domain, cleanDomain ?? "");
 
-        if (Config.PasswordChars != null && Config.PasswordChars.Length > 0)
-        {
-            byte[] passBytes = Encoding.UTF8.GetBytes(Config.PasswordChars);
-            try
-            {
-                string passStr = Encoding.UTF8.GetString(passBytes);
-                SetSettingString(settings, "Password", NativeFreeRdp.FreeRDP_Password, passStr);
-            }
-            finally
-            {
-                CryptographicOperations.ZeroMemory(passBytes);
-            }
-        }
+        SetSettingPasswordChars(settings, Config.PasswordChars);
 
         SetSettingUint(settings, "DesktopWidth", NativeFreeRdp.FreeRDP_DesktopWidth, (uint)RemoteWidth);
         SetSettingUint(settings, "DesktopHeight", NativeFreeRdp.FreeRDP_DesktopHeight, (uint)RemoteHeight);
@@ -809,31 +906,18 @@ public sealed class FreeRdpSession : IDisposable
 
         SetSettingBool(settings, "SupportDisplayControl", NativeFreeRdp.FreeRDP_SupportDisplayControl, false);
         SetSettingBool(settings, "DynamicResolutionUpdate", NativeFreeRdp.FreeRDP_DynamicResolutionUpdate, false);
-        SetSettingBool(settings, "SmartSizing", NativeFreeRdp.FreeRDP_SmartSizing, false);
+        SetSettingBool(settings, "SmartSizing", NativeFreeRdp.FreeRDP_SmartSizing, Config.SmartSizing);
 
         SetSettingBool(settings, "AudioPlayback", NativeFreeRdp.FreeRDP_AudioPlayback, true);
 
         SetSettingBool(settings, "IgnoreCertificate", NativeFreeRdp.FreeRDP_IgnoreCertificate, Config.SuppressCertWarnings);
 
-        if (!string.IsNullOrWhiteSpace(Config.GatewayHost))
+        if (!string.IsNullOrWhiteSpace(gwHost))
         {
-            string gwHost = Config.GatewayHost.Trim();
-            int gwPort = Config.GatewayPort > 0 ? Config.GatewayPort : 443;
-            if (gwHost.Contains(':') && !gwHost.StartsWith('['))
-            {
-                var gwParts = gwHost.Split(':');
-                gwHost = gwParts[0];
-                if (int.TryParse(gwParts[1], out int gp) && gp > 0) gwPort = gp;
-            }
-
             SetSettingString(settings, "GatewayHostname", NativeFreeRdp.FreeRDP_GatewayHostname, gwHost);
             SetSettingUint(settings, "GatewayPort", NativeFreeRdp.FreeRDP_GatewayPort, (uint)gwPort);
             SetSettingUint(settings, "GatewayUsageMethod", NativeFreeRdp.FreeRDP_GatewayUsageMethod, 1);
         }
-
-        uint readBack = NativeFreeRdp.freerdp_settings_get_uint32(settings, (nuint)NativeFreeRdp.FreeRDP_ServerPort);
-        int directMem = Marshal.ReadInt32(settings, NativeFreeRdp.FreeRDP_ServerPort * IntPtr.Size);
-        global::Android.Util.Log.Info("RDPVault", $"FreeRDP settings applied: Host={targetHost}, Port={targetPort} (readBack={readBack}, directMem={directMem}), User={cleanUser}, Domain={cleanDomain}");
     }
 
     private void ApplySettings()
@@ -857,6 +941,23 @@ public sealed class FreeRdpSession : IDisposable
         if (s != IntPtr.Zero)
         {
             ApplySettingsTo(s);
+
+            if (_context != IntPtr.Zero)
+            {
+                try
+                {
+                    IntPtr channels = Marshal.ReadIntPtr(_context, 36 * IntPtr.Size);
+                    if (channels != IntPtr.Zero)
+                    {
+                        int res = NativeFreeRdp.freerdp_client_load_addins(channels, s);
+                        AppLog.Info($"freerdp_client_load_addins returned: {res}");
+                    }
+                }
+                catch (Exception addinEx)
+                {
+                    AppLog.Warn("freerdp_client_load_addins error: " + addinEx.Message);
+                }
+            }
         }
         return true;
     }
@@ -877,13 +978,13 @@ public sealed class FreeRdpSession : IDisposable
             }
             if (Config.PasswordChars != null && Config.PasswordChars.Length > 0)
             {
-                password = Marshal.StringToCoTaskMemUTF8(new string(Config.PasswordChars));
+                // FreeRDP takes ownership of the returned buffer and frees it via C free().
+                password = AllocUtf8FromChars(Config.PasswordChars, out _);
             }
-            global::Android.Util.Log.Info("RDPVault", $"FreeRDP OnAuthenticate provided: User={cleanUser}, Domain={cleanDomain}, HasPassword={(Config.PasswordChars != null && Config.PasswordChars.Length > 0)}");
         }
         catch (Exception ex)
         {
-            global::Android.Util.Log.Warn("RDPVault", "OnAuthenticate warning: " + ex.Message);
+            AppLog.Warn("OnAuthenticate warning: " + ex.GetType().Name);
         }
         return true;
     }
@@ -932,7 +1033,6 @@ public sealed class FreeRdpSession : IDisposable
                     {
                         Marshal.WriteIntPtr(cand, 80, fpPointerSystem);
                         Marshal.WriteIntPtr(cand, 16, fpPointerSystem);
-                        AppLog.Info($"FreeRDP hooked PointerSystem in rdpPointerUpdate at update[{i}]+80: 0x{cand.ToInt64():X}");
                         hooked = true;
                         break;
                     }
@@ -947,7 +1047,6 @@ public sealed class FreeRdpSession : IDisposable
                         {
                             Marshal.WriteIntPtr(cand, 80, fpPointerSystem);
                             Marshal.WriteIntPtr(cand, 16, fpPointerSystem);
-                            AppLog.Info($"FreeRDP fallback hooked PointerSystem at update[{i}]: 0x{cand.ToInt64():X}");
                             break;
                         }
                     }
@@ -955,7 +1054,7 @@ public sealed class FreeRdpSession : IDisposable
             }
             catch (Exception ex)
             {
-                AppLog.Warn($"FreeRDP failed hooking PointerSystem: {ex.Message}");
+                AppLog.Warn($"FreeRDP failed hooking PointerSystem: {ex.GetType().Name}");
             }
         }
 
@@ -1050,7 +1149,7 @@ public sealed class FreeRdpSession : IDisposable
         }
         catch (Exception ex)
         {
-            AppLog.Warn("OnEndPaint exception: " + ex.Message);
+            AppLog.Warn("OnEndPaint exception: " + ex.GetType().Name);
         }
 
         return true;
@@ -1078,7 +1177,7 @@ public sealed class FreeRdpSession : IDisposable
         }
         catch (Exception ex)
         {
-            AppLog.Warn("RequestRedraw exception: " + ex.Message);
+            AppLog.Warn("RequestRedraw exception: " + ex.GetType().Name);
         }
     }
 
@@ -1095,11 +1194,7 @@ public sealed class FreeRdpSession : IDisposable
     {
         IntPtr input = EnsureInputResolved();
         if (input == IntPtr.Zero || !IsConnected) return;
-        bool ok = NativeFreeRdp.freerdp_input_send_mouse_event(input, NativeFreeRdp.PTR_FLAGS_MOVE, x, y);
-        if (!ok)
-        {
-            AppLog.Warn($"freerdp_input_send_mouse_event MOVE failed at ({x}, {y})");
-        }
+        _ = NativeFreeRdp.freerdp_input_send_mouse_event(input, NativeFreeRdp.PTR_FLAGS_MOVE, x, y);
     }
 
     public void SendMouseButton(ushort buttonFlag, bool down, ushort x, ushort y)
@@ -1107,11 +1202,7 @@ public sealed class FreeRdpSession : IDisposable
         IntPtr input = EnsureInputResolved();
         if (input == IntPtr.Zero || !IsConnected) return;
         ushort flags = (ushort)(buttonFlag | (down ? NativeFreeRdp.PTR_FLAGS_DOWN : 0));
-        bool ok = NativeFreeRdp.freerdp_input_send_mouse_event(input, flags, x, y);
-        if (!ok)
-        {
-            AppLog.Warn($"freerdp_input_send_mouse_event button failed: flags=0x{flags:X4} at ({x}, {y})");
-        }
+        _ = NativeFreeRdp.freerdp_input_send_mouse_event(input, flags, x, y);
     }
 
     public void SendMouseWheel(bool up, ushort step, ushort x, ushort y)

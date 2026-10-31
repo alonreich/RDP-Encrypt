@@ -1,25 +1,38 @@
-﻿using Avalonia;
+using Avalonia;
 using System;
 using System.IO;
 using System.IO.Pipes;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
 using System.Threading;
 
 namespace RDPVault;
 
 internal static class Program
 {
-
     [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
     private static extern int MessageBoxW(IntPtr hWnd, string text, string caption, uint type);
 
     private static Mutex? _singleInstanceMutex;
     private static bool _ownsMutex;
 
-    // Pipe names are machine-wide, unlike the Local\ mutex; the session id keeps each Windows
-    // session's instance (and its desktop shortcuts) separate, and CurrentUserOnly keeps other users out.
+    private static string InstanceScopeId
+    {
+        get
+        {
+            string normDir = Path.GetFullPath(AppPaths.ExeDir)
+                .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                .ToUpperInvariant();
+            byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes(normDir));
+            return Convert.ToHexString(hash, 0, 6);
+        }
+    }
+
+    // Pipe names are machine-wide, unlike the Local\ mutex; the session id + exe-dir scope keeps each
+    // Windows session's installed and portable instances separate while allowing setup/upgrades to launch.
     internal static string ShowPipeName =>
-        $"RDPVault_Show_{System.Diagnostics.Process.GetCurrentProcess().SessionId}";
+        $"RDPVault_Show_{System.Diagnostics.Process.GetCurrentProcess().SessionId}_{InstanceScopeId}";
 
     [STAThread]
     public static void Main(string[] args)
@@ -44,7 +57,7 @@ internal static class Program
                 InstallerService.KillRunningInstances(excludeCurrent: true);
             }
 
-            _singleInstanceMutex = new Mutex(false, @"Local\RDPVault_SingleInstance");
+            _singleInstanceMutex = new Mutex(false, $@"Local\RDPVault_SingleInstance_{InstanceScopeId}");
             try
             {
                 _ownsMutex = _singleInstanceMutex.WaitOne(50, false);

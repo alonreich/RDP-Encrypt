@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Android.Content;
 
 namespace RDPVault.Android.Platform;
@@ -16,6 +17,10 @@ public static class AppPrefs
     public const string KeyHasSeenGestureHelp = "has_seen_gesture_help";
     public const string KeyAutoKeyboardOnText = "session_auto_keyboard_on_text";
     public const string KeySessionToolbarOffset = "session_toolbar_offset";
+    public const string KeySessionToolbarOffsetY = "session_toolbar_offset_y";
+    public const string KeyPendingCertPins = "pending_cert_pins";
+
+    private static readonly object _certLock = new();
 
     private static ISharedPreferences? Store
     {
@@ -82,6 +87,64 @@ public static class AppPrefs
             editor?.Apply();
         }
         catch { }
+    }
+
+    public static void StagePendingCertPin(string profileId, string fingerprint)
+    {
+        if (string.IsNullOrWhiteSpace(profileId) || string.IsNullOrWhiteSpace(fingerprint)) return;
+        lock (_certLock)
+        {
+            var map = ReadPendingCertMapInternal();
+            map[profileId.Trim()] = fingerprint.Trim();
+            WritePendingCertMapInternal(map);
+        }
+    }
+
+    public static Dictionary<string, string> GetStagedCertPins()
+    {
+        lock (_certLock)
+        {
+            return ReadPendingCertMapInternal();
+        }
+    }
+
+    public static void ClearStagedCertPins()
+    {
+        lock (_certLock)
+        {
+            SetString(KeyPendingCertPins, "");
+        }
+    }
+
+    private static Dictionary<string, string> ReadPendingCertMapInternal()
+    {
+        var map = new Dictionary<string, string>(StringComparer.Ordinal);
+        string raw = GetString(KeyPendingCertPins, "");
+        if (string.IsNullOrWhiteSpace(raw)) return map;
+        foreach (string entry in raw.Split(';', StringSplitOptions.RemoveEmptyEntries))
+        {
+            int eq = entry.IndexOf('=');
+            if (eq > 0 && eq < entry.Length - 1)
+            {
+                map[entry[..eq]] = entry[(eq + 1)..];
+            }
+        }
+        return map;
+    }
+
+    private static void WritePendingCertMapInternal(Dictionary<string, string> map)
+    {
+        if (map.Count == 0)
+        {
+            SetString(KeyPendingCertPins, "");
+            return;
+        }
+        var parts = new List<string>(map.Count);
+        foreach (var kv in map)
+        {
+            parts.Add($"{kv.Key}={kv.Value}");
+        }
+        SetString(KeyPendingCertPins, string.Join(";", parts));
     }
 
     public static void MarkVaultChanged() => SetLong(KeyLastVaultChangeUtcTicks, DateTime.UtcNow.Ticks);

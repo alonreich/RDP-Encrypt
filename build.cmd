@@ -255,11 +255,20 @@ set "ANDROID_BUILD_ATTEMPTED=1"
 set "ANDROID_BUILD_SUCCESS=0"
 set "ANDROID_SDK=%LOCALAPPDATA%\RdpVaultBuildTools\android-sdk"
 set "JAVA_SDK=%LOCALAPPDATA%\RdpVaultBuildTools\jdk"
+if exist "%JAVA_SDK%" set "JAVA_HOME=%JAVA_SDK%"
+
+set "KEYSTORE_PARAM="
+if defined ANDROID_KEYSTORE_PATH if exist "%ANDROID_KEYSTORE_PATH%" (
+  set "KEYSTORE_PARAM=-p:AndroidKeyStore=true -p:AndroidSigningKeyStore="%ANDROID_KEYSTORE_PATH%""
+  if defined ANDROID_KEYSTORE_PASS set "KEYSTORE_PARAM=!KEYSTORE_PARAM! -p:AndroidSigningStorePass="%ANDROID_KEYSTORE_PASS%""
+  if defined ANDROID_KEY_ALIAS set "KEYSTORE_PARAM=!KEYSTORE_PARAM! -p:AndroidSigningKeyAlias="%ANDROID_KEY_ALIAS%""
+  if defined ANDROID_KEY_PASS set "KEYSTORE_PARAM=!KEYSTORE_PARAM! -p:AndroidSigningKeyPass="%ANDROID_KEY_PASS%""
+)
 
 if exist "%OUTPUT_DIR%\RDPVault.apk" del /f /q "%OUTPUT_DIR%\RDPVault.apk" 2>nul
 if exist "RDPVault.Android\bin\Release\net9.0-android\com.rdpvault.app-Signed.apk" del /f /q "RDPVault.Android\bin\Release\net9.0-android\com.rdpvault.app-Signed.apk" 2>nul
 
-dotnet build RDPVault.Android\RDPVault.Android.csproj -c Release /p:AndroidSdkDirectory="%ANDROID_SDK%" /p:JavaSdkDirectory="%JAVA_SDK%" %DOTNET_LOG_ARGS%
+dotnet build RDPVault.Android\RDPVault.Android.csproj -c Release /p:AndroidSdkDirectory="%ANDROID_SDK%" /p:JavaSdkDirectory="%JAVA_SDK%" !KEYSTORE_PARAM! %DOTNET_LOG_ARGS%
 if errorlevel 1 (
   echo [ERROR] Android APK build failed.
   exit /b 1
@@ -274,6 +283,14 @@ if errorlevel 1 (
   echo [ERROR] Failed to copy Android signed APK to compiled output directory.
   exit /b 1
 )
+
+for /f "delims=" %%A in ('dir /s /b "%ANDROID_SDK%\build-tools\apksigner.bat" 2^>nul') do (
+  if exist "%%A" (
+    echo [ANDROID] Verifying APK signature:
+    call "%%A" verify --print-certs "%OUTPUT_DIR%\RDPVault.apk"
+  )
+)
+
 set "ANDROID_BUILD_SUCCESS=1"
 echo [ANDROID] Freshly signed APK copied to %OUTPUT_DIR%\RDPVault.apk.
 exit /b 0

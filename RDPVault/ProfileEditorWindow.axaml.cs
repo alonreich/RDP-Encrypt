@@ -1,5 +1,7 @@
 using System;
 using System.Linq;
+using System.Net;
+using System.Net.Sockets;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -15,6 +17,7 @@ public partial class ProfileEditorWindow : Window
     private bool _allowClose;
     private Control? _invalidField;
     private readonly bool _isNewProfile;
+    private bool _hasPreservedPresetItem;
 
     public ProfileEditorWindow() : this(null) { }
 
@@ -81,6 +84,8 @@ public partial class ProfileEditorWindow : Window
         target.FullScreenOverride = Profile.FullScreenOverride;
         target.MultiMonOverride = Profile.MultiMonOverride;
         target.AllowClipboardOverride = Profile.AllowClipboardOverride;
+        target.SmartSizing = Profile.SmartSizing;
+        target.SmartSizingOverride = Profile.SmartSizingOverride;
         target.EnableWol = Profile.EnableWol;
         target.WolMacAddress = Profile.WolMacAddress;
         target.WolBroadcastIp = Profile.WolBroadcastIp;
@@ -142,23 +147,45 @@ public partial class ProfileEditorWindow : Window
                                (string.IsNullOrWhiteSpace(Profile.ResolutionPreset) ||
                                 string.Equals(Profile.ResolutionPreset, "InheritGlobal", StringComparison.OrdinalIgnoreCase));
 
+        bool isCustomWindowed = !_isNewProfile &&
+                                (string.Equals(Profile.ResolutionPreset, "Custom", StringComparison.OrdinalIgnoreCase) ||
+                                 !Profile.FullScreen ||
+                                 Profile.FullScreenOverride == TriStateOverride.Disabled);
+
+        bool is1080pFullScreen = _isNewProfile ||
+                                 ((string.Equals(Profile.ResolutionPreset, "1920x1080", StringComparison.OrdinalIgnoreCase) ||
+                                   string.IsNullOrWhiteSpace(Profile.ResolutionPreset) ||
+                                   string.Equals(Profile.ResolutionPreset, "InheritGlobal", StringComparison.OrdinalIgnoreCase)) &&
+                                  (Profile.Width <= 0 || Profile.Width == 1920) &&
+                                  (Profile.Height <= 0 || Profile.Height == 1080));
+
         if (followsDefaults)
         {
             CmbDisplayMode.SelectedIndex = 0;
         }
-        else if (Profile.MultiMonOverride == TriStateOverride.Enabled || Profile.UseMultiMon || Profile.ResolutionPreset == "MultiMon")
+        else if (Profile.MultiMonOverride == TriStateOverride.Enabled || Profile.UseMultiMon ||
+                 string.Equals(Profile.ResolutionPreset, "MultiMon", StringComparison.OrdinalIgnoreCase))
         {
             CmbDisplayMode.SelectedIndex = 2;
         }
-        else if (Profile.ResolutionPreset == "Custom" || (Profile.Width > 0 && Profile.Height > 0 && (Profile.Width != 1920 || Profile.Height != 1080)))
+        else if (isCustomWindowed)
         {
             CmbDisplayMode.SelectedIndex = 3;
             TxtCustomWidth.Text = Profile.Width > 0 ? Profile.Width.ToString() : "1920";
             TxtCustomHeight.Text = Profile.Height > 0 ? Profile.Height.ToString() : "1080";
         }
-        else
+        else if (is1080pFullScreen)
         {
             CmbDisplayMode.SelectedIndex = 1;
+        }
+        else
+        {
+            string label = !string.IsNullOrWhiteSpace(Profile.ResolutionPreset)
+                ? Profile.ResolutionPreset
+                : $"{Profile.Width}x{Profile.Height}";
+            CmbDisplayMode.Items.Add(new ComboBoxItem { Content = $"Keep Profile Preset ({label})" });
+            _hasPreservedPresetItem = true;
+            CmbDisplayMode.SelectedIndex = 4;
         }
 
         PnlCustomRes.IsVisible = CmbDisplayMode.SelectedIndex == 3;
@@ -202,6 +229,7 @@ public partial class ProfileEditorWindow : Window
             1 => "Opens Remote Desktop in 1920 x 1080 (1080p Full HD) full screen.",
             2 => "Spans Remote Desktop across all physical monitors in full screen.",
             3 => "Opens Remote Desktop in a window sized to your custom width and height.",
+            4 => "Preserves this profile's existing display preset across Windows and Android.",
             _ => ""
         };
     }
@@ -220,6 +248,7 @@ public partial class ProfileEditorWindow : Window
         string name = (TxtName.Text ?? "").Trim();
         string host = (TxtHost.Text ?? "").Trim();
         string portText = (TxtPort.Text ?? "").Trim();
+        string gatewayText = (TxtGateway.Text ?? "").Trim();
 
         if (name.Length == 0) { _invalidField = TxtName; error = "Give this profile a name so you can recognise it in the list."; return false; }
         if (host.Length == 0) { _invalidField = TxtHost; error = "Enter the host name or IP address to connect to."; return false; }
@@ -236,6 +265,13 @@ public partial class ProfileEditorWindow : Window
         {
             _invalidField = TxtHost;
             error = epErr;
+            return false;
+        }
+
+        if (gatewayText.Length > 0 && !ConnectionEndpoint.TryParseGatewayAuthority(gatewayText, out _, out string gwErr))
+        {
+            _invalidField = TxtGateway;
+            error = gwErr;
             return false;
         }
 
@@ -279,6 +315,15 @@ public partial class ProfileEditorWindow : Window
                 return false;
             }
             TxtWolMac.Text = formattedMac;
+
+            string wolBcastText = (TxtWolBroadcast.Text ?? "").Trim();
+            if (wolBcastText.Length > 0 &&
+                (!IPAddress.TryParse(wolBcastText, out var bcastIp) || bcastIp.AddressFamily != AddressFamily.InterNetwork))
+            {
+                _invalidField = TxtWolBroadcast;
+                error = "Wake-on-LAN broadcast address must be a valid IPv4 address (for example, 192.168.1.255).";
+                return false;
+            }
 
             string wolPortText = (TxtWolPort.Text ?? "").Trim();
             if (!int.TryParse(wolPortText, out int wolPort) || wolPort < 1 || wolPort > 65535)
@@ -385,6 +430,10 @@ public partial class ProfileEditorWindow : Window
             int.TryParse((TxtCustomHeight.Text ?? "").Trim(), out int ch);
             Profile.Width = cw > 0 ? cw : 1920;
             Profile.Height = ch > 0 ? ch : 1080;
+        }
+        else if (dispIdx == 4 && _hasPreservedPresetItem)
+        {
+            // Keep existing cross-platform preset and dimensions intact.
         }
         else
         {

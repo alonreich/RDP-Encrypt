@@ -15,6 +15,7 @@ public partial class MainWindow : Window
     private System.Threading.CancellationTokenSource? _connectCts;
     private RdpProfile? _failedProfile;
     private bool _failedFromShortcut;
+    private bool _showingRecoveryDialog;
 
     private static readonly Avalonia.Media.IBrush StatusBrush = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#D0E2FF"));
     private static readonly Avalonia.Media.IBrush StatusErrorBrush = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#FF6B6B"));
@@ -75,6 +76,10 @@ public partial class MainWindow : Window
     {
         Dispatcher.UIThread.Post(() =>
         {
+            _closing = false;
+            RdpLauncher.SessionEnded -= CheckExitOnAllSessionsEnded;
+            _uiTimer.Start();
+            UpdateIdleReadout();
             if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
             Show();
             Activate();
@@ -192,6 +197,9 @@ public partial class MainWindow : Window
     {
         // Editors, Settings and dialogs hold decrypted vault data; they must not outlive the lock,
         // and the user must be told that whatever was open in them was not saved.
+        _connectCts?.Cancel();
+        HideLaunchOverlay();
+        _busy = false;
         bool hadOpenWindows = false;
         foreach (var owned in OwnedWindows.ToList())
         {
@@ -207,7 +215,30 @@ public partial class MainWindow : Window
             TxtLockStatus.IsVisible = true;
         }
     });
-    private void OnUnlocked() => Dispatcher.UIThread.Post(() => { UpdateUIState(); SetStatus("Vault unlocked."); });
+    private void OnUnlocked() => Dispatcher.UIThread.Post(() =>
+    {
+        UpdateUIState();
+        SetStatus("Vault unlocked.");
+        _ = ShowPendingRecoveryCodeIfAnyAsync();
+    });
+
+    private async Task ShowPendingRecoveryCodeIfAnyAsync()
+    {
+        if (_showingRecoveryDialog) return;
+        string? pending = SessionManager.Current.Payload?.PendingRecoveryCode;
+        if (string.IsNullOrWhiteSpace(pending) || !SessionManager.Current.IsUnlocked) return;
+        _showingRecoveryDialog = true;
+        try
+        {
+            string formatted = RecoveryCode.Format(pending);
+            if (await Dialogs.ShowRecoveryCodeAsync(this, formatted))
+                SessionManager.Current.AcknowledgeRecoveryCode();
+        }
+        finally
+        {
+            _showingRecoveryDialog = false;
+        }
+    }
 
     private void OnShowRequested() => Dispatcher.UIThread.Post(() =>
     {
@@ -273,10 +304,11 @@ public partial class MainWindow : Window
         if (string.IsNullOrEmpty(password)) return;
 
         SetBusy(true, "Creating your vault...");
+        _showingRecoveryDialog = true;
         string recoveryCode;
         try
         {
-            recoveryCode = await Task.Run(() => SessionManager.Current.CreateNew(password, new VaultPayload()));
+            recoveryCode = await Task.Run(() => { try { return SessionManager.Current.CreateNew(password, new VaultPayload()); } catch { _showingRecoveryDialog = false; throw; } });
         }
         catch (Exception ex)
         {
@@ -286,7 +318,16 @@ public partial class MainWindow : Window
         }
         SetBusy(false, null);
 
-        await Dialogs.ShowRecoveryCodeAsync(this, recoveryCode);
+        _showingRecoveryDialog = true;
+        try
+        {
+            if (await Dialogs.ShowRecoveryCodeAsync(this, recoveryCode))
+                SessionManager.Current.AcknowledgeRecoveryCode();
+        }
+        finally
+        {
+            _showingRecoveryDialog = false;
+        }
         UpdateUIState();
     }
 
@@ -353,7 +394,16 @@ public partial class MainWindow : Window
             try
             {
                 string code = await Task.Run(() => SessionManager.Current.RegenerateRecoveryCode());
-                await Dialogs.ShowRecoveryCodeAsync(this, code);
+                _showingRecoveryDialog = true;
+                try
+                {
+                    if (await Dialogs.ShowRecoveryCodeAsync(this, code))
+                        SessionManager.Current.AcknowledgeRecoveryCode();
+                }
+                finally
+                {
+                    _showingRecoveryDialog = false;
+                }
             }
             catch (Exception ex)
             {
@@ -689,6 +739,7 @@ public partial class MainWindow : Window
 
         // Cancelling is the user's own choice; any other failure keeps the overlay up with the reason.
         bool cancelled = _connectCts.IsCancellationRequested;
+        if (!SessionManager.Current.IsUnlocked) { HideLaunchOverlay(); return; }
         if (!launched && failure != null && !cancelled)
         {
             ShowLaunchFailure(p, failure, fromShortcut);
@@ -758,7 +809,7 @@ public partial class MainWindow : Window
 
     private async void BtnRetryLaunch_Click(object? sender, RoutedEventArgs e)
     {
-        if (_failedProfile is not { } p) return;
+        if (!SessionManager.Current.IsUnlocked || _failedProfile is not { } p) { HideLaunchOverlay(); return; }
         bool fromShortcut = _failedFromShortcut;
         HideLaunchOverlay();
         await ValidateAndLaunchProfileAsync(p, fromShortcut);
@@ -874,21 +925,36 @@ public partial class MainWindow : Window
 
     private static void CheckExitOnAllSessionsEnded(string status)
     {
-        if (!RdpLauncher.AnyLive())
+        if (RdpLauncher.AnyLive()) return;
+        Dispatcher.UIThread.Post(() =>
         {
+            if (RdpLauncher.AnyLive()) return;
+            if (Avalonia.Application.Current?.ApplicationLifetime is Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime d)
+            {
+                var main = d.MainWindow as MainWindow;
+                if (main == null)
+                {
+                    foreach (var w in d.Windows)
+                    {
+                        if (w is MainWindow mw) { main = mw; break; }
+                    }
+                }
+                if (main != null && (main.IsVisible || !main._closing))
+                {
+                    RdpLauncher.SessionEnded -= CheckExitOnAllSessionsEnded;
+                    return;
+                }
+            }
             RdpLauncher.SessionEnded -= CheckExitOnAllSessionsEnded;
             SessionManager.Current.Dispose();
-            Dispatcher.UIThread.Post(() =>
+            if (Avalonia.Application.Current?.ApplicationLifetime is Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime desktop)
             {
-                if (Avalonia.Application.Current?.ApplicationLifetime is Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime desktop)
-                {
-                    desktop.Shutdown();
-                }
-                else
-                {
-                    Environment.Exit(0);
-                }
-            });
-        }
+                desktop.Shutdown();
+            }
+            else
+            {
+                Environment.Exit(0);
+            }
+        });
     }
 }

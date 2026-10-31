@@ -125,6 +125,29 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
     private Action? _hintHideRunnable;
     private readonly List<View> _fnKeys = new();
     private Button? _autoKbdBtn;
+    internal static RdpSessionActivity? CurrentInstance { get; private set; }
+    private Button? _floatingModePill;
+    private bool _isHoldEngaged = false;
+
+    internal void ApplyScreenSecurity()
+    {
+        try
+        {
+            bool allowScreenshots = AppPrefs.GetBool(AppPrefs.KeyAllowScreenshots, false);
+            if (allowScreenshots)
+            {
+                Window?.ClearFlags(WindowManagerFlags.Secure);
+            }
+            else
+            {
+                Window?.SetFlags(WindowManagerFlags.Secure, WindowManagerFlags.Secure);
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn("ApplyScreenSecurity failed: " + ex.Message);
+        }
+    }
 
     private static bool AutoKeyboardEnabled => AppPrefs.GetBool(AppPrefs.KeyAutoKeyboardOnText, false);
 
@@ -171,6 +194,10 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
 
         _topControls = CreateTopControls();
         _rootLayout.AddView(_topControls);
+        _floatingModePill = CreateFloatingModePill();
+        _rootLayout.AddView(_floatingModePill);
+        CurrentInstance = this;
+        ApplyScreenSecurity();
 
         _loadingOverlay = CreateLoadingOverlay(out _progressBar, out _statusText);
         _rootLayout.AddView(_loadingOverlay);
@@ -307,6 +334,8 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
     protected override void OnResume()
     {
         base.OnResume();
+        CurrentInstance = this;
+        ApplyScreenSecurity();
         ApplyImmersiveFullscreen();
         if (_session != null && _session.IsConnected)
         {
@@ -717,6 +746,7 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
         _session?.RequestRedraw();
         RedrawCurrentFrame();
         UpdateCursorPosition();
+        ScheduleCollapseTimer();
     }
 
     public void OnSurfaceTextureSizeChanged(SurfaceTexture surface, int width, int height)
@@ -785,6 +815,7 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
                 _hasMoved = false;
                 _isTwoFingerGesture = false;
                 _isLongPressTriggered = false;
+                _isHoldEngaged = false;
 
                 if (_longPressRunnable != null) _longPressHandler.RemoveCallbacks(_longPressRunnable);
                 _longPressRunnable = () =>
@@ -794,28 +825,28 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
                     _directPressPending = false;
                     TriggerHaptic();
 
-                    ushort rx, ry;
                     if (_directTouchMode)
                     {
                         ScreenToRemote(_touchStartX, _touchStartY, out float rxf, out float ryf);
-                        rx = (ushort)rxf;
-                        ry = (ushort)ryf;
+                        ushort rx = (ushort)rxf;
+                        ushort ry = (ushort)ryf;
                         _cursorX = rx;
                         _cursorY = ry;
+                        _session.SendMouseMove(rx, ry);
+                        _session.SendMouseButton(NativeFreeRdp.PTR_FLAGS_BUTTON2, true, rx, ry);
+                        Task.Delay(45).ContinueWith(_ =>
+                        {
+                            _session?.SendMouseButton(NativeFreeRdp.PTR_FLAGS_BUTTON2, false, rx, ry);
+                        });
+                        CheckAndAutoReleaseLatchedModifiers();
                     }
                     else
                     {
-                        rx = (ushort)Math.Clamp(_cursorX, 0, _session.RemoteWidth);
-                        ry = (ushort)Math.Clamp(_cursorY, 0, _session.RemoteHeight);
+                        // In trackpad mode: engage stationary hold!
+                        // If moved afterwards: start left-click drag (selection/rubberband).
+                        // If lifted without moving: right-click at cursor position.
+                        _isHoldEngaged = true;
                     }
-
-                    _session.SendMouseMove(rx, ry);
-                    _session.SendMouseButton(NativeFreeRdp.PTR_FLAGS_BUTTON2, true, rx, ry);
-                    Task.Delay(45).ContinueWith(_ =>
-                    {
-                        _session?.SendMouseButton(NativeFreeRdp.PTR_FLAGS_BUTTON2, false, rx, ry);
-                    });
-                    CheckAndAutoReleaseLatchedModifiers();
                 };
                 _longPressHandler.PostDelayed(_longPressRunnable, 450);
 
@@ -831,8 +862,6 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
 
                 if (_directTouchMode)
                 {
-                    // No button press yet: an un-moved lift becomes a click, a one-finger slide a drag,
-                    // and a second finger (pan / pinch / two-finger right click) never presses at all.
                     ScreenToRemote(x, y, out _cursorX, out _cursorY);
                     _session.SendMouseMove((ushort)_cursorX, (ushort)_cursorY);
                     _directPressPending = true;
@@ -870,15 +899,28 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
                         BeginDirectPress(_touchStartX, _touchStartY);
                     }
                     if (_longPressRunnable != null) _longPressHandler.RemoveCallbacks(_longPressRunnable);
-                    if (_isPotentialDoubleClick && !_directTouchMode)
+
+                    if (!_directTouchMode)
                     {
-                        _isDragging = true;
-                        _isPotentialDoubleClick = false;
-                        TriggerHaptic();
-                        ushort cx = (ushort)Math.Clamp(_cursorX, 0, _session.RemoteWidth);
-                        ushort cy = (ushort)Math.Clamp(_cursorY, 0, _session.RemoteHeight);
-                        _session.SendMouseMove(cx, cy);
-                        _session.SendMouseButton(NativeFreeRdp.PTR_FLAGS_BUTTON1, true, cx, cy);
+                        if (_isHoldEngaged && !_isDragging)
+                        {
+                            _isDragging = true;
+                            TriggerHaptic();
+                            ushort cx = (ushort)Math.Clamp(_cursorX, 0, _session.RemoteWidth);
+                            ushort cy = (ushort)Math.Clamp(_cursorY, 0, _session.RemoteHeight);
+                            _session.SendMouseMove(cx, cy);
+                            _session.SendMouseButton(NativeFreeRdp.PTR_FLAGS_BUTTON1, true, cx, cy);
+                        }
+                        else if (_isPotentialDoubleClick && !_isDragging)
+                        {
+                            _isDragging = true;
+                            _isPotentialDoubleClick = false;
+                            TriggerHaptic();
+                            ushort cx = (ushort)Math.Clamp(_cursorX, 0, _session.RemoteWidth);
+                            ushort cy = (ushort)Math.Clamp(_cursorY, 0, _session.RemoteHeight);
+                            _session.SendMouseMove(cx, cy);
+                            _session.SendMouseButton(NativeFreeRdp.PTR_FLAGS_BUTTON1, true, cx, cy);
+                        }
                     }
                 }
 
@@ -979,18 +1021,18 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
                 StopEdgeScroll();
                 if (_longPressRunnable != null) _longPressHandler.RemoveCallbacks(_longPressRunnable);
 
-                if (_isLongPressTriggered)
-                {
-                    _isLongPressTriggered = false;
-                    _isDragging = false;
-                    _isTwoFingerGesture = false;
-                    _hasMoved = false;
-                    _isPotentialDoubleClick = false;
-                    break;
-                }
-
                 if (_directTouchMode)
                 {
+                    if (_isLongPressTriggered)
+                    {
+                        _isLongPressTriggered = false;
+                        _isDragging = false;
+                        _isTwoFingerGesture = false;
+                        _hasMoved = false;
+                        _isPotentialDoubleClick = false;
+                        break;
+                    }
+
                     if (_directPressPending && !_isTwoFingerGesture)
                     {
                         // Un-moved lift: click (left, or right when armed) at the original touch point.
@@ -1019,56 +1061,58 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
                     if (_isDragging)
                     {
                         _isDragging = false;
+                        _isHoldEngaged = false;
                         ushort cx = (ushort)Math.Clamp(_cursorX, 0, _session.RemoteWidth);
                         ushort cy = (ushort)Math.Clamp(_cursorY, 0, _session.RemoteHeight);
                         _session.SendMouseButton(NativeFreeRdp.PTR_FLAGS_BUTTON1, false, cx, cy);
                         CheckAndAutoReleaseLatchedModifiers();
                     }
-                    else if (_isPotentialDoubleClick && !_hasMoved)
+                    else if (_isHoldEngaged && !_hasMoved)
                     {
-                        _isPotentialDoubleClick = false;
-                        TriggerHaptic();
-                        _lastClickOrTapTime = now;
-                        MaybeAutoShowKeyboard(now);
+                        // Right-click on lift after stationary hold in trackpad mode
+                        _isHoldEngaged = false;
                         ushort cx = (ushort)Math.Clamp(_cursorX, 0, _session.RemoteWidth);
                         ushort cy = (ushort)Math.Clamp(_cursorY, 0, _session.RemoteHeight);
-                        _session.SendMouseButton(NativeFreeRdp.PTR_FLAGS_BUTTON1, true, cx, cy);
+                        _session.SendMouseMove(cx, cy);
+                        _session.SendMouseButton(NativeFreeRdp.PTR_FLAGS_BUTTON2, true, cx, cy);
                         Task.Delay(35).ContinueWith(_ =>
                         {
-                            _session?.SendMouseButton(NativeFreeRdp.PTR_FLAGS_BUTTON1, false, cx, cy);
+                            _session?.SendMouseButton(NativeFreeRdp.PTR_FLAGS_BUTTON2, false, cx, cy);
                         });
-                        _lastTapTime = 0;
+                        TriggerHaptic();
+                        ShowHint("Right-clicked at cursor");
                         CheckAndAutoReleaseLatchedModifiers();
                     }
                     else if (!_isTwoFingerGesture && !_hasMoved)
                     {
-                        long duration = now - _touchStartTime;
-                        if (duration < 350)
+                        // Strict trackpad tap: clicks at current cursor position (no cursor teleportation!)
+                        TriggerHaptic();
+                        _lastClickOrTapTime = now;
+                        ushort buttonFlag = _isRightClickArmed ? NativeFreeRdp.PTR_FLAGS_BUTTON2 : NativeFreeRdp.PTR_FLAGS_BUTTON1;
+                        if (_isRightClickArmed)
                         {
-                            TriggerHaptic();
-                            _lastClickOrTapTime = now;
-                            ushort buttonFlag = _isRightClickArmed ? NativeFreeRdp.PTR_FLAGS_BUTTON2 : NativeFreeRdp.PTR_FLAGS_BUTTON1;
-                            if (_isRightClickArmed)
+                            _isRightClickArmed = false;
+                            RunOnUiThread(() =>
                             {
-                                _isRightClickArmed = false;
-                                RunOnUiThread(UpdateClickFlipperUi);
-                            }
-
-                            if (buttonFlag == NativeFreeRdp.PTR_FLAGS_BUTTON1) MaybeAutoShowKeyboard(now);
-
-                            ushort cx = (ushort)Math.Clamp(_cursorX, 0, _session.RemoteWidth);
-                            ushort cy = (ushort)Math.Clamp(_cursorY, 0, _session.RemoteHeight);
-                            _session.SendMouseMove(cx, cy);
-                            _session.SendMouseButton(buttonFlag, true, cx, cy);
-                            Task.Delay(35).ContinueWith(_ =>
-                            {
-                                _session?.SendMouseButton(buttonFlag, false, cx, cy);
+                                UpdateClickFlipperUi();
+                                UpdateCursorPosition();
                             });
-                            _lastTapTime = now;
-
-                            CheckAndAutoReleaseLatchedModifiers();
                         }
+
+                        if (buttonFlag == NativeFreeRdp.PTR_FLAGS_BUTTON1) MaybeAutoShowKeyboard(now);
+
+                        ushort cx = (ushort)Math.Clamp(_cursorX, 0, _session.RemoteWidth);
+                        ushort cy = (ushort)Math.Clamp(_cursorY, 0, _session.RemoteHeight);
+                        _session.SendMouseMove(cx, cy);
+                        _session.SendMouseButton(buttonFlag, true, cx, cy);
+                        Task.Delay(35).ContinueWith(_ =>
+                        {
+                            _session?.SendMouseButton(buttonFlag, false, cx, cy);
+                        });
+                        _lastTapTime = now;
+                        CheckAndAutoReleaseLatchedModifiers();
                     }
+                    _isHoldEngaged = false;
                 }
                 _isTwoFingerGesture = false;
                 _hasMoved = false;
@@ -1078,6 +1122,7 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
             case (int)MotionEventActions.Cancel:
                 StopEdgeScroll();
                 _directPressPending = false;
+                _isHoldEngaged = false;
                 ReleaseDirectPress();
                 if (_isDragging)
                 {
@@ -1122,11 +1167,7 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
 
             long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
             _lastClickOrTapTime = now;
-            if (_isTextCaretActive && (now - _lastManualKeyboardCloseTime > 1000))
-            {
-                _keyboardAutoTriggered = true;
-                RunOnUiThread(ShowSoftKeyboard);
-            }
+            MaybeAutoShowKeyboard(now);
         }
         return true;
     }
@@ -1670,6 +1711,7 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
         var lpFlip = (LinearLayout.LayoutParams)_clickFlipperBtn.LayoutParameters!;
         lpFlip.LeftMargin = (int)(5 * density);
         topBar.AddView(_clickFlipperBtn);
+        UpdateClickFlipperUi();
 
         var kbdBtn = CreatePillButton("⌨ Keyboard", btnHeight, padH, () =>
         {
@@ -1756,6 +1798,11 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
 
     private void CollapseTopBar()
     {
+        if (IsPortraitLetterboxed())
+        {
+            ExpandTopBar();
+            return;
+        }
         if (_topBar == null || _collapsedHandle == null || _topContainer == null) return;
         _topBar.Visibility = ViewStates.Gone;
         _collapsedHandle.Visibility = ViewStates.Visible;
@@ -1780,12 +1827,68 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
         ScheduleCollapseTimer();
     }
 
+    private bool IsPortraitLetterboxed() => _screenHeight > _screenWidth;
+
     private void ScheduleCollapseTimer()
     {
         if (_collapseRunnable == null) return;
         _collapseHandler.RemoveCallbacks(_collapseRunnable);
-        if (_imeHeight > 0 || (_keyboardAssistantBar != null && _keyboardAssistantBar.Visibility == ViewStates.Visible)) return;
+        if (IsPortraitLetterboxed())
+        {
+            ExpandTopBar();
+            return;
+        }
+        if (_imeHeight > 0 || (_keyboardAssistantBar != null && _keyboardAssistantBar.Visibility == ViewStates.Visible) || _isRightClickArmed) return;
         _collapseHandler.PostDelayed(_collapseRunnable, 4500);
+    }
+
+    private Button CreateFloatingModePill()
+    {
+        float density = Resources?.DisplayMetrics?.Density ?? 2.0f;
+        int safeTop = (int)(28 * density);
+        if (Build.VERSION.SdkInt >= BuildVersionCodes.R)
+        {
+            var insets = WindowManager?.CurrentWindowMetrics?.WindowInsets?.GetInsetsIgnoringVisibility(
+                WindowInsetsCompat.Type.StatusBars() | WindowInsetsCompat.Type.DisplayCutout());
+            if (insets != null && insets.Top > safeTop)
+            {
+                safeTop = insets.Top + (int)(4 * density);
+            }
+        }
+
+        int pillH = (int)(36 * density);
+        var pill = new Button(this)
+        {
+            Text = _directTouchMode ? "👆 Touch" : "🖱 Trackpad",
+            TextSize = 10,
+            Typeface = Typeface.DefaultBold,
+            ContentDescription = "Switch between Mouse Trackpad and Direct Touch mode",
+            Elevation = 30f,
+            LayoutParameters = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, pillH)
+            {
+                Gravity = GravityFlags.Top | GravityFlags.Start,
+                TopMargin = safeTop,
+                LeftMargin = (int)(10 * density)
+            }
+        };
+        pill.SetPadding((int)(12 * density), 0, (int)(12 * density), 0);
+
+        var bg = new GradientDrawable();
+        bg.SetShape(ShapeType.Rectangle);
+        bg.SetCornerRadius(18 * density);
+        bg.SetColor(Color.Argb(225, 24, 24, 34));
+        bg.SetStroke((int)(1.5f * density), Color.Argb(180, 0, 120, 215));
+        pill.Background = bg;
+        pill.SetTextColor(Color.White);
+
+        pill.Click += (_, _) =>
+        {
+            TriggerHaptic();
+            ToggleInputMode();
+            ScheduleCollapseTimer();
+        };
+
+        return pill;
     }
 
     private Button CreatePillButton(string text, int height, int padH, Action onClick, bool isDanger = false)
@@ -1812,10 +1915,11 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
     private void ToggleInputMode()
     {
         _directTouchMode = !_directTouchMode;
-        string modeLabel = _directTouchMode ? "👆 Direct Touch" : "🖱 Trackpad";
+        string modeLabel = _directTouchMode ? "👆 Touch" : "🖱 Trackpad";
         if (_topModeBtn != null) _topModeBtn.Text = modeLabel;
+        if (_floatingModePill != null) _floatingModePill.Text = modeLabel;
         UpdateCursorPosition();
-        ShowHint(_directTouchMode ? "Direct Touch: tap where you want to click" : "Trackpad: slide to move the cursor");
+        ShowHint(_directTouchMode ? "Touch mode: tap to click directly" : "Trackpad mode: slide to move, tap to click at cursor");
     }
 
     private void ToggleClickMode()
@@ -2797,6 +2901,7 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
 
     protected override void OnDestroy()
     {
+        if (CurrentInstance == this) CurrentInstance = null;
         StopEdgeScroll();
 
         if (_collapseRunnable != null)

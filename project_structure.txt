@@ -42,7 +42,7 @@ cryptographic core (RDPVault.Core) and vault.rdpv file format. It seals master
 keys inside the device's hardware Secure Element / ARM TrustZone TEE via Android
 Keystore and StrongBox Keymaster, gated by Class 3 Strong Biometrics (fingerprint/3D face).
 It embeds a native FreeRDP (aFreeRDP) engine directly within the application,
-rendering the remote desktop to a hardware-accelerated SurfaceView with relative
+rendering the remote desktop to a hardware-accelerated TextureView with relative
 virtual trackpad, direct touch, two-finger scrolling, haptics, and a soft keyboard
 keys bar (Esc, Tab, Ctrl, Alt, Shift, Win, Ctrl+Alt+Del, arrows, F-keys). This eliminates external
 RDP app dependencies (Microsoft Remote Desktop / aRDP) and completely purges the
@@ -123,7 +123,7 @@ Windows-only APIs used:
 ANDROID MOBILE COMPANION STACK:
 Platform        : .NET 9, TFM net9.0-android34.0 (Android 14+ / API 34, minSdk 28).
 UI framework    : Avalonia UI 11.3.22 + SkiaSharp 3.119.4 (Avalonia.Android, SingleViewApplicationLifetime, MainView.axaml)
-                  + Native Android SurfaceView session rendering via RdpSessionActivity.
+                  + Native Android TextureView session rendering via RdpSessionActivity.
 Native Engine   : Embedded FreeRDP 2.x/3.x native libraries (libfreerdp.so, libfreerdp-client.so,
                   libfreerdp-android.so, libwinpr.so, libcrypto.so, libssl.so, libc++_shared.so,
                   libavcodec.so, libavutil.so, libswscale.so) targeting arm64-v8a and x86_64.
@@ -135,7 +135,7 @@ Android APIs & Architecture:
   - Android Keystore & StrongBox Keymaster (Hardware Security Module / ARM TrustZone TEE).
   - AndroidX Biometric (BiometricPrompt.CryptoObject) with Class 3 Strong Biometrics.
   - Native Embedded FreeRDP Engine: P/Invoke bindings (NativeFreeRdp.cs) and in-memory parameter bridge (RdpSessionBridge.cs).
-  - Interactive Session Activity (RdpSessionActivity.cs): Fullscreen SurfaceView canvas,
+  - Interactive Session Activity (RdpSessionActivity.cs): Fullscreen TextureView canvas,
     relative virtual trackpad (zoom-independent pointer speed), direct touch, pinch-zoom, two-finger scroll,
     soft keyboard IME integration, and expandable modifier drawer.
   - RdpSessionService: Bound Android ForegroundService maintaining active session status and background continuity.
@@ -171,6 +171,9 @@ RDP_Encrypt\                       (repository root)
 ├── THIRD_PARTY_LICENSES.md        ← Apache 2.0 (FreeRDP), OpenSSL, LGPL, and MIT notices.
 ├── build.cmd                      ← Windows build + release pipeline (SECTION 14).
 ├── build-apk.cmd                  ← Android APK build and signing pipeline.
+├── dev_build.cmd                  ← Local development build pipeline (zero Git/GitHub).
+├── global.json                    ← Pins .NET SDK version (9.0.300+).
+├── version.txt                    ← Authoritative release version stamp (2026.10.31).
 ├── installer.cmd / uninstaller.cmd
 ├── build.log                      ← Generated; overwritten by every build run.
 ├── compiled\
@@ -191,21 +194,30 @@ RDP_Encrypt\                       (repository root)
 │   ├── AppPaths.cs                (linked)
 │   ├── Crypto.cs                  (linked)
 │   ├── Models.cs                  (linked)
-│   └── RecoveryKeyGenerator.cs    (linked)
+│   ├── RecoveryKeyGenerator.cs    (linked)
+│   ├── ConnectionEndpoint.cs      (linked)
+│   ├── IcmpKnock.cs               (linked)
+│   ├── VaultValidation.cs         (linked)
+│   ├── UnlockThrottle.cs          (linked)
+│   └── SecurityEnforcer.cs        (linked)
 ├── RDPVault.Android\              ← Android mobile companion application:
 │   ├── AndroidManifest.xml        Hardware configChanges, permissions, RdpSessionActivity declaration.
 │   ├── MainActivity.cs            AvaloniaActivity, fast-switch lifecycle hooks (OnPause/Resume).
 │   ├── App.axaml / .cs            SingleView mobile startup initialization.
+│   ├── Directory.Build.targets    Package and asset build configuration.
 │   ├── RDPVault.Android.csproj    Includes native .so libraries for arm64-v8a and x86_64.
 │   ├── keystore.jks  RSA-2048 production release keystore.
 │   ├── Activities\
-│   │   └── RdpSessionActivity.cs  Embedded FreeRDP session UI: SurfaceView rendering, virtual trackpad,
+│   │   └── RdpSessionActivity.cs  Embedded FreeRDP session UI: TextureView rendering, virtual trackpad,
 │   │                              direct touch, pinch-zoom/pan, two-finger scroll, keys bar, IME input.
 │   ├── Rdp\
 │   │   ├── NativeFreeRdp.cs       P/Invoke declarations, FreeRDP native lifecycle loop, GDI callbacks.
 │   │   ├── RdpSessionBridge.cs    In-memory credential bridge, profile settings mapper, RAM zero-wiping.
 │   │   ├── FreeRdpClient.cs       Protocol constants and helper utilities.
 │   │   └── RdpLauncher.cs         Session launcher launching RdpSessionActivity with safe memory passing.
+│   ├── Platform\
+│   │   ├── AppPrefs.cs            Central SharedPreferences persistence & setting keys.
+│   │   └── AppLog.cs              In-memory circular diagnostics and activity log.
 │   ├── lib\                       Native FreeRDP C/C++ shared libraries:
 │   │   ├── arm64-v8a\             libfreerdp.so, libfreerdp-android.so, libwinpr.so, libcrypto.so, etc.
 │   │   └── x86_64\                libfreerdp.so, libfreerdp-android.so, libwinpr.so, libcrypto.so, etc.
@@ -225,6 +237,7 @@ RDP_Encrypt\                       (repository root)
     ├── RDPVault.csproj
     ├── app.manifest               asInvoker execution level for instant sub-600ms startup.
     ├── AppPaths.cs                The ONLY place file names/paths live.
+    ├── ConnectionEndpoint.cs      Host:port endpoint parsing, bracketed IPv6 and RD Gateway validation.
     ├── Models.cs                  RdpProfile, VaultSettings, VaultPolicy, FailState,
     │                              VaultFile, TriStateOverride, MacAddressHelper,
     │                              VaultMemoryGuard (ephemeral AES-256-GCM in-memory encryption),
@@ -233,11 +246,14 @@ RDP_Encrypt\                       (repository root)
     │                              wrap, TPM seal, atomic save with concurrency lock,
     │                              rolling backup.
     ├── RecoveryKeyGenerator.cs    NOW CONTAINS `RecoveryCode` (see SECTION 4).
+    ├── VaultValidation.cs         Cryptographic payload & backup deserialization structure validation.
     ├── WindowsHello.cs            TPM signature + reproducibility check.
     ├── SystemPromptFocus.cs       Forces the OS Hello prompt to the foreground.
+    ├── UnlockThrottle.cs          Exponential delay and failure cooldown coordination.
     ├── SecurityEnforcer.cs        Throttling, self-destruct, BitLocker status.
     ├── TraceCleaner.cs            Scoped residue deletion, SweepReport telemetry,
     │                              preserves %TEMP%\.net\RDPVault runtime assemblies.
+    ├── IcmpKnock.cs               ICMP custom signature, TCP SYN and HTTP port knocking engine.
     ├── RdpLauncher.cs             .rdp generation, mstsc launch, session creds,
     │                              active session detection, Wake-on-LAN dispatch,
     │                              LaunchProgressUpdate events with cancellation.
@@ -2073,35 +2089,9 @@ SECTION 28 — AUTO-TYPE CREDENTIAL INJECTION OVERHAUL (com.microsoft.rdc.androi
 --------------------------------------------------------------------------------
 *** SUPERSEDED & OBSOLETE IN RELEASE 2.0.0 (SECTION 30) ***
 With the complete migration of RDPVault.Android to the embedded FreeRDP engine, external intent handoffs
-to com.microsoft.rdc.androidx and the RdpAutoTypeService accessibility subsystem have been entirely
-purged from the codebase. All credentials now stream in-memory directly into FreeRDP's native NLA
-structures, eliminating any need for Android Accessibility Services or ADB configurations.
-28.A - DEFECTS IDENTIFIED IN ACCESSIBILITY AUTO-TYPE:
-  1. False-Positive Host Verification Abort:
-     - Microsoft Remote Desktop / Windows App (com.microsoft.rdc.androidx) NLA prompts display NetBIOS hostnames (e.g. WORKSTATION-PC) or omit destination host text completely.
-     - The previous logic mandated an exact IP/FQDN token match within candidate dialog text; failing this, credentials were wiped and auto-type aborted 100% of the time.
-  2. Input Focus Absence Before SetText:
-     - Calling Action.SetText without first acquiring Action.Focus and Action.AccessibilityFocus caused modern AndroidX and Compose text watchers / ViewModel state to drop or ignore the injected password.
-  3. Parent Container False-Match in FindConnectButton:
-     - Top-down recursion evaluated clickable parent ViewGroups (e.g. LinearLayout dialog panels containing "Connect") before visiting leaf nodes, causing clicks to hit layout containers rather than the actual positive action Button.
-  4. Premature Credential Wipe on Intermediate Failures:
-     - Credentials were wiped immediately even if SetText returned false, preventing re-injection on subsequent window state events.
-
-28.B - IMPLEMENTED ARCHITECTURAL FIXES (RdpAutoTypeService.cs):
-  1. Conflict-Only Identity Verification:
-     - Retains strict package scoping (_armedPackage == "com.microsoft.rdc.androidx") within a 45-second deadline.
-     - Aborts if an explicit conflicting destination (foreign IP/domain) or gateway login prompt is detected.
-     - Allows credential injection for verified armed packages when standard generic NLA prompts omit destination text.
-     - Container fallback: FindDialogContainer(passwordField) ?? passwordField.Parent ?? root.
-  2. Guaranteed Focus & Text Commitment:
-     - Asserts Action.Focus and Action.AccessibilityFocus prior to Action.SetText on username and password nodes.
-     - Updates cursor position to text end via Action.SetSelection.
-     - Leaves credentials armed if SetText fails, allowing retries across successive accessibility events until timeout.
-  3. Bottom-Up Leaf Node Button Resolution & Retries:
-     - Re-engineered FindConnectButton and FindCancelButton to traverse depth-first, matching positive action button IDs (:id/button1, :id/positive_button, btn_connect, connect_button) and action labels ("Connect", "OK", "Sign in").
-     - Implemented an 8-attempt retry loop (200ms intervals) verifying connectBtn.Enabled == true before executing the click.
-  4. Diagnostic Telemetry:
-     - Structured logging under tag RDPVault covering package verification, node detection, SetText status, and click outcomes.
+to com.microsoft.rdc.androidx and the RdpAutoTypeService accessibility subsystem were permanently purged
+from the codebase. All credentials stream directly in-memory into native NLA structures, eliminating
+Android Accessibility Service dependencies, ADB commands, and Restricted Settings friction entirely.
 
 --------------------------------------------------------------------------------
 SECTION 29 — HOST DESKTOP LAYOUT PROTECTION & 100% NATIVE 1:1 SCROLL POLICY
@@ -2182,7 +2172,7 @@ SECTION 30 — COMPLETE MIGRATION OF RDPVAULT.ANDROID TO EMBEDDED FREERDP ENGINE
 30.C - IMMERSIVE SESSION UI & INPUT SUBSYSTEM (RDPVault.Android/Activities/RdpSessionActivity.cs):
   1. High-Performance Hardware-Accelerated Rendering:
      - Implemented inside a dedicated Android Activity (RdpSessionActivity) declaring hardware acceleration.
-     - Renders FreeRDP framebuffer (ARGB_8888) to an Android SurfaceView using double-buffering.
+     - Renders FreeRDP framebuffer (ARGB_8888) to an Android TextureView using double-buffering.
      - Full matrix-based Pan and Pinch-to-Zoom engine for 1:1 native resolution navigation.
   2. Dual Input Modes:
      - Relative Virtual Trackpad (Default):

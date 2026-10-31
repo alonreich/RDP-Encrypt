@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -690,15 +690,22 @@ public static class RdpLauncher
 
         bool followsDefaults = string.IsNullOrWhiteSpace(p.ResolutionPreset) ||
                                string.Equals(p.ResolutionPreset, "InheritGlobal", StringComparison.OrdinalIgnoreCase);
-        int width = followsDefaults && settings?.DefaultWidth > 0 ? settings.DefaultWidth : p.Width;
-        int height = followsDefaults && settings?.DefaultHeight > 0 ? settings.DefaultHeight : p.Height;
 
+
+
+        var (width, height, matchDevice) = p.ResolveResolution(settings);
+        bool smartSizing = p.ResolveSmartSizing(settings);
+        bool emitExplicitSize = !fullScreen || (!useMulti && !followsDefaults && !matchDevice);
         var sb = new StringBuilder();
         sb.AppendLine("screen mode id:i:" + (fullScreen ? 2 : 1));
-        if (!fullScreen)
+        if (emitExplicitSize)
         {
             sb.AppendLine($"desktopwidth:i:{width}");
             sb.AppendLine($"desktopheight:i:{height}");
+        }
+        if (smartSizing || (fullScreen && emitExplicitSize))
+        {
+            sb.AppendLine("smart sizing:i:1");
         }
         sb.AppendLine("use multimon:i:" + (useMulti ? "1" : "0"));
         sb.AppendLine("session bpp:i:32");

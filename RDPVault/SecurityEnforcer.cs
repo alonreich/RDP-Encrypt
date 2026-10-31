@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Diagnostics;
 using System.IO;
 using System.Security.Cryptography;
@@ -104,23 +104,30 @@ public static class SecurityEnforcer
 
     public static void ClearFailures(VaultFile file, string vaultPath)
     {
+        _lastFailureTick = 0;
+        _inProcessCooldownSeconds = 0;
         if (file.Fails.Count == 0 && file.Fails.FirstFailUtc == DateTime.MinValue) return;
         file.Fails = new FailState();
         try { VaultCrypto.SaveEnvelopeOnly(file, vaultPath); } catch { }
     }
 
-    private static void ShredVault(string vaultPath)
+    public static void ShredVault(string vaultPath)
     {
+        string? dir = Path.GetDirectoryName(vaultPath);
+        string pendingCerts = string.IsNullOrEmpty(dir) ? "" : Path.Combine(dir, "pending_certs.dat");
         foreach (string path in new[] { vaultPath,
                                         vaultPath + AppPaths.BackupSuffix,
-                                        vaultPath + AppPaths.TempSuffix })
+                                        vaultPath + AppPaths.TempSuffix,
+                                        vaultPath + AppPaths.BeforeRestoreSuffix,
+                                        pendingCerts })
         {
             try
             {
-                if (!File.Exists(path)) continue;
+                if (string.IsNullOrEmpty(path) || !File.Exists(path)) continue;
                 long len = new FileInfo(path).Length;
-                using (var fs = new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.None))
+                if (len > 0)
                 {
+                    using var fs = new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.None);
                     byte[] noise = RandomNumberGenerator.GetBytes((int)Math.Min(len, 1 << 20));
                     long written = 0;
                     while (written < len)
@@ -133,19 +140,19 @@ public static class SecurityEnforcer
                 }
                 File.Delete(path);
             }
-            catch {}
+            catch { }
         }
     }
 
-
     public static BitLockerStatus CheckDrive(string driveLetter)
     {
+        if (!OperatingSystem.IsWindows()) return BitLockerStatus.Unknown;
         try
         {
             var psi = new ProcessStartInfo
             {
                 FileName = "manage-bde",
-                Arguments = $"-status {driveLetter} -protectionaspoint",
+                Arguments = $"-status {driveLetter}",
                 UseShellExecute = false,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,

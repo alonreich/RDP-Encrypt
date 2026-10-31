@@ -258,7 +258,7 @@ public static class Dialogs
     }
 
 
-    public static Task ShowRecoveryCodeAsync(Window owner, string code, bool mustAcknowledge = true)
+    public static Task<bool> ShowRecoveryCodeAsync(Window owner, string code, bool mustAcknowledge = true)
     {
         var w = Shell("Your Recovery Code", 560, 430);
         var done = Btn("I have saved it", accent: true);
@@ -300,14 +300,19 @@ public static class Dialogs
 
         DispatcherTimer? clipTimer = null;
 
-        void ClearClipboard()
+        async Task ClearClipboardAsync()
         {
             clipTimer?.Stop();
             clipTimer = null;
             try
             {
                 var clip = TopLevel.GetTopLevel(owner)?.Clipboard ?? TopLevel.GetTopLevel(w)?.Clipboard;
-                if (clip != null) _ = clip.SetTextAsync("");
+                if (clip != null)
+                {
+                    string? current = await Avalonia.Input.Platform.ClipboardExtensions.TryGetTextAsync(clip);
+                    if (current != null && RecoveryCode.Normalize(current) == RecoveryCode.Normalize(code))
+                        await clip.SetTextAsync("");
+                }
             }
             catch { }
         }
@@ -324,9 +329,9 @@ public static class Dialogs
 
                 clipTimer?.Stop();
                 clipTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(60) };
-                clipTimer.Tick += (_, _) =>
+                clipTimer.Tick += async (_, _) =>
                 {
-                    ClearClipboard();
+                    await ClearClipboardAsync();
                     status.Text = "The clipboard has been cleared.";
                 };
                 clipTimer.Start();

@@ -357,8 +357,8 @@ public partial class MainView : UserControl
         CmbProfileResolution.SelectionChanged += (_, _) =>
         {
             int idx = CmbProfileResolution.SelectedIndex;
-            PnlProfileCustomRes.IsVisible = idx == 5;
-            TxtProfileMatchScreenWarning.IsVisible = idx == 6;
+            PnlProfileCustomRes.IsVisible = idx == 6;
+            TxtProfileMatchScreenWarning.IsVisible = idx == 7;
         };
 
         PanelProfileEditor.AddHandler(InputElement.GotFocusEvent, OnEditorChildGotFocus, RoutingStrategies.Bubble);
@@ -471,13 +471,15 @@ public partial class MainView : UserControl
         int idx = CmbProfileResolution.SelectedIndex;
         return idx switch
         {
-            1 => "2560x1440",
-            2 => "3840x2160",
-            3 => "1440x900",
-            4 => "1280x720",
-            5 => $"{(string.IsNullOrWhiteSpace(TxtProfileCustomWidth.Text) ? "1920" : TxtProfileCustomWidth.Text.Trim())}x{(string.IsNullOrWhiteSpace(TxtProfileCustomHeight.Text) ? "1080" : TxtProfileCustomHeight.Text.Trim())}",
-            6 => "Match Phone Screen",
-            _ => "1920x1080"
+            0 => CurrentSettingsResolutionLabel(),
+            1 => "1920x1080",
+            2 => "2560x1440",
+            3 => "3840x2160",
+            4 => "1440x900",
+            5 => "1280x720",
+            6 => $"{(string.IsNullOrWhiteSpace(TxtProfileCustomWidth.Text) ? "1920" : TxtProfileCustomWidth.Text.Trim())}x{(string.IsNullOrWhiteSpace(TxtProfileCustomHeight.Text) ? "1080" : TxtProfileCustomHeight.Text.Trim())}",
+            7 => "Match Phone Screen",
+            _ => CurrentSettingsResolutionLabel()
         };
     }
 
@@ -580,10 +582,20 @@ public partial class MainView : UserControl
             return true;
         }
 
+        if (OverlayVerifyBackupPassword.IsVisible)
+        {
+            OverlayVerifyBackupPassword.IsVisible = false;
+            TxtVerifyBackupPass.Text = "";
+            _stagedRestoreBytes = null;
+            _stagedRestoreVaultFile = null;
+            return true;
+        }
+
         if (OverlayConfirmRestoreVault.IsVisible)
         {
             OverlayConfirmRestoreVault.IsVisible = false;
             _stagedRestoreBytes = null;
+            _stagedRestoreVaultFile = null;
             return true;
         }
 
@@ -759,7 +771,7 @@ public partial class MainView : UserControl
 
         string recoveryCode = "";
         var payload = new VaultPayload();
-        payload.Settings.SuppressCertWarnings = true;
+        payload.Settings.SuppressCertWarnings = false;
         payload.Settings.DefaultResolution = "1920x1080";
         payload.Settings.DefaultWidth = 1920;
         payload.Settings.DefaultHeight = 1080;
@@ -773,7 +785,8 @@ public partial class MainView : UserControl
         try
         {
             var file = await Task.Run(() => VaultCrypto.CreateVault(pass, payload, VaultPath, out recoveryCode, retainRecoveryUntilAcknowledged: true));
-            var (masterKey, _) = await Task.Run(() => VaultCrypto.Open(file, pass));
+            var (masterKey, verifyPayload) = await Task.Run(() => VaultCrypto.Open(file, pass));
+            verifyPayload.ClearSensitiveMemory();
 
             _vaultFile = file;
             _masterKey = masterKey;
@@ -805,7 +818,7 @@ public partial class MainView : UserControl
                 }
                 else if (!enroll.Cancelled && !string.IsNullOrEmpty(enroll.Error))
                 {
-                    global::Android.Util.Log.Warn("RDPVault", "Biometric enrolment skipped: " + enroll.Error);
+                    AppLog.Warn("Biometric enrolment skipped: " + enroll.Error);
                 }
             }
 
@@ -1000,6 +1013,7 @@ public partial class MainView : UserControl
             try
             {
                 var payload = VaultCrypto.OpenPayload(_vaultFile, result.MasterKey);
+                _unlockThrottle.Clear(_vaultFile, VaultPath);
                 _masterKey = result.MasterKey;
                 _payload = payload;
                 _biometricPromptSuppressed = false;
@@ -1107,7 +1121,17 @@ public partial class MainView : UserControl
         {
             if (file != null && ex is CryptographicException or InvalidDataException)
             {
-                try { _unlockThrottle.Record(file, VaultPath); } catch { }
+                try
+                {
+                    var outcome = _unlockThrottle.Record(file, VaultPath);
+                    if (outcome.VaultDestroyed)
+                    {
+                        _vaultFile = file;
+                        HandleSelfDestructTriggered();
+                        return;
+                    }
+                }
+                catch { }
             }
             TxtLockError.Text = "Unlock failed: " + (ex is InvalidDataException ? "Incorrect master password." : ex.Message);
             TxtLockError.IsVisible = true;
@@ -1117,6 +1141,35 @@ public partial class MainView : UserControl
             PnlUnlockProgress.IsVisible = false;
             BtnUnlock.IsEnabled = true;
         }
+    }
+
+    private void HandleSelfDestructTriggered()
+    {
+        try
+        {
+            var oldKeyIds = (_vaultFile?.Seals ?? new List<SealEntry>())
+                .Select(s => s.KeyId).Where(id => !string.IsNullOrEmpty(id)).ToList();
+            foreach (string keyId in oldKeyIds)
+            {
+                AndroidHardwareKeyStore.DeleteHardwareKey(keyId);
+            }
+        }
+        catch { }
+
+        _payload?.ClearSensitiveMemory();
+        _payload = null;
+        if (_masterKey != null)
+        {
+            CryptographicOperations.ZeroMemory(_masterKey);
+            _masterKey = null;
+        }
+        _vaultFile = null;
+        AppPrefs.ClearStagedCertPins();
+        PendingCertPins.Clear();
+
+        ShowFirstRunWizard();
+        TxtFirstRunError.Text = "Self-destruct activated: too many failed unlock attempts permanently erased the vault.";
+        TxtFirstRunError.IsVisible = true;
     }
 
     private void UpgradeLegacyBiometricSealIfNeeded(SealEntry seal)
@@ -1156,17 +1209,17 @@ public partial class MainView : UserControl
                 VaultCrypto.Save(_vaultFile, _masterKey, _payload, VaultPath, newSeals: seals);
                 if (oldKeyId != null && oldKeyId != enroll.KeyId) AndroidHardwareKeyStore.DeleteHardwareKey(oldKeyId);
                 TxtUnlockedStatus.Text = "Vault Unlocked (Fingerprint / Face Protected)";
-                global::Android.Util.Log.Info("RDPVault", $"[Biometrics] Successfully repaired biometric seal for machineId {machineId}, keyId {enroll.KeyId}");
+                AppLog.Info("[Biometrics] Successfully repaired biometric seal.");
             }
             catch (Exception ex)
             {
                 AndroidHardwareKeyStore.DeleteHardwareKey(enroll.KeyId);
-                global::Android.Util.Log.Error("RDPVault", $"[Biometrics] Failed to save repaired seal: {ex}");
+                AppLog.Error($"[Biometrics] Failed to save repaired seal: {ex}");
             }
         }
         else
         {
-            global::Android.Util.Log.Warn("RDPVault", $"[Biometrics] Re-seal cancelled or failed: {enroll.Error}");
+            AppLog.Warn($"[Biometrics] Re-seal cancelled or failed: {enroll.Error}");
         }
     }
 
@@ -1221,22 +1274,44 @@ public partial class MainView : UserControl
 
         try
         {
-            if (_vaultFile == null)
+            if (!File.Exists(VaultPath))
             {
-                string json = await File.ReadAllTextAsync(VaultPath);
-                _vaultFile = System.Text.Json.JsonSerializer.Deserialize(json, VaultJsonContext.Default.VaultFile);
+                ShowFirstRunWizard();
+                return;
             }
 
-            if (_vaultFile == null) throw new InvalidOperationException("Vault file could not be loaded.");
+            byte[] raw = await File.ReadAllBytesAsync(VaultPath);
+            _vaultFile = VaultValidation.Read(raw);
+
+            var remaining = _unlockThrottle.Remaining(_vaultFile);
+            if (remaining.TotalSeconds > 0.5)
+            {
+                int sec = (int)Math.Ceiling(remaining.TotalSeconds);
+                TxtRecoveryUnlockError.Text = $"Too many failed attempts. Please wait {sec} second{(sec == 1 ? "" : "s")}.";
+                TxtRecoveryUnlockError.IsVisible = true;
+                return;
+            }
 
             var result = await Task.Run(() => VaultCrypto.OpenWithRecoveryCode(_vaultFile, code));
             if (result == null)
             {
+                try
+                {
+                    var outcome = _unlockThrottle.Record(_vaultFile, VaultPath);
+                    if (outcome.VaultDestroyed)
+                    {
+                        HandleSelfDestructTriggered();
+                        return;
+                    }
+                }
+                catch { }
+
                 TxtRecoveryUnlockError.Text = "That recovery code does not match this vault. Check for mistyped characters.";
                 TxtRecoveryUnlockError.IsVisible = true;
                 return;
             }
 
+            _unlockThrottle.Clear(_vaultFile, VaultPath);
             var (masterKey, payload) = result.Value;
 
             var oldKeyIds = (_vaultFile.Seals ?? new List<SealEntry>())
@@ -1300,14 +1375,14 @@ public partial class MainView : UserControl
         ApplyLockSettingsToActivity();
         NotifyUserActivity();
 
+        ApplyPendingCertPins();
+
         if (_pendingResumeAfterUnlock)
         {
             _pendingResumeAfterUnlock = false;
             RdpLauncher.ResumeRemoteDesktop(AndroidContext);
             return;
         }
-
-        ApplyPendingCertPins();
 
         bool hasBio = FindDeviceSeal() != null;
         TxtUnlockedStatus.Text = hasBio
@@ -1346,6 +1421,7 @@ public partial class MainView : UserControl
         TxtProfilePass.Text = "";
         TxtRecoveryDisplayCode.Text = "";
 
+        _payload?.ClearSensitiveMemory();
         _payload = null;
         if (_masterKey != null)
         {
@@ -1410,13 +1486,25 @@ public partial class MainView : UserControl
 
     public void PersistCertificatePin(string profileId, string fingerprint)
     {
+        if (string.IsNullOrEmpty(profileId) || string.IsNullOrEmpty(fingerprint)) return;
         PendingCertPins[profileId] = fingerprint;
+        AppPrefs.StagePendingCertPin(profileId, fingerprint);
         ApplyPendingCertPins();
     }
 
     private void ApplyPendingCertPins()
     {
-        if (_payload?.Profiles == null || PendingCertPins.Count == 0) return;
+        if (_payload?.Profiles == null) return;
+
+        foreach (var (id, fp) in AppPrefs.GetStagedCertPins())
+        {
+            if (!PendingCertPins.ContainsKey(id))
+            {
+                PendingCertPins[id] = fp;
+            }
+        }
+
+        if (PendingCertPins.Count == 0) return;
 
         var previous = new List<(RdpProfile Profile, string Fingerprint)>();
         foreach (var (id, fingerprint) in PendingCertPins)
@@ -1430,12 +1518,14 @@ public partial class MainView : UserControl
         if (previous.Count == 0)
         {
             PendingCertPins.Clear();
+            AppPrefs.ClearStagedCertPins();
             return;
         }
 
         if (TrySaveVault(out _))
         {
             PendingCertPins.Clear();
+            AppPrefs.ClearStagedCertPins();
         }
         else
         {
@@ -1497,10 +1587,13 @@ public partial class MainView : UserControl
             BorderBrush = new SolidColorBrush(Color.Parse("#2E2E35")),
             BorderThickness = new Thickness(1),
             Padding = new Thickness(16, 14),
-            Margin = new Thickness(0, 0, 0, 8)
+            Margin = new Thickness(0, 0, 0, 8),
+            Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Hand)
         };
 
-        var rootStack = new StackPanel { Spacing = 12 };
+        var rootStack = new StackPanel { Spacing = 10 };
+
+        var infoStack = new StackPanel { Spacing = 2 };
 
         var nameBlock = new TextBlock
         {
@@ -1511,7 +1604,19 @@ public partial class MainView : UserControl
             TextWrapping = TextWrapping.Wrap,
             VerticalAlignment = VerticalAlignment.Center
         };
-        rootStack.Children.Add(nameBlock);
+        infoStack.Children.Add(nameBlock);
+
+        var subBlock = new TextBlock
+        {
+            Text = profile.CardSubtitle,
+            FontSize = 12,
+            Foreground = new SolidColorBrush(Color.Parse("#8E8E98")),
+            TextWrapping = TextWrapping.NoWrap,
+            TextTrimming = TextTrimming.CharacterEllipsis
+        };
+        infoStack.Children.Add(subBlock);
+
+        rootStack.Children.Add(infoStack);
 
         var actionsRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
 
@@ -1521,14 +1626,15 @@ public partial class MainView : UserControl
             Background = new SolidColorBrush(Color.Parse("#005FB8")),
             Foreground = Brushes.White,
             CornerRadius = new CornerRadius(6),
-            MinHeight = 40,
-            Padding = new Thickness(18, 8),
+            MinHeight = 44,
+            Padding = new Thickness(20, 8),
             VerticalAlignment = VerticalAlignment.Center,
             VerticalContentAlignment = VerticalAlignment.Center,
             HorizontalContentAlignment = HorizontalAlignment.Center,
             FontWeight = FontWeight.SemiBold,
             FontSize = 14
         };
+        Avalonia.Automation.AutomationProperties.SetName(btnConnect, $"Connect to {profile.Name}");
         btnConnect.Click += async (_, e) =>
         {
             e.Handled = true;
@@ -1544,13 +1650,14 @@ public partial class MainView : UserControl
             BorderBrush = new SolidColorBrush(Color.Parse("#2E2E35")),
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(6),
-            MinHeight = 40,
+            MinHeight = 44,
             Padding = new Thickness(14, 8),
             VerticalAlignment = VerticalAlignment.Center,
             VerticalContentAlignment = VerticalAlignment.Center,
             HorizontalContentAlignment = HorizontalAlignment.Center,
             FontSize = 13
         };
+        Avalonia.Automation.AutomationProperties.SetName(btnEdit, $"Edit {profile.Name}");
         btnEdit.Click += (_, e) =>
         {
             e.Handled = true;
@@ -1558,32 +1665,19 @@ public partial class MainView : UserControl
         };
         actionsRow.Children.Add(btnEdit);
 
-        var btnDelete = new Button
-        {
-            Content = "🗑 Delete",
-            Background = new SolidColorBrush(Color.Parse("#1C1C21")),
-            Foreground = new SolidColorBrush(Color.Parse("#E85050")),
-            BorderBrush = new SolidColorBrush(Color.Parse("#3A2020")),
-            BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(6),
-            MinHeight = 40,
-            Padding = new Thickness(12, 8),
-            VerticalAlignment = VerticalAlignment.Center,
-            VerticalContentAlignment = VerticalAlignment.Center,
-            HorizontalContentAlignment = HorizontalAlignment.Center,
-            FontSize = 13
-        };
-        btnDelete.Click += (_, e) =>
-        {
-            e.Handled = true;
-            _editingProfile = profile;
-            TxtConfirmDeleteMessage.Text = $"Are you sure you want to delete '{profile.Name}' ({profile.Host})? This cannot be undone.";
-            OverlayConfirmDelete.IsVisible = true;
-        };
-        actionsRow.Children.Add(btnDelete);
-
         rootStack.Children.Add(actionsRow);
         border.Child = rootStack;
+
+        // Tapping the card body initiates connection
+        border.PointerPressed += async (_, e) =>
+        {
+            if (!e.Handled)
+            {
+                e.Handled = true;
+                await StartSessionAsync(profile);
+            }
+        };
+
         return border;
     }
 
@@ -1677,7 +1771,7 @@ public partial class MainView : UserControl
             TxtProfileMatchScreenWarning.IsVisible = false;
             TxtProfileCustomWidth.Text = "1920";
             TxtProfileCustomHeight.Text = "1080";
-            ChkClipboard.IsChecked = false;
+            ChkClipboard.IsChecked = _payload?.Settings?.DefaultAllowClipboard ?? false;
 
             ChkProfileEnableWol.IsChecked = false;
             PnlWolDetails.IsVisible = false;
@@ -1708,39 +1802,43 @@ public partial class MainView : UserControl
             TxtProfileGateway.Text = profile.GatewayHost;
 
             string preset = profile.ResolutionPreset ?? "InheritGlobal";
-            if (string.Equals(preset, "2560x1440", StringComparison.OrdinalIgnoreCase))
+            if (string.IsNullOrWhiteSpace(preset) || string.Equals(preset, "InheritGlobal", StringComparison.OrdinalIgnoreCase))
+            {
+                CmbProfileResolution.SelectedIndex = 0;
+            }
+            else if (string.Equals(preset, "1920x1080", StringComparison.OrdinalIgnoreCase) || string.Equals(preset, "FullScreen", StringComparison.OrdinalIgnoreCase))
             {
                 CmbProfileResolution.SelectedIndex = 1;
             }
-            else if (string.Equals(preset, "3840x2160", StringComparison.OrdinalIgnoreCase))
+            else if (string.Equals(preset, "2560x1440", StringComparison.OrdinalIgnoreCase))
             {
                 CmbProfileResolution.SelectedIndex = 2;
             }
-            else if (string.Equals(preset, "1440x900", StringComparison.OrdinalIgnoreCase))
+            else if (string.Equals(preset, "3840x2160", StringComparison.OrdinalIgnoreCase))
             {
                 CmbProfileResolution.SelectedIndex = 3;
             }
-            else if (string.Equals(preset, "1280x720", StringComparison.OrdinalIgnoreCase))
+            else if (string.Equals(preset, "1440x900", StringComparison.OrdinalIgnoreCase))
             {
                 CmbProfileResolution.SelectedIndex = 4;
             }
-            else if (string.Equals(preset, "Custom", StringComparison.OrdinalIgnoreCase) || (profile.Width > 0 && profile.Height > 0 && (profile.Width != 1920 || profile.Height != 1080)))
+            else if (string.Equals(preset, "1280x720", StringComparison.OrdinalIgnoreCase))
             {
                 CmbProfileResolution.SelectedIndex = 5;
             }
             else if (string.Equals(preset, "Device", StringComparison.OrdinalIgnoreCase) || string.Equals(preset, "Match Device", StringComparison.OrdinalIgnoreCase))
             {
-                CmbProfileResolution.SelectedIndex = 6;
+                CmbProfileResolution.SelectedIndex = 7;
             }
             else
             {
-                CmbProfileResolution.SelectedIndex = 0;
+                CmbProfileResolution.SelectedIndex = 6;
             }
-            PnlProfileCustomRes.IsVisible = CmbProfileResolution.SelectedIndex == 5;
-            TxtProfileMatchScreenWarning.IsVisible = CmbProfileResolution.SelectedIndex == 6;
+            PnlProfileCustomRes.IsVisible = CmbProfileResolution.SelectedIndex == 6;
+            TxtProfileMatchScreenWarning.IsVisible = CmbProfileResolution.SelectedIndex == 7;
             TxtProfileCustomWidth.Text = (profile.Width > 0 ? profile.Width : 1920).ToString();
             TxtProfileCustomHeight.Text = (profile.Height > 0 ? profile.Height : 1080).ToString();
-            ChkClipboard.IsChecked = profile.AllowClipboardOverride == TriStateOverride.Enabled || (profile.AllowClipboardOverride == TriStateOverride.InheritGlobal && profile.AllowClipboard);
+            ChkClipboard.IsChecked = profile.ResolveAllowClipboard(_payload?.Settings);
 
             ChkProfileEnableWol.IsChecked = profile.EnableWol;
             PnlWolDetails.IsVisible = profile.EnableWol;
@@ -1868,52 +1966,71 @@ public partial class MainView : UserControl
             }
         }
 
+        if (_payload == null || _vaultFile == null || _masterKey == null) return;
+
+        string gateway = TxtProfileGateway.Text?.Trim() ?? "";
+        if (!string.IsNullOrEmpty(gateway))
+        {
+            if (!ConnectionEndpoint.TryParseGatewayAuthority(gateway, out var parsedGw, out string gwErr))
+            {
+                ShowProfileError(gwErr, true);
+                return;
+            }
+            gateway = parsedGw.Port == 443 ? parsedGw.Host : parsedGw.Address;
+        }
+
         int resIdx = CmbProfileResolution.SelectedIndex;
         string resPreset;
-        int customWidth = 1920;
-        int customHeight = 1080;
+        int customWidth = _editingProfile?.Width > 0 ? _editingProfile.Width : (_payload.Settings?.DefaultWidth ?? 1920);
+        int customHeight = _editingProfile?.Height > 0 ? _editingProfile.Height : (_payload.Settings?.DefaultHeight ?? 1080);
 
         switch (resIdx)
         {
             case 1:
+                resPreset = "1920x1080";
+                customWidth = 1920;
+                customHeight = 1080;
+                break;
+            case 2:
                 resPreset = "2560x1440";
                 customWidth = 2560;
                 customHeight = 1440;
                 break;
-            case 2:
+            case 3:
                 resPreset = "3840x2160";
                 customWidth = 3840;
                 customHeight = 2160;
                 break;
-            case 3:
+            case 4:
                 resPreset = "1440x900";
                 customWidth = 1440;
                 customHeight = 900;
                 break;
-            case 4:
+            case 5:
                 resPreset = "1280x720";
                 customWidth = 1280;
                 customHeight = 720;
                 break;
-            case 5:
+            case 6:
                 resPreset = "Custom";
                 int.TryParse(TxtProfileCustomWidth.Text, out customWidth);
                 if (customWidth <= 0) customWidth = 1920;
                 int.TryParse(TxtProfileCustomHeight.Text, out customHeight);
                 if (customHeight <= 0) customHeight = 1080;
                 break;
-            case 6:
+            case 7:
                 resPreset = "Device";
                 break;
             default:
-                resPreset = "1920x1080";
-                customWidth = 1920;
-                customHeight = 1080;
+                resPreset = "InheritGlobal";
                 break;
         }
 
         bool allowClip = ChkClipboard.IsChecked == true;
-        TriStateOverride allowClipOverride = allowClip ? TriStateOverride.Enabled : TriStateOverride.Disabled;
+        bool globalClip = _payload.Settings?.DefaultAllowClipboard ?? false;
+        TriStateOverride allowClipOverride = (_editingProfile == null || _editingProfile.AllowClipboardOverride == TriStateOverride.InheritGlobal) && allowClip == globalClip
+            ? TriStateOverride.InheritGlobal
+            : (allowClip ? TriStateOverride.Enabled : TriStateOverride.Disabled);
 
         TriStateOverride certOverride = CmbProfileSuppressCert.SelectedIndex switch
         {
@@ -1921,10 +2038,6 @@ public partial class MainView : UserControl
             2 => TriStateOverride.Disabled,
             _ => TriStateOverride.InheritGlobal
         };
-
-        if (_payload == null || _vaultFile == null || _masterKey == null) return;
-
-        string gateway = TxtProfileGateway.Text?.Trim() ?? "";
 
         RdpProfile? added = null;
         RdpProfile? before = null;
@@ -1945,9 +2058,9 @@ public partial class MainView : UserControl
                 Height = customHeight,
                 AllowClipboard = allowClip,
                 AllowClipboardOverride = allowClipOverride,
-                MultiMonOverride = TriStateOverride.Disabled,
+                MultiMonOverride = TriStateOverride.InheritGlobal,
                 UseMultiMon = false,
-                SmartSizingOverride = TriStateOverride.Disabled,
+                SmartSizingOverride = TriStateOverride.InheritGlobal,
                 EnableWol = ChkProfileEnableWol.IsChecked == true,
                 WolMacAddress = wolMac,
                 WolPort = wolPort > 0 ? wolPort : 9,
@@ -2071,7 +2184,7 @@ public partial class MainView : UserControl
             PnlChangePassProgress.IsVisible = false;
             TxtVaultBackupStatus.IsVisible = false;
 
-            ChkSettingsSuppressCert.IsChecked = _payload?.Settings?.SuppressCertWarnings ?? true;
+            ChkSettingsSuppressCert.IsChecked = _payload?.Settings?.SuppressCertWarnings ?? false;
             ChkSettingsAllowScreenshots.IsChecked = AppPrefs.GetBool(AppPrefs.KeyAllowScreenshots, false);
             ChkSettingsPreflight.IsChecked = AppPrefs.GetBool(AppPrefs.KeyPreflightEnabled, true);
             ChkSettingsLockOnBackground.IsChecked = _payload?.Settings?.LockImmediatelyOnBackground ?? true;
@@ -2277,8 +2390,9 @@ public partial class MainView : UserControl
 
         try
         {
-            var (verifyMaster, _) = await Task.Run(() => VaultCrypto.Open(vaultFile, pass));
+            var (verifyMaster, verifyPayload) = await Task.Run(() => VaultCrypto.Open(vaultFile, pass));
             CryptographicOperations.ZeroMemory(verifyMaster);
+            verifyPayload.ClearSensitiveMemory();
         }
         catch
         {
@@ -2345,8 +2459,9 @@ public partial class MainView : UserControl
             if (_vaultFile == null || _masterKey == null || _payload == null) return;
 
             var vaultFile = _vaultFile;
-            var (verifyMaster, _) = await Task.Run(() => VaultCrypto.Open(vaultFile, current));
+            var (verifyMaster, verifyPayload) = await Task.Run(() => VaultCrypto.Open(vaultFile, current));
             CryptographicOperations.ZeroMemory(verifyMaster);
+            verifyPayload.ClearSensitiveMemory();
             if (_vaultFile == null || _masterKey == null || _payload == null) return;
 
             var oldKeyIds = (_vaultFile.Seals ?? new List<SealEntry>())
@@ -2408,7 +2523,7 @@ public partial class MainView : UserControl
         }
         catch (Exception ex)
         {
-            global::Android.Util.Log.Warn("RDPVault", "Sensitive clip error: " + ex.Message);
+            AppLog.Warn("Sensitive clip error: " + ex.Message);
         }
 
         string textToWipe = text;
@@ -2436,15 +2551,31 @@ public partial class MainView : UserControl
 
     private void ClearSensitiveClipboard()
     {
+        string? expected = _lastSensitiveCopiedText;
+        _lastSensitiveCopiedText = null;
+        if (string.IsNullOrEmpty(expected)) return;
+
         try
         {
             var context = AndroidContext;
             var clipboardManager = (global::Android.Content.ClipboardManager?)context.GetSystemService(global::Android.Content.Context.ClipboardService);
-            clipboardManager?.ClearPrimaryClip();
+            if (clipboardManager != null)
+            {
+                var primary = clipboardManager.PrimaryClip;
+                if (primary != null && primary.ItemCount > 0)
+                {
+                    string? currentText = primary.GetItemAt(0)?.Text;
+                    if (currentText != null && !string.Equals(currentText, expected, StringComparison.Ordinal))
+                    {
+                        return;
+                    }
+                }
+                clipboardManager.ClearPrimaryClip();
+            }
         }
         catch (Exception ex)
         {
-            global::Android.Util.Log.Warn("RDPVault", "Clear clipboard error: " + ex.Message);
+            AppLog.Warn("Clear clipboard error: " + ex.Message);
         }
 
         try
@@ -2453,8 +2584,6 @@ public partial class MainView : UserControl
             top?.Clipboard?.ClearAsync();
         }
         catch { }
-
-        _lastSensitiveCopiedText = null;
     }
 
 
@@ -2468,6 +2597,23 @@ public partial class MainView : UserControl
     private async Task StartSessionAsync(RdpProfile profile)
     {
         NotifyUserActivity();
+
+        if (RdpSessionBridge.IsConnected && RdpSessionBridge.ActiveSession != null)
+        {
+            if (RdpSessionBridge.ConnectedProfile?.Id == profile.Id)
+            {
+                RdpLauncher.ResumeRemoteDesktop(AndroidContext);
+                return;
+            }
+
+            try { RdpSessionBridge.ActiveSession.Disconnect(); } catch { }
+            RdpSessionBridge.IsConnected = false;
+            RdpSessionBridge.ConnectedProfile = null;
+            RdpSessionBridge.ActiveSession = null;
+            RdpSessionBridge.SessionStateChanged?.Invoke();
+            MainActivity.Instance?.OnSessionEnded();
+        }
+
         _activeLaunchProfile = profile;
         await ProceedLaunchAsync(profile);
     }
@@ -2721,9 +2867,46 @@ public partial class MainView : UserControl
 
                 if (ct.IsCancellationRequested) return false;
 
-                // Direct embedded FreeRDP connection handshake without blocking launch
-                TxtLaunchStep.Text = $"Opening Remote Desktop connection to {host}:{port}...";
-                return true;
+                TxtLaunchUnreachableTitle.Text = "HOST NOT RESPONDING";
+                TxtLaunchUnreachableBody.Text = $"'{host}:{port}' did not respond to the connection check. It may be asleep, turned off, or behind a firewall.";
+                BtnLaunchSendWol.IsVisible = !string.IsNullOrWhiteSpace(profile.WolMacAddress);
+                CardLaunchUnreachable.IsVisible = true;
+                ProgLaunch.IsIndeterminate = false;
+                ProgLaunch.Value = 0;
+                TxtLaunchSubStatus.Text = "";
+                TxtLaunchStep.Text = "Waiting for you to choose what to do.";
+            }
+
+            _unreachableChoiceTcs = new TaskCompletionSource<UnreachableChoice>(TaskCreationOptions.RunContinuationsAsynchronously);
+            using var cancelReg = ct.Register(() => _unreachableChoiceTcs.TrySetCanceled(ct));
+
+            UnreachableChoice choice;
+            try
+            {
+                choice = await _unreachableChoiceTcs.Task;
+            }
+            catch (OperationCanceledException)
+            {
+                return false;
+            }
+            finally
+            {
+                _unreachableChoiceTcs = null;
+            }
+
+            switch (choice)
+            {
+                case UnreachableChoice.SendWol:
+                    CardLaunchUnreachable.IsVisible = false;
+                    await RunWolSequenceAsync(profile, host, ct);
+                    continue;
+                case UnreachableChoice.Retry:
+                    continue;
+                case UnreachableChoice.ConnectAnyway:
+                    CardLaunchUnreachable.IsVisible = false;
+                    return true;
+                default:
+                    return false;
             }
         }
     }
@@ -3187,17 +3370,19 @@ public partial class MainView : UserControl
         try
         {
             var (testMaster, testPayload) = await Task.Run(() => VaultCrypto.Open(_stagedRestoreVaultFile, pass));
+            int count = 0;
             try
             {
                 VaultValidation.ValidatePayload(testPayload);
+                count = testPayload.Profiles?.Count ?? 0;
             }
             finally
             {
                 CryptographicOperations.ZeroMemory(testMaster);
+                testPayload.ClearSensitiveMemory();
             }
 
             OverlayVerifyBackupPassword.IsVisible = false;
-            int count = testPayload.Profiles?.Count ?? 0;
             int current = _payload?.Profiles?.Count ?? 0;
             TxtConfirmRestoreMessage.Text =
                 $"Backup verified successfully ({count} connection{(count == 1 ? "" : "s")} found).\n\n" +

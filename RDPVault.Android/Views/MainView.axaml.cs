@@ -2943,7 +2943,7 @@ public partial class MainView : UserControl
             var top = TopLevel.GetTopLevel(this);
             if (top?.Clipboard != null)
             {
-                string? text = await top.Clipboard.GetTextAsync();
+                string? text = await Avalonia.Input.Platform.ClipboardExtensions.TryGetTextAsync(top.Clipboard);
                 if (!string.IsNullOrWhiteSpace(text))
                 {
                     TxtRecoveryInput.Text = text.Trim();

@@ -3,18 +3,19 @@ PROJECT_STRUCTURE.TXT  —  RDP VAULT
 SOURCE OF TRUTH & GUIDANCE FOR ANY AI AGENT (OR HUMAN) WORKING ON THIS PROJECT
 ================================================================================
 Last updated : 2026-10-31
-Version      : 2026.10.16  (Windows 1.1.0, Android companion 2.0.0 Embedded FreeRDP Engine)
+Version      : 2026.10.31  (Windows 1.1.0, Android companion 2.0.0 Embedded FreeRDP Engine)
 Status       : Windows: production release, compiled and tested with .NET 9 SDK on Windows 10/11 x64.
-               SHA-256 (compiled\RDPVault.exe): 00136a82de90aa179d144034b31c922c946879732b9898d76ca3cf3f0997e9be
+               SHA-256 (compiled\RDPVault.exe): 2cc35ed62295c0d929f3b0be8b5804a44282617f5a7c54a94f3c6a927df00f48
                Android: 2.0.0 embedded FreeRDP engine with landscape matrix scaling, TextureView & direct touch / trackpad support.
-               compiled\RDPVault.apk ~50.7 MiB (53,121,641 bytes), versionCode 3 / versionName 2.0.0.
-               SHA-256 (compiled\RDPVault.apk): a0d5e4b121863fac7e0297b81138a9909ab624ed33b3183715f8a0d288f11571
+               compiled\RDPVault.apk ~50.7 MiB (53,129,833 bytes), versionCode 3 / versionName 2.0.0.
+               SHA-256 (compiled\RDPVault.apk): d55133f9cb9af747fefad7e8d55419545c4500f12e618f857aceecc916dd58df
                Minimum Android is 9 (API 28); built against API 34/35 with native ABIs arm64-v8a & x86_64.
                SECTIONS 30, 31, 32 & 33 supersede all prior statements regarding external intent handoff,
                RdpAutoTypeService, and Android Accessibility Service requirements.
-               NOTE: the SHA-256 values and sizes above describe the compiled\ binaries of release
-               2026.10.16. The source changes in SECTIONS 34 & 35 are NOT in those binaries until
-               build.cmd / build-apk.cmd are run again (then update these lines).
+               The SHA-256 values above are release v2026.10.31 (built 2026-10-31 by build.cmd with the
+               pinned .NET 9 SDK); it includes SECTIONS 34 & 35. RDPVault.exe is 121,600,123 bytes.
+               SECTIONS 34 & 35 were build-verified only; they have not yet been exercised on a
+               phone or with Narrator / TalkBack.
                SECTION 34 (Windows + Android main view UI/UX) and SECTION 35 (Android remote-session
                input & overlays) supersede every earlier statement they contradict; superseded passages
                are marked inline with [SUPERSEDED ...].

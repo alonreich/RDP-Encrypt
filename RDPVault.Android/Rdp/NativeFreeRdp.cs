@@ -304,6 +304,8 @@ public sealed class FreeRdpSession : IDisposable
 
     public RdpSessionConfig Config { get; }
     public bool IsConnected { get; private set; }
+    // FreeRDP last-error code of the failed connect (0 when unknown), for user-facing guidance.
+    public uint LastErrorCode { get; private set; }
     public int RemoteWidth { get; private set; }
     public int RemoteHeight { get; private set; }
 
@@ -382,6 +384,7 @@ public sealed class FreeRdpSession : IDisposable
                 failureReason = string.IsNullOrWhiteSpace(errStr)
                     ? $"Connection failed (0x{err:X})."
                     : $"Connection failed ({errStr}, 0x{err:X}).";
+                LastErrorCode = err;
                 AppLog.Warn($"FreeRDP connect returned false (0x{err:X}).");
                 failureReported = true;
                 ConnectionFailed?.Invoke(failureReason);

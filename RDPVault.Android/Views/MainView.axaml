@@ -75,8 +75,8 @@
                 <!-- Built-in Remote Desktop notice -->
                 <Border Background="#141A22" BorderBrush="#24405C" BorderThickness="1" CornerRadius="8" Padding="14">
                     <StackPanel Spacing="4">
-                        <TextBlock Text="EMBEDDED REMOTE DESKTOP ENGINE" FontSize="12" FontWeight="Bold" Foreground="#8AB4F8" LetterSpacing="1"/>
-                        <TextBlock Text="RDP Vault includes an embedded, high-performance FreeRDP engine. Connections launch instantly within the app with zero external dependencies and zero clipboard exposure."
+                        <TextBlock Text="BUILT-IN REMOTE DESKTOP" FontSize="12" FontWeight="Bold" Foreground="#8AB4F8" LetterSpacing="1"/>
+                        <TextBlock Text="Connections open inside RDP Vault. No other app is needed, and passwords never touch the clipboard."
                                    FontSize="12" Foreground="#C7C7D1" TextWrapping="Wrap"/>
                     </StackPanel>
                 </Border>
@@ -572,7 +572,7 @@
                                 <ComboBoxItem Content="Never"/>
                             </ComboBox>
                             <CheckBox Name="ChkSettingsLockOnBackground" Content="Also lock the instant the app leaves the screen" Foreground="#EDEDED" IsChecked="True"/>
-                            <TextBlock Text="A running remote session never triggers auto-lock, and opening a file picker or Remote Desktop does not count as leaving."
+                            <TextBlock Text="A running remote session never triggers auto-lock, and opening a file picker does not count as leaving."
                                        FontSize="12" Foreground="#8A8A93" TextWrapping="Wrap"/>
                         </StackPanel>
                     </Border>
@@ -674,8 +674,8 @@
                         <StackPanel Spacing="10">
                             <TextBlock Text="CONNECTION &amp; SECURITY DEFAULTS" FontSize="12" FontWeight="Bold" Foreground="#9A9AA3" LetterSpacing="1"/>
                             <CheckBox Name="ChkSettingsSuppressCert" Content="Ignore certificate warnings by default (not recommended outside trusted home LANs)" Foreground="#EDEDED" IsChecked="False"/>
-                            <CheckBox Name="ChkSettingsPreflight" Content="Check the PC is awake before opening Remote Desktop" Foreground="#EDEDED" IsChecked="True"/>
-                            <TextBlock Text="A one-second check that saves you from Remote Desktop's 30-second spinner and its '0x204' error when the PC is simply asleep."
+                            <CheckBox Name="ChkSettingsPreflight" Content="Check the PC is awake before connecting" Foreground="#EDEDED" IsChecked="True"/>
+                            <TextBlock Text="A one-second check that tells you at once when the PC is asleep or off, instead of waiting for the connection to time out."
                                        FontSize="12" Foreground="#8A8A93" TextWrapping="Wrap"/>
                         </StackPanel>
                     </Border>
@@ -733,7 +733,7 @@
                         <!-- Auto-Type / Credential notice -->
                         <Border Name="CardLaunchPasswordTip" Background="#18181D" BorderBrush="#2E2E35" BorderThickness="1" CornerRadius="4" Padding="10,8" IsVisible="False">
                             <StackPanel Spacing="2">
-                                <TextBlock Name="TxtLaunchPasswordTipTitle" Text="ZERO-CLIPBOARD AUTO-TYPE" FontSize="12" FontWeight="Bold" Foreground="#8AB4F8" TextWrapping="Wrap"/>
+                                <TextBlock Name="TxtLaunchPasswordTipTitle" Text="ZERO-CLIPBOARD SIGN-IN" FontSize="12" FontWeight="Bold" Foreground="#8AB4F8" TextWrapping="Wrap"/>
                                 <TextBlock Name="TxtLaunchPasswordTipBody" Text="" FontSize="12" Foreground="#2FBF71" TextWrapping="Wrap"/>
                             </StackPanel>
                         </Border>
@@ -753,6 +753,9 @@
                                 <Button Grid.Column="0" Name="BtnSkipWolWait" Content="SKIP" Background="#005FB8" Foreground="White"
                                         CornerRadius="4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                                         FontSize="13" FontWeight="Bold" IsVisible="False"/>
+                                <Button Grid.Column="0" Name="BtnLaunchRetry" Content="Retry" Background="#005FB8" Foreground="White"
+                                        CornerRadius="4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                                        FontSize="13" FontWeight="Bold" IsVisible="False" AutomationProperties.Name="Retry connection"/>
                                 <Button Grid.Column="2" Name="BtnCancelLaunch" Content="Cancel" Background="#2E2E35" Foreground="#EDEDED"
                                         CornerRadius="4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                                         FontSize="13"/>
@@ -898,6 +901,25 @@
                             <Button Name="BtnEndSessionCancel" Content="Cancel" Background="Transparent" Foreground="#9A9AA3"
                                     CornerRadius="6" HorizontalAlignment="Stretch" FontSize="13"/>
                         </StackPanel>
+                    </StackPanel>
+                </Border>
+            </ScrollViewer>
+        </Border>
+
+        <!-- Switching to another computer while a session is running -->
+        <Border Name="OverlayConfirmSwitchSession" Background="#E00A0A0C" IsVisible="False" ZIndex="260">
+            <ScrollViewer MaxHeight="540" HorizontalScrollBarVisibility="Disabled" VerticalAlignment="Center" HorizontalAlignment="Center">
+                <Border Background="#141417" BorderBrush="#2E2E35" BorderThickness="1" CornerRadius="8"
+                        Margin="20" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="460" Padding="20">
+                    <StackPanel Spacing="14">
+                        <TextBlock Text="Switch computer?" FontSize="18" FontWeight="Bold" Foreground="#FFFFFF" TextWrapping="Wrap"/>
+                        <TextBlock Name="TxtSwitchSessionMessage" Text="" FontSize="13" Foreground="#EDEDED" TextWrapping="Wrap"/>
+                        <Grid ColumnDefinitions="*,10,*">
+                            <Button Grid.Column="0" Name="BtnSwitchSessionCancel" Content="Cancel" Background="#2E2E35" Foreground="#EDEDED"
+                                    CornerRadius="6" HorizontalAlignment="Stretch"/>
+                            <Button Grid.Column="2" Name="BtnSwitchSessionConfirm" Content="Disconnect &amp; switch" Background="#B80000" Foreground="White"
+                                    CornerRadius="6" HorizontalAlignment="Stretch" FontWeight="SemiBold"/>
+                        </Grid>
                     </StackPanel>
                 </Border>
             </ScrollViewer>

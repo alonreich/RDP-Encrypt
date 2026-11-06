@@ -61,6 +61,8 @@ public partial class MainView : UserControl
 
     private enum UnreachableChoice { Cancel = 0, ConnectAnyway = 1, Retry = 2, SendWol = 3 }
     private TaskCompletionSource<UnreachableChoice>? _unreachableChoiceTcs;
+    private TaskCompletionSource<bool>? _switchSessionTcs;
+    private TaskCompletionSource<bool>? _launchFailureTcs;
 
     private bool _pendingSealRepair;
 
@@ -436,6 +438,9 @@ public partial class MainView : UserControl
 
         BtnSkipWolWait.Click += (_, _) => SkipWolWait();
         BtnCancelLaunch.Click += (_, _) => CancelLaunch();
+        BtnLaunchRetry.Click += (_, _) => _launchFailureTcs?.TrySetResult(true);
+        BtnSwitchSessionCancel.Click += (_, _) => _switchSessionTcs?.TrySetResult(false);
+        BtnSwitchSessionConfirm.Click += (_, _) => _switchSessionTcs?.TrySetResult(true);
         BtnLaunchConnectAnyway.Click += (_, _) => _unreachableChoiceTcs?.TrySetResult(UnreachableChoice.ConnectAnyway);
         BtnLaunchRetryProbe.Click += (_, _) => _unreachableChoiceTcs?.TrySetResult(UnreachableChoice.Retry);
         BtnLaunchSendWol.Click += (_, _) => _unreachableChoiceTcs?.TrySetResult(UnreachableChoice.SendWol);
@@ -567,6 +572,12 @@ public partial class MainView : UserControl
         if (OverlayEndSession.IsVisible)
         {
             OverlayEndSession.IsVisible = false;
+            return true;
+        }
+
+        if (OverlayConfirmSwitchSession.IsVisible)
+        {
+            _switchSessionTcs?.TrySetResult(false);
             return true;
         }
 
@@ -1397,6 +1408,7 @@ public partial class MainView : UserControl
     private void LockVault()
     {
         CancelLaunch();
+        _switchSessionTcs?.TrySetResult(false);
 
         OverlayLaunch.IsVisible = false;
         OverlayConfirmDelete.IsVisible = false;
@@ -1668,14 +1680,14 @@ public partial class MainView : UserControl
         rootStack.Children.Add(actionsRow);
         border.Child = rootStack;
 
-        // Tapping the card body initiates connection
-        border.PointerPressed += async (_, e) =>
+        // A completed tap on the card body connects. Tapped is not raised when the touch turns into a
+        // list scroll (PointerPressed fired on touch-down and connected while the user scrolled).
+        border.Tapped += async (_, e) =>
         {
-            if (!e.Handled)
-            {
-                e.Handled = true;
-                await StartSessionAsync(profile);
-            }
+            if (e.Handled) return;
+            if (e.Source is Avalonia.Visual v && Avalonia.VisualTree.VisualExtensions.FindAncestorOfType<Button>(v, includeSelf: true) != null) return;
+            e.Handled = true;
+            await StartSessionAsync(profile);
         };
 
         return border;
@@ -2590,13 +2602,33 @@ public partial class MainView : UserControl
     private void CancelLaunch()
     {
         _unreachableChoiceTcs?.TrySetResult(UnreachableChoice.Cancel);
+        _launchFailureTcs?.TrySetResult(false);
         _connectCts?.Cancel();
         OverlayLaunch.IsVisible = false;
+    }
+
+    private async Task<bool> ConfirmSwitchSessionAsync(string currentName, string nextName)
+    {
+        _switchSessionTcs?.TrySetResult(false);
+        var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _switchSessionTcs = tcs;
+        TxtSwitchSessionMessage.Text = $"You are connected to {currentName}. Connecting to {nextName} disconnects that session first.";
+        OverlayConfirmSwitchSession.IsVisible = true;
+        try
+        {
+            return await tcs.Task;
+        }
+        finally
+        {
+            if (_switchSessionTcs == tcs) _switchSessionTcs = null;
+            OverlayConfirmSwitchSession.IsVisible = false;
+        }
     }
 
     private async Task StartSessionAsync(RdpProfile profile)
     {
         NotifyUserActivity();
+        if (_isLaunching || OverlayConfirmSwitchSession.IsVisible) return;
 
         if (RdpSessionBridge.IsConnected && RdpSessionBridge.ActiveSession != null)
         {
@@ -2606,6 +2638,16 @@ public partial class MainView : UserControl
                 return;
             }
 
+            string currentName = RdpSessionBridge.ConnectedProfile?.Name ?? "another computer";
+            if (!await ConfirmSwitchSessionAsync(currentName, profile.Name)) return;
+            if (!RdpSessionBridge.IsConnected || RdpSessionBridge.ActiveSession == null)
+            {
+                _activeLaunchProfile = profile;
+                await ProceedLaunchAsync(profile);
+                return;
+            }
+
+            try { RDPVault.Android.Activities.RdpSessionActivity.CurrentInstance?.MarkExplicitDisconnect(RdpSessionBridge.ActiveSession); } catch { }
             try { RdpSessionBridge.ActiveSession.Disconnect(); } catch { }
             RdpSessionBridge.IsConnected = false;
             RdpSessionBridge.ConnectedProfile = null;
@@ -2646,8 +2688,12 @@ public partial class MainView : UserControl
         TxtLaunchSubStatus.Text = "";
         TxtLaunchStep.Text = "Preparing connection...";
         BtnCancelLaunch.IsEnabled = true;
+        BtnCancelLaunch.Content = "Cancel";
+        BtnLaunchRetry.IsVisible = false;
+        ProgLaunch.IsVisible = true;
         OverlayLaunch.IsVisible = true;
 
+        string? failureMessage = null;
         try
         {
             await Task.Delay(150, ct);
@@ -2718,14 +2764,9 @@ public partial class MainView : UserControl
             TxtLaunchCountdown.IsVisible = false;
             CardLaunchUnreachable.IsVisible = false;
             TxtLaunchSubStatus.Text = "Connecting";
-            TxtLaunchStep.Text = $"Connecting to {ep.Address} via embedded FreeRDP...";
+            TxtLaunchStep.Text = $"Connecting to {ep.Address}...";
 
             var result = RdpLauncher.LaunchRdp(AndroidContext, profile, _payload?.Settings, out string message);
-
-            ProgLaunch.IsIndeterminate = false;
-            ProgLaunch.Value = 100;
-            TxtLaunchSubStatus.Text = result == RdpLaunchStatus.Failed ? "Connection failed" : "Connecting session";
-            TxtLaunchStep.Text = message;
 
             if (result == RdpLaunchStatus.Success)
             {
@@ -2733,7 +2774,7 @@ public partial class MainView : UserControl
             }
             else
             {
-                await Task.Delay(3500, ct);
+                failureMessage = message;
             }
         }
         catch (OperationCanceledException)
@@ -2741,9 +2782,7 @@ public partial class MainView : UserControl
         }
         catch (Exception ex)
         {
-            TxtLaunchSubStatus.Text = "Error";
-            TxtLaunchStep.Text = $"Connection failed: {ex.Message}";
-            try { await Task.Delay(3000); } catch { }
+            failureMessage = ex.Message;
         }
         finally
         {
@@ -2755,6 +2794,41 @@ public partial class MainView : UserControl
             _unreachableChoiceTcs = null;
             _connectCts?.Dispose();
             _connectCts = null;
+        }
+
+        if (failureMessage != null && await ShowLaunchFailureAsync(failureMessage))
+        {
+            await ProceedLaunchAsync(profile);
+        }
+    }
+
+    // Keeps the launch overlay up as a "Connection failed" panel until the user picks Retry or Close
+    // (it used to auto-close after 3 seconds with no way to retry).
+    private async Task<bool> ShowLaunchFailureAsync(string reason)
+    {
+        var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _launchFailureTcs = tcs;
+        TxtLaunchTitle.Text = "CONNECTION FAILED";
+        TxtLaunchSubStatus.Text = "";
+        TxtLaunchStep.Text = reason;
+        ProgLaunch.IsVisible = false;
+        TxtLaunchCountdown.IsVisible = false;
+        BtnSkipWolWait.IsVisible = false;
+        BtnLaunchRetry.IsVisible = true;
+        BtnCancelLaunch.Content = "Close";
+        BtnCancelLaunch.IsEnabled = true;
+        OverlayLaunch.IsVisible = true;
+        try
+        {
+            return await tcs.Task;
+        }
+        finally
+        {
+            if (_launchFailureTcs == tcs) _launchFailureTcs = null;
+            BtnLaunchRetry.IsVisible = false;
+            BtnCancelLaunch.Content = "Cancel";
+            ProgLaunch.IsVisible = true;
+            OverlayLaunch.IsVisible = false;
         }
     }
 
@@ -2861,7 +2935,7 @@ public partial class MainView : UserControl
 
                 if (reachable)
                 {
-                    TxtLaunchStep.Text = $"{host}:{port} answered. Opening Remote Desktop...";
+                    TxtLaunchStep.Text = $"{host}:{port} answered. Connecting...";
                     return true;
                 }
 
@@ -3015,8 +3089,8 @@ public partial class MainView : UserControl
             BannerActiveSession.BorderBrush = new SolidColorBrush(Color.Parse("#2FBF71"));
             TxtActiveSessionDot.Foreground = new SolidColorBrush(Color.Parse("#2FBF71"));
             TxtActiveSessionHeading.Foreground = new SolidColorBrush(Color.Parse("#2FBF71"));
-            TxtActiveSessionHeading.Text = "CONNECTED VIA EMBEDDED FREERDP";
-            TxtActiveSessionSub.Text = "Remote session is actively running in embedded FreeRDP.";
+            TxtActiveSessionHeading.Text = "CONNECTED";
+            TxtActiveSessionSub.Text = "Remote session is running.";
             TxtActiveSessionSub.Foreground = new SolidColorBrush(Color.Parse("#9FC7A6"));
         }
     }
@@ -3036,7 +3110,7 @@ public partial class MainView : UserControl
 
     public void OnAppResumed()
     {
-        if (OverlayLaunch.IsVisible && _connectCts == null)
+        if (OverlayLaunch.IsVisible && _connectCts == null && _launchFailureTcs == null)
         {
             OverlayLaunch.IsVisible = false;
         }

@@ -81,7 +81,7 @@ public static class RdpLauncher
             intent.AddFlags(ActivityFlags.NewTask | ActivityFlags.SingleTop);
             context.StartActivity(intent);
 
-            message = $"Connected via embedded FreeRDP ({targetWidth}x{targetHeight}).";
+            message = $"Starting session ({targetWidth}x{targetHeight})...";
             return RdpLaunchStatus.Success;
         }
         catch (Exception ex)

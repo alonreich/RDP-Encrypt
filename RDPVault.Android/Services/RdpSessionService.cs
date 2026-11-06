@@ -163,6 +163,8 @@ public class RdpSessionService : Service
             _activeSession.Connected -= OnNativeConnected;
             _activeSession.Disconnected -= OnNativeDisconnected;
             _activeSession.ConnectionFailed -= OnNativeConnectionFailed;
+            // Tell the session screen this end was requested, so it closes instead of offering Reconnect.
+            try { RDPVault.Android.Activities.RdpSessionActivity.CurrentInstance?.MarkExplicitDisconnect(_activeSession); } catch { }
             try { _activeSession.Disconnect(); } catch { }
             _activeSession = null;
         }

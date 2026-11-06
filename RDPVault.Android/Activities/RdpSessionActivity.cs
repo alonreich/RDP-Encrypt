@@ -126,8 +126,32 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
     private readonly List<View> _fnKeys = new();
     private Button? _autoKbdBtn;
     internal static RdpSessionActivity? CurrentInstance { get; private set; }
-    private Button? _floatingModePill;
     private bool _isHoldEngaged = false;
+
+    // Why the last connect attempt stopped at the certificate step (drives the failure message).
+    private volatile bool _certRejectedByUser;
+    private volatile bool _certPromptTimedOut;
+
+    // Two-finger tap detection: the focus must stay within a slop distance and no pinch may occur.
+    private bool _gestureDidScale;
+    private float _twoFingerStartFocusX;
+    private float _twoFingerStartFocusY;
+
+    private Button? _kbdBtn;
+    private Button? _keysBtn;
+    private Button? _discBtn;
+    private bool _compactToolbar;
+
+    // I-beam hotspot (the stroke's center) inside the cursor bitmap, in pixels.
+    private float _ibeamHotspotX;
+    private float _ibeamHotspotY;
+
+    // Called before an intentional disconnect made outside this activity (notification action,
+    // switching computer) so the session end is not reported as an interrupted connection.
+    internal void MarkExplicitDisconnect(FreeRdpSession? session)
+    {
+        if (session != null && ReferenceEquals(session, _session)) _isExplicitDisconnect = true;
+    }
 
     internal void ApplyScreenSecurity()
     {
@@ -194,8 +218,6 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
 
         _topControls = CreateTopControls();
         _rootLayout.AddView(_topControls);
-        _floatingModePill = CreateFloatingModePill();
-        _rootLayout.AddView(_floatingModePill);
         CurrentInstance = this;
         ApplyScreenSecurity();
 
@@ -280,6 +302,7 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
         if (IsFinishing || IsDestroyed) return false;
 
         bool accepted = false;
+        AndroidX.AppCompat.App.AlertDialog? dialog = null;
         using var answered = new System.Threading.ManualResetEventSlim(false);
         RunOnUiThread(() =>
         {
@@ -299,7 +322,7 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
                     answered.Set();
                 });
                 builder.SetNegativeButton("Cancel", (_, _) => answered.Set());
-                builder.Show();
+                dialog = builder.Show();
             }
             catch
             {
@@ -307,7 +330,18 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
             }
         });
 
-        answered.Wait(TimeSpan.FromMinutes(2));
+        bool answeredInTime = answered.Wait(TimeSpan.FromMinutes(2));
+        if (!answeredInTime)
+        {
+            // Close the now-useless prompt; the failure dialog explains the timeout.
+            _certPromptTimedOut = true;
+            RunOnUiThread(() =>
+            {
+                try { dialog?.Dismiss(); } catch { }
+            });
+            return false;
+        }
+        if (!accepted) _certRejectedByUser = true;
         return accepted;
     }
 
@@ -409,6 +443,8 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
         }
 
         _isExplicitDisconnect = false;
+        _certRejectedByUser = false;
+        _certPromptTimedOut = false;
         _session = new FreeRdpSession(config);
         RdpSessionBridge.ActiveSession = _session;
 
@@ -456,34 +492,63 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
         RdpSessionBridge.SessionStateChanged?.Invoke();
         MainActivity.Instance?.OnSessionEnded();
 
+        uint errorCode = _session?.LastErrorCode ?? 0;
         RunOnUiThread(() =>
         {
             if (_loadingOverlay != null) _loadingOverlay.Visibility = ViewStates.Gone;
-            ShowConnectionFailedDialog(reason);
+            ShowConnectionFailedDialog(reason, errorCode);
         });
     }
 
-    private void ShowConnectionFailedDialog(string reason)
+    // FreeRDP ERRCONNECT_* codes (FREERDP_ERROR_CONNECT_CLASS = 0x00020000 | code).
+    private const uint ErrConnectClass = 0x00020000;
+
+    private static string Guidance(string title, string body) => title + System.Environment.NewLine + body;
+
+    private string DescribeConnectionFailure(string reason, uint errorCode)
     {
-        string guidance = "Could not establish connection to the remote computer.";
-        if (reason.Contains("auth", StringComparison.OrdinalIgnoreCase) ||
+        if (_certPromptTimedOut)
+            return Guidance("Certificate not confirmed in time.", "The certificate prompt was open for 2 minutes without an answer. Tap Retry to see it again.");
+        if (_certRejectedByUser)
+            return Guidance("Certificate not trusted.", "You chose not to trust this computer's certificate, so the connection was stopped.");
+
+        uint code = (errorCode & 0xFFFF0000) == ErrConnectClass ? errorCode & 0xFFFF : 0;
+        switch (code)
+        {
+            case 0x09: case 0x14: case 0x15: case 0x16: case 0x1B:
+                return Guidance("Sign-in failed.", "Check the username and password saved in this connection.");
+            case 0x0E: case 0x0F: case 0x13:
+                return Guidance("Password expired.", "The Windows password must be changed. Sign in once on the PC, then update this connection.");
+            case 0x12: case 0x17: case 0x18: case 0x19: case 0x1A: case 0x0A: case 0x10:
+                return Guidance("Account not allowed to sign in.", "The Windows account is locked, disabled, expired, or not allowed to use Remote Desktop.");
+            case 0x0B:
+                return Guidance("Connection cancelled.", "The connection was stopped before it finished.");
+            case 0x08: case 0x0C:
+                return Guidance("Security check failed.", "The PC refused the secure connection. Check Network Level Authentication and the certificate settings on the PC.");
+            case 0x04: case 0x05:
+                return Guidance("Computer name not found.", "Check the host name in this connection, or use the PC's IP address.");
+            case 0x06: case 0x0D: case 0x11:
+                return Guidance("Computer not reachable.", "Make sure the PC is on, on the same network or VPN, and accepting Remote Desktop on this port.");
+        }
+
+        if (reason.Contains("logon", StringComparison.OrdinalIgnoreCase) ||
             reason.Contains("password", StringComparison.OrdinalIgnoreCase) ||
-            reason.Contains("logon", StringComparison.OrdinalIgnoreCase))
-        {
-            guidance = "Authentication failed.\nPlease verify that your Windows username and password are correct in the profile.";
-        }
-        else if (reason.Contains("timeout", StringComparison.OrdinalIgnoreCase) ||
-                 reason.Contains("reach", StringComparison.OrdinalIgnoreCase) ||
-                 reason.Contains("connect", StringComparison.OrdinalIgnoreCase))
-        {
-            guidance = "Connection timed out.\nEnsure the remote workstation is powered on, connected to the local network or VPN, and listening on the configured RDP port.";
-        }
-        else if (reason.Contains("cert", StringComparison.OrdinalIgnoreCase) ||
-                 reason.Contains("nla", StringComparison.OrdinalIgnoreCase) ||
-                 reason.Contains("tls", StringComparison.OrdinalIgnoreCase))
-        {
-            guidance = "Security negotiation or NLA failed.\nVerify Network Level Authentication and TLS certificate settings on the host PC.";
-        }
+            reason.Contains("authentication", StringComparison.OrdinalIgnoreCase))
+            return Guidance("Sign-in failed.", "Check the username and password saved in this connection.");
+        if (reason.Contains("tls", StringComparison.OrdinalIgnoreCase) ||
+            reason.Contains("security", StringComparison.OrdinalIgnoreCase) ||
+            reason.Contains("certificate", StringComparison.OrdinalIgnoreCase))
+            return Guidance("Security check failed.", "The PC refused the secure connection. Check Network Level Authentication and the certificate settings on the PC.");
+        if (reason.Contains("timed out", StringComparison.OrdinalIgnoreCase) ||
+            reason.Contains("unreachable", StringComparison.OrdinalIgnoreCase))
+            return Guidance("Computer not reachable.", "Make sure the PC is on, on the same network or VPN, and accepting Remote Desktop on this port.");
+
+        return Guidance("Could not connect.", "The remote computer did not accept the connection.");
+    }
+
+    private void ShowConnectionFailedDialog(string reason, uint errorCode)
+    {
+        string guidance = DescribeConnectionFailure(reason, errorCode);
 
         var builder = new AndroidX.AppCompat.App.AlertDialog.Builder(this);
         builder.SetTitle("Remote Connection Failed");
@@ -624,6 +689,7 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
                 if (_cursorView != null)
                 {
                     _cursorView.SetImageBitmap(_isTextCaretActive ? _ibeamCursorBitmap : _arrowCursorBitmap);
+                    UpdateCursorPosition();
                 }
             });
         }
@@ -781,6 +847,14 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
         _panY = 0f;
 
         UpdateScreenMetrics();
+        _compactToolbar = IsNarrowScreen();
+        ApplyToolbarLabels();
+        if (_topContainer != null && _topBar != null && _topBar.Visibility == ViewStates.Visible)
+        {
+            var container = _topContainer;
+            var bar = _topBar;
+            container.Post(() => container.TranslationX = ClampToolbarOffset(_toolbarPreferredTx, bar.Width));
+        }
         RedrawCurrentFrame();
         UpdateCursorPosition();
     }
@@ -816,6 +890,7 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
                 _isTwoFingerGesture = false;
                 _isLongPressTriggered = false;
                 _isHoldEngaged = false;
+                _gestureDidScale = false;
 
                 if (_longPressRunnable != null) _longPressHandler.RemoveCallbacks(_longPressRunnable);
                 _longPressRunnable = () =>
@@ -880,6 +955,8 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
                     _scrollAccumY = 0f;
                     _prevFocusX = _scaleDetector?.FocusX ?? x;
                     _prevFocusY = _scaleDetector?.FocusY ?? y;
+                    _twoFingerStartFocusX = _prevFocusX;
+                    _twoFingerStartFocusY = _prevFocusY;
                 }
                 break;
 
@@ -957,11 +1034,14 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
                 }
                 else if (pointerCount >= 2)
                 {
-                    _hasMoved = true;
                     if (!_isScaling)
                     {
                         float focusX = _scaleDetector?.FocusX ?? x;
                         float focusY = _scaleDetector?.FocusY ?? y;
+                        // Finger jitter must not cancel a two-finger tap: only real travel counts as movement.
+                        float tapSlop = 10f * (Resources?.DisplayMetrics?.Density ?? 2.0f);
+                        float fdist = (float)Math.Sqrt(Math.Pow(focusX - _twoFingerStartFocusX, 2) + Math.Pow(focusY - _twoFingerStartFocusY, 2));
+                        if (fdist > tapSlop) _hasMoved = true;
                         float fdx = focusX - _prevFocusX;
                         float fdy = focusY - _prevFocusY;
                         _prevFocusX = focusX;
@@ -987,7 +1067,7 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
                 break;
 
             case (int)MotionEventActions.PointerUp:
-                if (_isTwoFingerGesture && !_hasMoved && !_isScaling)
+                if (_isTwoFingerGesture && !_hasMoved && !_isScaling && !_gestureDidScale && pointerCount == 2)
                 {
                     long duration = now - _touchStartTime;
                     if (duration < 350)
@@ -1473,8 +1553,11 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
     {
         if (_cursorView == null) return;
         RemoteToScreen(_cursorX, _cursorY, out float sx, out float sy);
-        _cursorView.TranslationX = sx;
-        _cursorView.TranslationY = sy;
+        // The arrow's hotspot is its tip (0,0); the I-beam's is the center of its stroke.
+        float hotX = _isTextCaretActive ? _ibeamHotspotX : 0f;
+        float hotY = _isTextCaretActive ? _ibeamHotspotY : 0f;
+        _cursorView.TranslationX = sx - hotX;
+        _cursorView.TranslationY = sy - hotY;
         _cursorView.Visibility = _directTouchMode ? ViewStates.Gone : ViewStates.Visible;
 
         if (_rightArmedBadge != null)
@@ -1572,6 +1655,9 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
         using (var canvas = new Canvas(_ibeamCursorBitmap))
         {
             float scale = sizePx / 24f;
+            // The click lands at the I-beam stroke's middle, not the bitmap's top-left corner.
+            _ibeamHotspotX = 11 * scale;
+            _ibeamHotspotY = 12 * scale;
             using var paint = new Paint { Color = Color.White, AntiAlias = true, StrokeWidth = 2.5f * scale };
             using var stroke = new Paint { Color = Color.Black, AntiAlias = true, StrokeWidth = 4.5f * scale };
 
@@ -1632,6 +1718,9 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
             Visibility = ViewStates.Gone
         };
         handle.SetPadding(0, 0, 0, 0);
+        handle.SetMinWidth(0);
+        handle.SetMinimumWidth(0);
+        handle.SetAllCaps(false);
         var handleBg = new GradientDrawable();
         handleBg.SetShape(ShapeType.Rectangle);
         handleBg.SetCornerRadius(12 * density);
@@ -1695,15 +1784,16 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
 
         int btnHeight = (int)(40 * density);
         int padH = (int)(10 * density);
+        _compactToolbar = IsNarrowScreen();
 
-        _topModeBtn = CreatePillButton(_directTouchMode ? "👆 Direct Touch" : "🖱 Trackpad", btnHeight, padH, () =>
+        _topModeBtn = CreatePillButton("", btnHeight, padH, () =>
         {
             ToggleInputMode();
             ScheduleCollapseTimer();
         });
         topBar.AddView(_topModeBtn);
 
-        _clickFlipperBtn = CreatePillButton("Tap = Left", btnHeight, padH, () =>
+        _clickFlipperBtn = CreatePillButton("", btnHeight, padH, () =>
         {
             ToggleClickMode();
             ScheduleCollapseTimer();
@@ -1713,7 +1803,7 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
         topBar.AddView(_clickFlipperBtn);
         UpdateClickFlipperUi();
 
-        var kbdBtn = CreatePillButton("⌨ Keyboard", btnHeight, padH, () =>
+        var kbdBtn = CreatePillButton("", btnHeight, padH, () =>
         {
             ToggleSoftKeyboard();
             ScheduleCollapseTimer();
@@ -1721,8 +1811,9 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
         var lpKbd = (LinearLayout.LayoutParams)kbdBtn.LayoutParameters!;
         lpKbd.LeftMargin = (int)(5 * density);
         topBar.AddView(kbdBtn);
+        _kbdBtn = kbdBtn;
 
-        var keysBtn = CreatePillButton("☰ Keys", btnHeight, padH, () =>
+        var keysBtn = CreatePillButton("", btnHeight, padH, () =>
         {
             ToggleKeyboardAssistantBar();
             ScheduleCollapseTimer();
@@ -1730,24 +1821,28 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
         var lpKeys = (LinearLayout.LayoutParams)keysBtn.LayoutParameters!;
         lpKeys.LeftMargin = (int)(5 * density);
         topBar.AddView(keysBtn);
+        _keysBtn = keysBtn;
 
         var helpBtn = CreatePillButton("?", btnHeight, (int)(8 * density), () =>
         {
             ShowFirstSessionGuide();
         });
+        helpBtn.ContentDescription = "Show gesture help";
         var lpHelp = (LinearLayout.LayoutParams)helpBtn.LayoutParameters!;
         lpHelp.LeftMargin = (int)(5 * density);
         topBar.AddView(helpBtn);
 
-        var discBtn = CreatePillButton("✕ Disconnect", btnHeight, (int)(10 * density), () =>
+        var discBtn = CreatePillButton("", btnHeight, (int)(10 * density), () =>
         {
             ShowDisconnectConfirmation();
         }, isDanger: true);
         var lpDisc = (LinearLayout.LayoutParams)discBtn.LayoutParameters!;
         lpDisc.LeftMargin = (int)(5 * density);
         topBar.AddView(discBtn);
+        _discBtn = discBtn;
 
         _topBar = topBar;
+        ApplyToolbarLabels();
         container.AddView(_topBar);
 
         // Short, self-dismissing status line under the toolbar (replaces bottom toasts that
@@ -1783,6 +1878,42 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
     {
         float max = Math.Max(0f, (_screenWidth - contentWidth) / 2f);
         return Math.Clamp(tx, -max, max);
+    }
+
+    // Below ~560dp (any phone in portrait) the toolbar switches to short labels so all six buttons,
+    // including Disconnect, fit on screen. Full names stay available to TalkBack.
+    private bool IsNarrowScreen()
+    {
+        float density = Resources?.DisplayMetrics?.Density ?? 2.0f;
+        return _screenWidth / density < 560f;
+    }
+
+    private void ApplyToolbarLabels()
+    {
+        bool c = _compactToolbar;
+        if (_topModeBtn != null)
+        {
+            _topModeBtn.Text = _directTouchMode ? (c ? "👆" : "👆 Touch") : (c ? "🖱" : "🖱 Trackpad");
+            _topModeBtn.ContentDescription = _directTouchMode
+                ? "Input mode: Direct Touch. Tap to switch to Trackpad."
+                : "Input mode: Trackpad. Tap to switch to Direct Touch.";
+        }
+        if (_kbdBtn != null)
+        {
+            _kbdBtn.Text = c ? "⌨" : "⌨ Keyboard";
+            _kbdBtn.ContentDescription = "Show or hide the keyboard";
+        }
+        if (_keysBtn != null)
+        {
+            _keysBtn.Text = c ? "☰" : "☰ Keys";
+            _keysBtn.ContentDescription = "Show or hide special keys";
+        }
+        if (_discBtn != null)
+        {
+            _discBtn.Text = c ? "✕ End" : "✕ Disconnect";
+            _discBtn.ContentDescription = "Disconnect";
+        }
+        UpdateClickFlipperUi();
     }
 
     private void ExpandTopBar()
@@ -1842,55 +1973,6 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
         _collapseHandler.PostDelayed(_collapseRunnable, 4500);
     }
 
-    private Button CreateFloatingModePill()
-    {
-        float density = Resources?.DisplayMetrics?.Density ?? 2.0f;
-        int safeTop = (int)(28 * density);
-        if (Build.VERSION.SdkInt >= BuildVersionCodes.R)
-        {
-            var insets = WindowManager?.CurrentWindowMetrics?.WindowInsets?.GetInsetsIgnoringVisibility(
-                WindowInsetsCompat.Type.StatusBars() | WindowInsetsCompat.Type.DisplayCutout());
-            if (insets != null && insets.Top > safeTop)
-            {
-                safeTop = insets.Top + (int)(4 * density);
-            }
-        }
-
-        int pillH = (int)(36 * density);
-        var pill = new Button(this)
-        {
-            Text = _directTouchMode ? "👆 Touch" : "🖱 Trackpad",
-            TextSize = 10,
-            Typeface = Typeface.DefaultBold,
-            ContentDescription = "Switch between Mouse Trackpad and Direct Touch mode",
-            Elevation = 30f,
-            LayoutParameters = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, pillH)
-            {
-                Gravity = GravityFlags.Top | GravityFlags.Start,
-                TopMargin = safeTop,
-                LeftMargin = (int)(10 * density)
-            }
-        };
-        pill.SetPadding((int)(12 * density), 0, (int)(12 * density), 0);
-
-        var bg = new GradientDrawable();
-        bg.SetShape(ShapeType.Rectangle);
-        bg.SetCornerRadius(18 * density);
-        bg.SetColor(Color.Argb(225, 24, 24, 34));
-        bg.SetStroke((int)(1.5f * density), Color.Argb(180, 0, 120, 215));
-        pill.Background = bg;
-        pill.SetTextColor(Color.White);
-
-        pill.Click += (_, _) =>
-        {
-            TriggerHaptic();
-            ToggleInputMode();
-            ScheduleCollapseTimer();
-        };
-
-        return pill;
-    }
-
     private Button CreatePillButton(string text, int height, int padH, Action onClick, bool isDanger = false)
     {
         float density = Resources?.DisplayMetrics?.Density ?? 2.0f;
@@ -1901,6 +1983,11 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
             LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, height)
         };
         btn.SetPadding(padH, 0, padH, 0);
+        // The AppCompat button style adds an 88dp minimum width and ALL CAPS, which pushed the toolbar
+        // off a portrait screen. Keep a 44dp touch target instead.
+        btn.SetMinWidth(0);
+        btn.SetMinimumWidth((int)(44 * density));
+        btn.SetAllCaps(false);
 
         var bg = new GradientDrawable();
         bg.SetShape(ShapeType.Rectangle);
@@ -1915,9 +2002,7 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
     private void ToggleInputMode()
     {
         _directTouchMode = !_directTouchMode;
-        string modeLabel = _directTouchMode ? "👆 Touch" : "🖱 Trackpad";
-        if (_topModeBtn != null) _topModeBtn.Text = modeLabel;
-        if (_floatingModePill != null) _floatingModePill.Text = modeLabel;
+        ApplyToolbarLabels();
         UpdateCursorPosition();
         ShowHint(_directTouchMode ? "Touch mode: tap to click directly" : "Trackpad mode: slide to move, tap to click at cursor");
     }
@@ -1937,7 +2022,9 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
     {
         if (_clickFlipperBtn == null) return;
         float density = Resources?.DisplayMetrics?.Density ?? 2.0f;
-        _clickFlipperBtn.Text = _isRightClickArmed ? "Tap = Right ●" : "Tap = Left";
+        _clickFlipperBtn.Text = _compactToolbar
+            ? (_isRightClickArmed ? "R ●" : "L")
+            : (_isRightClickArmed ? "Tap = Right ●" : "Tap = Left");
         _clickFlipperBtn.ContentDescription = _isRightClickArmed
             ? "Next tap right clicks. Tap to switch back to left click."
             : "Taps left click. Tap to make the next tap a right click.";
@@ -2259,6 +2346,9 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
             }
         };
         btn.SetPadding((int)(8 * density), 0, (int)(8 * density), 0);
+        btn.SetMinWidth(0);
+        btn.SetMinimumWidth((int)(44 * density));
+        btn.SetAllCaps(false);
 
         var bg = new GradientDrawable();
         bg.SetShape(ShapeType.Rectangle);
@@ -2289,6 +2379,9 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
             }
         };
         btn.SetPadding((int)(8 * density), 0, (int)(8 * density), 0);
+        btn.SetMinWidth(0);
+        btn.SetMinimumWidth((int)(44 * density));
+        btn.SetAllCaps(false);
         UpdateModifierButtonStyle(btn, ModifierMode.Inactive);
 
         btn.Click += (_, _) =>
@@ -2370,7 +2463,7 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
         if (_btnCtrl != null) UpdateModifierButtonStyle(_btnCtrl, _ctrlMode);
         if (_btnAlt != null) UpdateModifierButtonStyle(_btnAlt, _altMode);
         if (_btnShift != null) UpdateModifierButtonStyle(_btnShift, _shiftMode);
-        if (_winMode != ModifierMode.Inactive && _btnWin != null) UpdateModifierButtonStyle(_btnWin, _winMode);
+        if (_btnWin != null) UpdateModifierButtonStyle(_btnWin, _winMode);
     }
 
     private void CheckAndAutoReleaseLatchedModifiers()
@@ -2710,7 +2803,7 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
     {
         if (_helpOverlay != null && _helpOverlay.Visibility == ViewStates.Visible)
         {
-            _helpOverlay.Visibility = ViewStates.Gone;
+            DismissGestureGuide();
             return;
         }
 
@@ -2771,16 +2864,30 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
             Elevation = 40f
         };
         overlay.SetBackgroundColor(Color.Argb(210, 8, 8, 12));
+        // Consume every touch so taps on the dimmed area never reach the remote desktop below.
+        overlay.Clickable = true;
+        overlay.Focusable = true;
+        overlay.SetOnTouchListener(new CustomTouchListener((_, _) => true));
 
-        var card = new LinearLayout(this)
+        // Scrolls when the card is taller than the screen (short landscape phones, large fonts).
+        var scroll = new ScrollView(this)
         {
-            Orientation = global::Android.Widget.Orientation.Vertical,
+            FillViewport = false,
             LayoutParameters = new FrameLayout.LayoutParams(
-                (int)Math.Min(_screenWidth * 0.9f, 440 * density),
+                ViewGroup.LayoutParams.WrapContent,
                 ViewGroup.LayoutParams.WrapContent)
             {
                 Gravity = GravityFlags.Center
             }
+        };
+
+        var card = new LinearLayout(this)
+        {
+            Orientation = global::Android.Widget.Orientation.Vertical,
+            Clickable = true,
+            LayoutParameters = new FrameLayout.LayoutParams(
+                (int)Math.Min(_screenWidth * 0.9f, 440 * density),
+                ViewGroup.LayoutParams.WrapContent)
         };
         card.SetPadding((int)(20 * density), (int)(18 * density), (int)(20 * density), (int)(18 * density));
 
@@ -2800,9 +2907,9 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
         title.SetTextColor(Color.White);
         card.AddView(title);
 
-        AddGuideItem(card, "👆 Tap", "Left click (right click when the toolbar shows Tap = Right)");
+        AddGuideItem(card, "👆 Tap", "Left click (right click after arming Right / R on the toolbar)");
         AddGuideItem(card, "👆👆 Double Tap", "Double click");
-        AddGuideItem(card, "👆 Long Press", "Right click");
+        AddGuideItem(card, "👆 Long Press", "Right click (Trackpad: hold, then slide to drag)");
         AddGuideItem(card, "✌ Two-Finger Tap", "Right click");
         AddGuideItem(card, "✌ Two-Finger Drag", "Scroll the page (pans first when zoomed in)");
         AddGuideItem(card, "🤏 Pinch", "Zoom 1x to 5x");
@@ -2816,7 +2923,7 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
             TextSize = 12,
             LayoutParameters = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MatchParent,
-                (int)(38 * density))
+                (int)(48 * density))
             {
                 TopMargin = (int)(14 * density)
             }
@@ -2827,16 +2934,21 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
         btnBg.SetColor(Color.Argb(255, 0, 120, 215));
         btnGotIt.Background = btnBg;
         btnGotIt.SetTextColor(Color.White);
-        btnGotIt.Click += (_, _) =>
-        {
-            AppPrefs.SetBool(AppPrefs.KeyHasSeenGestureHelp, true);
-            overlay.Visibility = ViewStates.Gone;
-        };
+        btnGotIt.SetAllCaps(false);
+        btnGotIt.Click += (_, _) => DismissGestureGuide();
         card.AddView(btnGotIt);
 
-        overlay.AddView(card);
+        scroll.AddView(card);
+        overlay.AddView(scroll);
         _helpOverlay = overlay;
         _rootLayout?.AddView(_helpOverlay);
+    }
+
+    // Got it and Back both count as "seen", so the guide does not reopen every session.
+    private void DismissGestureGuide()
+    {
+        AppPrefs.SetBool(AppPrefs.KeyHasSeenGestureHelp, true);
+        if (_helpOverlay != null) _helpOverlay.Visibility = ViewStates.Gone;
     }
 
     private void AddGuideItem(LinearLayout card, string gesture, string desc)
@@ -2968,6 +3080,7 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
         public override bool OnScaleBegin(ScaleGestureDetector detector)
         {
             _act._isScaling = true;
+            _act._gestureDidScale = true;
             return true;
         }
 

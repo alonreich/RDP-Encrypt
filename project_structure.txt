@@ -14,6 +14,8 @@ Status       : Windows: production release, compiled and tested with .NET 9 SDK 
                RdpAutoTypeService, and Android Accessibility Service requirements.
                The SHA-256 values above are release v2026.10.31 (built 2026-10-31 by build.cmd with the
                pinned .NET 9 SDK); it includes SECTIONS 34 & 35. RDPVault.exe is 121,600,123 bytes.
+               SECTION 37 (2026-11-06 Android session UI/UX fixes) is build-verified only and is
+               not in the v2026.10.31 binaries above.
                SECTIONS 34 & 35 were build-verified only; they have not yet been exercised on a
                phone or with Narrator / TalkBack.
                SECTION 34 (Windows + Android main view UI/UX) and SECTION 35 (Android remote-session
@@ -2584,6 +2586,42 @@ Build warnings (Android was 36, now 0):
     APK is now aligned to >= 16384. Only source change needed: IClipboard.GetTextAsync (obsolete in
     11.3) -> ClipboardExtensions.TryGetTextAsync in MainView.PasteRecoveryCodeAsync.
   - The SECTION 19 note that XA0141 is "pre-existing" and listed in WarningsNotAsErrors is superseded.
+
+--------------------------------------------------------------------------------
+SECTION 37 — 2026-11-06 ANDROID REMOTE-SESSION UI/UX AUDIT RESOLUTIONS (15 ITEMS)
+--------------------------------------------------------------------------------
+Supersedes conflicting statements in SECTIONS 33-35. Build-verified only (dotnet build Release,
+0 errors / 0 warnings); not yet exercised on a phone, with TalkBack, or against a live RDP host.
+
+  1. Profile cards connect on Avalonia Tapped (not PointerPressed), so a list scroll that starts on a
+     card never launches a connection. Taps that originate inside a card Button are ignored there.
+  2. Connecting to a different profile while a session runs asks first (OverlayConfirmSwitchSession:
+     Cancel / "Disconnect & switch"). Back and Lock answer Cancel.
+  3. The "Remote Connection Failed" dialog is chosen by FreeRDP error code
+     (FreeRdpSession.LastErrorCode, ERRCONNECT_* = 0x00020000 | code), then by keyword fallback. A
+     user-rejected or timed-out certificate prompt is reported as such (never as "timed out").
+  4. Toolbar pills / keys bar keys drop the AppCompat 88dp min width and ALL CAPS (44dp min touch
+     target). Below 560dp width the toolbar uses short labels (🖱/👆, L / R ●, ⌨, ☰, ✕ End) with full
+     ContentDescriptions; labels are refreshed on rotation (ApplyToolbarLabels).
+  5. Two-finger tap = right click uses a 10dp focus slop and is cancelled only by real travel or a pinch
+     (_gestureDidScale); jitter no longer cancels it.
+  6. The gesture guide overlay consumes all touches (nothing reaches the remote desktop below).
+  7. Win key style resets with Ctrl / Alt / Shift after auto-release and "Release".
+  8. The I-beam cursor is drawn offset by its hotspot (stroke centre), so clicks land under it.
+  9. Android launch failures keep OverlayLaunch open as "CONNECTION FAILED" with Retry / Close
+     (ShowLaunchFailureAsync) instead of auto-closing after 3 s.
+ 10. The always-on floating Trackpad/Touch pill (top-left) was removed; the toolbar's mode button is the
+     single mode switch with one label set ("🖱 Trackpad" / "👆 Touch").
+ 11. The gesture guide scrolls when taller than the screen, "Got it" is 48dp, and Back counts as seen
+     (DismissGestureGuide).
+ 12. Notification "Disconnect" (RdpSessionService.EndSession) and switching computer call
+     RdpSessionActivity.MarkExplicitDisconnect(session) first, so the screen closes instead of
+     showing "Connection Closed ... interrupted".
+ 13. A certificate prompt left unanswered for 2 minutes is dismissed and explained in the failure dialog.
+ 14. User-facing text no longer refers to the external Remote Desktop app ("0x204", "30-second spinner",
+     "Opening Remote Desktop") or to engine names ("embedded FreeRDP").
+ 15. Coverage gap remains: runtime checks (device, TalkBack, contrast over live content, IME resize with
+     windowFullscreen + adjustResize, auto-lock during a session) still need a physical phone.
 
 --------------------------------------------------------------------------------
 END OF FILE — keep synchronized with the code.

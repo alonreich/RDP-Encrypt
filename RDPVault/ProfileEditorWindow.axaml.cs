@@ -40,7 +40,7 @@ public partial class ProfileEditorWindow : Window
     // Snapshot of every editable value, used to detect unsaved edits on Cancel / Esc / window close.
     private string CaptureState() => string.Join("\u001f", new object?[]
     {
-        TxtName.Text, TxtHost.Text, TxtPort.Text, TxtUsername.Text, TxtPassword.Text, TxtGateway.Text,
+        TxtName.Text, TxtHost.Text, TxtPort.Text, TxtUsername.Text, TxtPassword.Text, TxtNotes.Text, TxtGateway.Text,
         CmbDisplayMode.SelectedIndex, TxtCustomWidth.Text, TxtCustomHeight.Text, CmbCertWarnings.SelectedIndex,
         ChkEnableWol.IsChecked, TxtWolMac.Text, TxtWolBroadcast.Text, TxtWolPort.Text, TxtWolWait.Text,
         ChkEnableKnock.IsChecked, CmbKnockProtocol.SelectedIndex, TxtIcmpSignature.Text, TxtKnockTcpPort.Text, TxtKnockDelay.Text,
@@ -117,6 +117,7 @@ public partial class ProfileEditorWindow : Window
         TxtPort.Text = Profile.Port > 0 ? Profile.Port.ToString() : "3389";
         TxtUsername.Text = Profile.Username;
         TxtPassword.Text = Profile.Password;
+        TxtNotes.Text = Profile.Notes;
         TxtGateway.Text = Profile.GatewayHost;
 
         ChkEnableKnock.IsChecked = Profile.EnableIcmpKnock;
@@ -400,6 +401,7 @@ public partial class ProfileEditorWindow : Window
         Profile.Port = newPort;
         Profile.Username = (TxtUsername.Text ?? "").Trim();
         Profile.Password = TxtPassword.Text ?? "";
+        Profile.Notes = (TxtNotes.Text ?? "").Trim();
         Profile.GatewayHost = (TxtGateway.Text ?? "").Trim();
 
         int dispIdx = CmbDisplayMode.SelectedIndex;

@@ -380,7 +380,7 @@
                         <Border Background="#141417" CornerRadius="8" BorderBrush="#2E2E35" BorderThickness="1" Padding="16">
                             <StackPanel Spacing="10">
                                 <TextBlock Text="RD GATEWAY SERVER (OPTIONAL)" FontSize="12" FontWeight="Bold" Foreground="#9A9AA3" LetterSpacing="1"/>
-                                <TextBox Name="TxtProfileGateway" Watermark="e.g. gateway.company.com" Background="#1C1C21" Foreground="#EDEDED" BorderBrush="#2E2E35"/>
+                                <TextBox Name="TxtProfileGateway" AutomationProperties.Name="RD Gateway server" Watermark="e.g. gateway.company.com" Background="#1C1C21" Foreground="#EDEDED" BorderBrush="#2E2E35"/>
                                 <TextBlock Text="Only needed if your workplace routes remote desktop through a gateway server. Leave empty for home PCs."
                                            FontSize="12" Foreground="#8A8A93" TextWrapping="Wrap"/>
                             </StackPanel>
@@ -391,7 +391,7 @@
                             <StackPanel Spacing="10">
                                 <TextBlock Text="REMOTE DISPLAY &amp; RESOLUTION" FontSize="12" FontWeight="Bold" Foreground="#9A9AA3" LetterSpacing="1"/>
                                 <TextBlock Text="Display Resolution Preset" FontSize="13" Foreground="#9A9AA3"/>
-                                <ComboBox Name="CmbProfileResolution" HorizontalAlignment="Stretch" Background="#1C1C21" BorderBrush="#2E2E35" Foreground="#EDEDED">
+                                <ComboBox Name="CmbProfileResolution" AutomationProperties.Name="Display resolution preset" HorizontalAlignment="Stretch" Background="#1C1C21" BorderBrush="#2E2E35" Foreground="#EDEDED">
                                     <ComboBoxItem Content="Default (Follow Global Vault Setting)"/>
                                     <ComboBoxItem Content="1920 x 1080 (1080p Standard Landscape) [Recommended]"/>
                                     <ComboBoxItem Content="2560 x 1440 (2K QHD)"/>
@@ -408,15 +408,15 @@
                                 <Grid Name="PnlProfileCustomRes" ColumnDefinitions="*,10,*" IsVisible="False">
                                     <StackPanel Grid.Column="0" Spacing="4">
                                         <TextBlock Text="Width (pixels)" FontSize="12" Foreground="#9A9AA3"/>
-                                        <TextBox Name="TxtProfileCustomWidth" Text="1920" Background="#1C1C21" Foreground="#EDEDED" BorderBrush="#2E2E35"/>
+                                        <TextBox Name="TxtProfileCustomWidth" AutomationProperties.Name="Custom width in pixels" Text="1920" Background="#1C1C21" Foreground="#EDEDED" BorderBrush="#2E2E35"/>
                                     </StackPanel>
                                     <StackPanel Grid.Column="2" Spacing="4">
                                         <TextBlock Text="Height (pixels)" FontSize="12" Foreground="#9A9AA3"/>
-                                        <TextBox Name="TxtProfileCustomHeight" Text="1080" Background="#1C1C21" Foreground="#EDEDED" BorderBrush="#2E2E35"/>
+                                        <TextBox Name="TxtProfileCustomHeight" AutomationProperties.Name="Custom height in pixels" Text="1080" Background="#1C1C21" Foreground="#EDEDED" BorderBrush="#2E2E35"/>
                                     </StackPanel>
                                 </Grid>
 
-                                <CheckBox Name="ChkClipboard" Content="Share Clipboard"
+                                <CheckBox Name="ChkClipboard" AutomationProperties.Name="Share clipboard" Content="Share Clipboard"
                                           Foreground="#EDEDED" IsChecked="False" Margin="0,4,0,0"/>
                                 <TextBlock Text="Syncs text between this phone and the remote PC. Passwords bypass the clipboard completely."
                                            FontSize="12" Foreground="#8A8A93" TextWrapping="Wrap"/>
@@ -427,20 +427,20 @@
                         <Border Name="CardWol" Background="#141417" CornerRadius="8" BorderBrush="#2E2E35" BorderThickness="1" Padding="16">
                             <StackPanel Spacing="10">
                                 <TextBlock Text="WAKE-ON-LAN (REMOTE POWER ON)" FontSize="12" FontWeight="Bold" Foreground="#9A9AA3" LetterSpacing="1"/>
-                                <CheckBox Name="ChkProfileEnableWol" Content="Send wake-up signal before connecting" Foreground="#EDEDED"/>
+                                <CheckBox Name="ChkProfileEnableWol" AutomationProperties.Name="Send wake-up signal before connecting" Content="Send wake-up signal before connecting" Foreground="#EDEDED"/>
                                 <StackPanel Name="PnlWolDetails" Spacing="10" IsVisible="False">
                                     <TextBlock Text="Wake-on-LAN only works while this phone is on the same Wi-Fi / wired network as the PC. It cannot work over mobile data."
                                                FontSize="12" Foreground="#E8A030" TextWrapping="Wrap"/>
                                     <TextBlock Text="MAC ADDRESS" FontSize="12" FontWeight="Bold" Foreground="#9A9AA3" LetterSpacing="1"/>
-                                    <TextBox Name="TxtProfileWolMac" Watermark="AA:BB:CC:DD:EE:FF" Background="#1C1C21" Foreground="#EDEDED" BorderBrush="#2E2E35"/>
+                                    <TextBox Name="TxtProfileWolMac" AutomationProperties.Name="Wake-on-LAN MAC address" Watermark="AA:BB:CC:DD:EE:FF" Background="#1C1C21" Foreground="#EDEDED" BorderBrush="#2E2E35"/>
                                     <Grid ColumnDefinitions="*,10,*">
                                         <StackPanel Grid.Column="0" Spacing="4">
                                             <TextBlock Text="WOL Port" FontSize="12" Foreground="#9A9AA3"/>
-                                            <TextBox Name="TxtProfileWolPort" Text="9" Watermark="9" Background="#1C1C21" Foreground="#EDEDED" BorderBrush="#2E2E35"/>
+                                            <TextBox Name="TxtProfileWolPort" AutomationProperties.Name="Wake-on-LAN port" Text="9" Watermark="9" Background="#1C1C21" Foreground="#EDEDED" BorderBrush="#2E2E35"/>
                                         </StackPanel>
                                         <StackPanel Grid.Column="2" Spacing="4">
                                             <TextBlock Text="Wait seconds" FontSize="12" Foreground="#9A9AA3"/>
-                                            <TextBox Name="TxtProfileWolWait" Text="25" Watermark="25" Background="#1C1C21" Foreground="#EDEDED" BorderBrush="#2E2E35"/>
+                                            <TextBox Name="TxtProfileWolWait" AutomationProperties.Name="Wake-on-LAN wait seconds" Text="25" Watermark="25" Background="#1C1C21" Foreground="#EDEDED" BorderBrush="#2E2E35"/>
                                         </StackPanel>
                                     </Grid>
                                 </StackPanel>
@@ -451,10 +451,10 @@
                         <Border Name="CardKnock" Background="#141417" CornerRadius="8" BorderBrush="#2E2E35" BorderThickness="1" Padding="16">
                             <StackPanel Spacing="10">
                                 <TextBlock Text="PORT KNOCKING" FontSize="12" FontWeight="Bold" Foreground="#9A9AA3" LetterSpacing="1"/>
-                                <CheckBox Name="ChkProfileEnableKnock" Content="Enable Port Knocking (send packet before connecting)" Foreground="#EDEDED"/>
+                                <CheckBox Name="ChkProfileEnableKnock" AutomationProperties.Name="Enable port knocking" Content="Enable Port Knocking (send packet before connecting)" Foreground="#EDEDED"/>
                                 <StackPanel Name="PnlKnockDetails" Spacing="10" IsVisible="False">
                                     <TextBlock Text="KNOCK PROTOCOL" FontSize="12" FontWeight="Bold" Foreground="#9A9AA3" LetterSpacing="1"/>
-                                    <ComboBox Name="CmbProfileKnockProtocol" HorizontalAlignment="Stretch" Background="#1C1C21" Foreground="#EDEDED" BorderBrush="#2E2E35">
+                                    <ComboBox Name="CmbProfileKnockProtocol" AutomationProperties.Name="Knock protocol" HorizontalAlignment="Stretch" Background="#1C1C21" Foreground="#EDEDED" BorderBrush="#2E2E35">
                                         <ComboBoxItem Content="ICMP (Magic Packet)"/>
                                         <ComboBoxItem Content="TCP (Knock Port)"/>
                                     </ComboBox>
@@ -462,19 +462,19 @@
                                     <!-- ICMP details -->
                                     <StackPanel Name="PnlProfileKnockIcmp" Spacing="6">
                                         <TextBlock Text="HEXADECIMAL SIGNATURE" FontSize="12" FontWeight="Bold" Foreground="#9A9AA3" LetterSpacing="1"/>
-                                        <TextBox Name="TxtProfileKnockSignature" Watermark="Generate or enter hexadecimal bytes" Background="#1C1C21" Foreground="#EDEDED" BorderBrush="#2E2E35" TextWrapping="Wrap"/>
-                                        <Button Name="BtnGenerateKnockSignature" Content="Generate Unique Signature" Height="44" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Background="#1F1F24" Foreground="#EDEDED" BorderBrush="#2E2E35" BorderThickness="1" CornerRadius="6"/>
+                                        <TextBox Name="TxtProfileKnockSignature" AutomationProperties.Name="Knock hexadecimal signature" Watermark="Generate or enter hexadecimal bytes" Background="#1C1C21" Foreground="#EDEDED" BorderBrush="#2E2E35" TextWrapping="Wrap"/>
+                                        <Button Name="BtnGenerateKnockSignature" AutomationProperties.Name="Generate unique knock signature" Content="Generate Unique Signature" Height="44" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Background="#1F1F24" Foreground="#EDEDED" BorderBrush="#2E2E35" BorderThickness="1" CornerRadius="6"/>
                                     </StackPanel>
 
                                     <!-- TCP details -->
                                     <StackPanel Name="PnlProfileKnockTcp" Spacing="6" IsVisible="False">
                                         <TextBlock Text="TCP KNOCK PORT" FontSize="12" FontWeight="Bold" Foreground="#9A9AA3" LetterSpacing="1"/>
-                                        <TextBox Name="TxtProfileKnockTcpPort" Text="7777" Background="#1C1C21" Foreground="#EDEDED" BorderBrush="#2E2E35"/>
+                                        <TextBox Name="TxtProfileKnockTcpPort" AutomationProperties.Name="TCP knock port" Text="7777" Background="#1C1C21" Foreground="#EDEDED" BorderBrush="#2E2E35"/>
                                     </StackPanel>
 
                                     <!-- Delay -->
                                     <TextBlock Text="DELAY BEFORE CONNECTING (SECONDS)" FontSize="12" FontWeight="Bold" Foreground="#9A9AA3" LetterSpacing="1"/>
-                                    <TextBox Name="TxtProfileKnockDelay" Text="2" Background="#1C1C21" Foreground="#EDEDED" BorderBrush="#2E2E35"/>
+                                    <TextBox Name="TxtProfileKnockDelay" AutomationProperties.Name="Delay before connecting in seconds" Text="2" Background="#1C1C21" Foreground="#EDEDED" BorderBrush="#2E2E35"/>
                                 </StackPanel>
                             </StackPanel>
                         </Border>
@@ -484,7 +484,7 @@
                             <StackPanel Spacing="8">
                                 <TextBlock Text="SECURITY &amp; CERTIFICATES" FontSize="12" FontWeight="Bold" Foreground="#9A9AA3" LetterSpacing="1"/>
                                 <TextBlock Text="Certificate Warnings" FontSize="13" Foreground="#9A9AA3"/>
-                                <ComboBox Name="CmbProfileSuppressCert" HorizontalAlignment="Stretch" Background="#1C1C21" BorderBrush="#2E2E35" Foreground="#EDEDED">
+                                <ComboBox Name="CmbProfileSuppressCert" AutomationProperties.Name="Certificate warnings" HorizontalAlignment="Stretch" Background="#1C1C21" BorderBrush="#2E2E35" Foreground="#EDEDED">
                                     <ComboBoxItem Content="Default (Follow Global Vault Setting)"/>
                                     <ComboBoxItem Content="Ignore Certificate Warnings (Connect directly)"/>
                                     <ComboBoxItem Content="Verify Certificate (Show warning popups)"/>
@@ -496,7 +496,7 @@
                         <Border Background="#141417" CornerRadius="8" BorderBrush="#2E2E35" BorderThickness="1" Padding="16">
                             <StackPanel Spacing="6">
                                 <TextBlock Text="NOTES" FontSize="12" FontWeight="Bold" Foreground="#9A9AA3" LetterSpacing="1"/>
-                                <TextBox Name="TxtProfileNotes" Watermark="Optional connection notes..." AcceptsReturn="True" MinHeight="72"
+                                <TextBox Name="TxtProfileNotes" AutomationProperties.Name="Connection notes" Watermark="Optional connection notes..." AcceptsReturn="True" MinHeight="72"
                                          VerticalContentAlignment="Top"
                                          Background="#1C1C21" Foreground="#EDEDED" BorderBrush="#2E2E35"/>
                             </StackPanel>
@@ -563,7 +563,7 @@
                             <TextBlock Text="AUTO-LOCK" FontSize="12" FontWeight="Bold" Foreground="#9A9AA3" LetterSpacing="1"/>
                             <TextBlock Text="Lock the vault after this much time with nobody touching the screen. This now applies while the app is open and on-screen, not only after it is minimised."
                                        FontSize="12" Foreground="#8A8A93" TextWrapping="Wrap"/>
-                            <ComboBox Name="CmbSettingsAutoLock" HorizontalAlignment="Stretch" Background="#1C1C21" BorderBrush="#2E2E35" Foreground="#EDEDED">
+                            <ComboBox Name="CmbSettingsAutoLock" AutomationProperties.Name="Auto-lock time" HorizontalAlignment="Stretch" Background="#1C1C21" BorderBrush="#2E2E35" Foreground="#EDEDED">
                                 <ComboBoxItem Content="1 minute (Recommended)"/>
                                 <ComboBoxItem Content="5 minutes"/>
                                 <ComboBoxItem Content="15 minutes"/>
@@ -582,7 +582,7 @@
                         <StackPanel Spacing="10">
                             <TextBlock Text="REMOTE DISPLAY &amp; RESOLUTION DEFAULTS" FontSize="12" FontWeight="Bold" Foreground="#9A9AA3" LetterSpacing="1"/>
                             <TextBlock Text="Default Display Resolution" FontSize="13" Foreground="#9A9AA3"/>
-                            <ComboBox Name="CmbSettingsResolution" HorizontalAlignment="Stretch" Background="#1C1C21" BorderBrush="#2E2E35" Foreground="#EDEDED">
+                            <ComboBox Name="CmbSettingsResolution" AutomationProperties.Name="Default display resolution" HorizontalAlignment="Stretch" Background="#1C1C21" BorderBrush="#2E2E35" Foreground="#EDEDED">
                                 <ComboBoxItem Content="1920 x 1080 (1080p Full HD) [Recommended]"/>
                                 <ComboBoxItem Content="2560 x 1440 (2K QHD)"/>
                                 <ComboBoxItem Content="3840 x 2160 (4K Ultra HD)"/>
@@ -636,19 +636,19 @@
                         <StackPanel Spacing="10">
                             <TextBlock Text="CHANGE MASTER PASSWORD" FontSize="12" FontWeight="Bold" Foreground="#9A9AA3" LetterSpacing="1"/>
                             <Grid ColumnDefinitions="*,Auto">
-                                <TextBox Grid.Column="0" Name="TxtSettingsCurrentPass" PasswordChar="●" Watermark="Current master password..."
+                                <TextBox Grid.Column="0" Name="TxtSettingsCurrentPass" AutomationProperties.Name="Current master password" PasswordChar="●" Watermark="Current master password..."
                                          Background="#1C1C21" Foreground="#EDEDED" BorderBrush="#2E2E35"/>
                                 <Button Grid.Column="1" Name="BtnToggleSettingsCurrentPass" Content="👁" Background="#1C1C21" Foreground="#9A9AA3"
                                          BorderBrush="#2E2E35" MinWidth="48" Margin="6,0,0,0"/>
                             </Grid>
                             <Grid ColumnDefinitions="*,Auto">
-                                <TextBox Grid.Column="0" Name="TxtSettingsNewPass" PasswordChar="●" Watermark="New master password (min 10 chars)..."
+                                <TextBox Grid.Column="0" Name="TxtSettingsNewPass" AutomationProperties.Name="New master password" PasswordChar="●" Watermark="New master password (min 10 chars)..."
                                          Background="#1C1C21" Foreground="#EDEDED" BorderBrush="#2E2E35"/>
                                 <Button Grid.Column="1" Name="BtnToggleSettingsNewPass" Content="👁" Background="#1C1C21" Foreground="#9A9AA3"
                                          BorderBrush="#2E2E35" MinWidth="48" Margin="6,0,0,0"/>
                             </Grid>
                             <Grid ColumnDefinitions="*,Auto">
-                                <TextBox Grid.Column="0" Name="TxtSettingsConfirmPass" PasswordChar="●" Watermark="Confirm new master password..."
+                                <TextBox Grid.Column="0" Name="TxtSettingsConfirmPass" AutomationProperties.Name="Confirm new master password" PasswordChar="●" Watermark="Confirm new master password..."
                                          Background="#1C1C21" Foreground="#EDEDED" BorderBrush="#2E2E35"/>
                                 <Button Grid.Column="1" Name="BtnToggleSettingsConfirmPass" Content="👁" Background="#1C1C21" Foreground="#9A9AA3"
                                          BorderBrush="#2E2E35" MinWidth="48" Margin="6,0,0,0"/>
@@ -816,7 +816,7 @@
                         <TextBlock Text="Enter the master password for this backup file to test-open and verify its contents before restoring."
                                    FontSize="13" Foreground="#EDEDED" TextWrapping="Wrap"/>
                         <Grid ColumnDefinitions="*,Auto">
-                            <TextBox Grid.Column="0" Name="TxtVerifyBackupPass" PasswordChar="●" Watermark="Backup master password..."
+                            <TextBox Grid.Column="0" Name="TxtVerifyBackupPass" AutomationProperties.Name="Backup master password" PasswordChar="●" Watermark="Backup master password..."
                                      Background="#1C1C21" Foreground="#EDEDED" BorderBrush="#2E2E35"/>
                             <Button Grid.Column="1" Name="BtnToggleVerifyBackupPass" Content="👁" Background="#1C1C21" Foreground="#9A9AA3"
                                     BorderBrush="#2E2E35" MinWidth="48" Margin="6,0,0,0"/>
@@ -867,7 +867,7 @@
                         <TextBlock Text="Enter your master password to continue:"
                                    FontSize="13" Foreground="#9A9AA3" TextWrapping="Wrap"/>
                         <Grid ColumnDefinitions="*,Auto">
-                            <TextBox Grid.Column="0" Name="TxtVerifyPassForRecovery" PasswordChar="●" Watermark="Master password..."
+                            <TextBox Grid.Column="0" Name="TxtVerifyPassForRecovery" AutomationProperties.Name="Master password" PasswordChar="●" Watermark="Master password..."
                                      Background="#1C1C21" Foreground="#EDEDED" BorderBrush="#2E2E35"/>
                             <Button Grid.Column="1" Name="BtnToggleVerifyRecoveryPass" Content="👁" Background="#1C1C21" Foreground="#9A9AA3"
                                     BorderBrush="#2E2E35" MinWidth="48" Margin="6,0,0,0"/>

@@ -2,7 +2,7 @@
 PROJECT_STRUCTURE.TXT  —  RDP VAULT
 SOURCE OF TRUTH & GUIDANCE FOR ANY AI AGENT (OR HUMAN) WORKING ON THIS PROJECT
 ================================================================================
-Last updated : 2026-10-31
+Last updated : 2026-11-06
 Version      : 2026.10.31  (Windows 1.1.0, Android companion 2.0.0 Embedded FreeRDP Engine)
 Status       : Windows: production release, compiled and tested with .NET 9 SDK on Windows 10/11 x64.
                SHA-256 (compiled\RDPVault.exe): 2cc35ed62295c0d929f3b0be8b5804a44282617f5a7c54a94f3c6a927df00f48
@@ -14,7 +14,7 @@ Status       : Windows: production release, compiled and tested with .NET 9 SDK 
                RdpAutoTypeService, and Android Accessibility Service requirements.
                The SHA-256 values above are release v2026.10.31 (built 2026-10-31 by build.cmd with the
                pinned .NET 9 SDK); it includes SECTIONS 34 & 35. RDPVault.exe is 121,600,123 bytes.
-               SECTIONS 37, 38 & 39 (2026-11-06 Android session UI/UX fixes) are build-verified only and
+               SECTIONS 37, 38, 39 & 40 (2026-11-06 UI/UX fixes) are build-verified only and
                are not in the v2026.10.31 binaries above.
                SECTIONS 34 & 35 were build-verified only; they have not yet been exercised on a
                phone or with Narrator / TalkBack.
@@ -2695,6 +2695,42 @@ Supersedes conflicting statements in SECTIONS 30-38. Build-verified only (dotnet
      unexpected launch errors); details go to AppLog.
   Coverage gap: frame rate, partial LockCanvas on real GPUs, TalkBack, the sign-in prompt against an NLA
   host, and Back to Vault / Resume round trip still need a physical phone.
+
+--------------------------------------------------------------------------------
+SECTION 40 — 2026-11-06 WINDOWS + ANDROID MAIN VIEW UI/UX AUDIT IV (12 ITEMS)
+--------------------------------------------------------------------------------
+Supersedes conflicting statements in SECTIONS 8, 34 and 36. Build-verified only (dotnet build Release,
+Windows + Android); not yet exercised with Narrator / TalkBack, on a phone, or against a live RDP host.
+
+  1. Connection result is never reported as success unless it is one. RdpLauncher.ProbeRdpConnectionAsync
+     returns ProbeResult (Connected / RemoteDesktopClosed / HostUnreachable) and THROWS on cancellation
+     (it used to swallow it and return "mstsc still running" = success). MainWindow: Cancel during the
+     connection check closes the mstsc it just opened and shows a neutral "cancelled" status; an
+     unreachable host (no TCP answer within 12 s) or an early mstsc exit keeps OverlayLaunch up as
+     CONNECTION FAILED with Retry / Close. The failure panel always brings the vault to the front.
+  2. Android Settings no longer rewrite Windows-only values: DefaultUseMultiMon is left alone, and a
+     LockMinutes value the Android list does not offer (e.g. 10 or 120) is shown as an extra
+     "N minutes (set on Windows)" entry and saved back unchanged.
+  3. Dialogs.ConfirmAsync(danger: true): Enter = Cancel (Cancel is IsDefault and focused); the
+     destructive button is never the default. Type-to-confirm dialogs focus the text box.
+  4. SettingsWindow asks "Discard changes?" on Cancel / Esc / close when a Save-able value changed
+     (CaptureState snapshot, same pattern as ProfileEditorWindow); a vault lock still closes it.
+  5. Windows error / status lines carry AutomationProperties.LiveSetting (errors Assertive, status
+     Polite): lock screen, status bar, launch overlay, editor / Settings footers, Dialogs.cs errors.
+  6. Windows launch failures show plain language; exception text goes to RdpLauncher.LastFailureDetails
+     and appears only as a small "Details:" line (TxtLaunchDetails) in the failure panel.
+  7. ProfileEditorWindow has a Notes field (RdpProfile.Notes, shared with Android; search already used it).
+  8. Android editor / settings inputs and pickers all have AutomationProperties.Name.
+  9. Windows profile list: Enter or double-click on the selected card connects. Card Delete uses the
+     outlined Button.DangerQuiet style (App.axaml); the filled Danger style stays for dialog buttons.
+ 10. App.axaml defines :pressed styles for Button / Accent / Danger / DangerQuiet / Link, declared last
+     so they win over :pointerover while a button is held.
+ 11. User cancellations raise RdpLauncher.LaunchCancelled (neutral status), not LaunchFailed (red).
+ 12. Lock screen counts the failed-attempt cooldown down live (MainWindow.UpdateCooldown on the 1 s UI
+     timer), disables password / Recovery Code entry until it ends, then says "You can try again now."
+     The countdown is announced once, not every second.
+  Coverage gap: Narrator / TalkBack output, live mstsc probe timing, pressed-state rendering, 200% DPI,
+  second instance on the same vault, and the Android main view with large fonts still need runtime checks.
 
 --------------------------------------------------------------------------------
 END OF FILE — keep synchronized with the code.

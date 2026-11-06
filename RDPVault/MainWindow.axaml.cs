@@ -16,6 +16,7 @@ public partial class MainWindow : Window
     private RdpProfile? _failedProfile;
     private bool _failedFromShortcut;
     private bool _showingRecoveryDialog;
+    private bool _inCooldown;
 
     private static readonly Avalonia.Media.IBrush StatusBrush = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#D0E2FF"));
     private static readonly Avalonia.Media.IBrush StatusErrorBrush = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#FF6B6B"));
@@ -43,8 +44,22 @@ public partial class MainWindow : Window
         RdpLauncher.SessionStarted += name => Dispatcher.UIThread.Post(() => SetStatus($"Connecting to {name}..."));
         RdpLauncher.SessionEnded += status => Dispatcher.UIThread.Post(() => SetStatus(status));
         RdpLauncher.LaunchFailed += msg => Dispatcher.UIThread.Post(() => SetStatus(msg, isError: true));
+        RdpLauncher.LaunchCancelled += msg => Dispatcher.UIThread.Post(() => SetStatus(msg));
 
         TxtSearch.TextChanged += (_, _) => RefreshProfiles();
+
+        // Enter or double-click on a selected profile card connects (card buttons handle their own clicks).
+        LstProfiles.DoubleTapped += (_, e) =>
+        {
+            if (e.Source is Avalonia.Visual v && Avalonia.VisualTree.VisualExtensions.FindAncestorOfType<Button>(v, includeSelf: true) != null) return;
+            ConnectSelectedProfile();
+        };
+        LstProfiles.KeyDown += (_, e) =>
+        {
+            if (e.Key != Key.Enter) return;
+            e.Handled = true;
+            ConnectSelectedProfile();
+        };
 
         AddHandler(InputElement.PointerPressedEvent, (_, _) => SessionManager.Current.Touch(),
                    RoutingStrategies.Tunnel, handledEventsToo: true);
@@ -52,7 +67,11 @@ public partial class MainWindow : Window
                    RoutingStrategies.Tunnel, handledEventsToo: true);
         AddHandler(InputElement.KeyDownEvent, OnOverlayKeyDown, RoutingStrategies.Tunnel);
 
-        _uiTimer.Tick += (_, _) => UpdateIdleReadout();
+        _uiTimer.Tick += (_, _) =>
+        {
+            UpdateIdleReadout();
+            UpdateCooldown();
+        };
         _uiTimer.Start();
 
         UpdateUIState();
@@ -118,12 +137,19 @@ public partial class MainWindow : Window
             BtnHello.IsVisible = vaultExists && mgr.HelloSealAvailable();
             BtnRecovery.IsVisible = vaultExists;
             if (vaultExists) TxtPassword.Focus();
+            UpdateCooldown(force: true);
         }
         else
         {
             RefreshProfiles();
             ShowWarning(null);
         }
+    }
+
+    private void ConnectSelectedProfile()
+    {
+        if (_busy || OverlayLaunch.IsVisible) return;
+        if (LstProfiles.SelectedItem is RdpProfile p) _ = ValidateAndLaunchProfileAsync(p);
     }
 
     private void RefreshProfiles()
@@ -293,6 +319,7 @@ public partial class MainWindow : Window
             SetBusy(false, null);
             TxtPassword.Text = "";
             if (!mgr.IsUnlocked) TxtPassword.Focus();
+            UpdateCooldown(force: true);
         }
     }
 
@@ -356,6 +383,7 @@ public partial class MainWindow : Window
         finally
         {
             SetBusy(false, null);
+            UpdateCooldown(force: true);
         }
     }
 
@@ -440,6 +468,7 @@ public partial class MainWindow : Window
         finally
         {
             SetBusy(false, null);
+            UpdateCooldown(force: true);
         }
     }
 
@@ -462,6 +491,41 @@ public partial class MainWindow : Window
         else if (!busy)
         {
             TxtLockStatus.IsVisible = false;
+        }
+    }
+
+    // While the failed-attempt cooldown runs, the lock screen counts down live and blocks password /
+    // Recovery Code entry; it re-enables them by itself when the wait is over.
+    private void UpdateCooldown(bool force = false)
+    {
+        var mgr = SessionManager.Current;
+        if (mgr.IsUnlocked || !mgr.VaultExists || _busy) return;
+        if (!force && !_inCooldown) return;
+
+        TimeSpan left = mgr.CooldownRemaining();
+        if (left > TimeSpan.Zero)
+        {
+            bool starting = !_inCooldown;
+            _inCooldown = true;
+            TxtPassword.IsEnabled = false;
+            BtnUnlock.IsEnabled = false;
+            BtnRecovery.IsEnabled = false;
+            // Announce once; the per-second updates that follow are not read out every tick.
+            Avalonia.Automation.AutomationProperties.SetLiveSetting(TxtLockError,
+                starting ? Avalonia.Automation.AutomationLiveSetting.Assertive : Avalonia.Automation.AutomationLiveSetting.Off);
+            ShowLockError($"Too many failed attempts. You can try again in {(int)Math.Ceiling(left.TotalSeconds)} s.");
+        }
+        else if (_inCooldown)
+        {
+            _inCooldown = false;
+            Avalonia.Automation.AutomationProperties.SetLiveSetting(TxtLockError, Avalonia.Automation.AutomationLiveSetting.Assertive);
+            TxtPassword.IsEnabled = true;
+            BtnUnlock.IsEnabled = true;
+            BtnRecovery.IsEnabled = true;
+            TxtLockError.IsVisible = false;
+            TxtLockStatus.Text = "You can try again now.";
+            TxtLockStatus.IsVisible = true;
+            TxtPassword.Focus();
         }
     }
 
@@ -670,10 +734,14 @@ public partial class MainWindow : Window
         }
 
         bool launched = false;
-        bool connectionVerified = false;
+        bool cancelled = false;
+        string? probeFailure = null;
+        string? details = null;
+        ActiveSessionInfo? currentSession = null;
         try
         {
             launched = await RdpLauncher.LaunchAsync(p, OnProgress, _connectCts.Token);
+            if (!launched) details = RdpLauncher.LastFailureDetails;
             if (launched)
             {
                 if (fromShortcut)
@@ -691,44 +759,51 @@ public partial class MainWindow : Window
                     });
                 }
 
-                var currentSession = RdpLauncher.FindActiveSession(p);
+                currentSession = RdpLauncher.FindActiveSession(p);
                 if (currentSession != null && currentSession.Process != null)
                 {
                     if (!string.IsNullOrWhiteSpace(p.GatewayHost) || fromShortcut)
                     {
-                        // Internal host behind RD Gateway or shortcut launch: verify process directly
-                        connectionVerified = !currentSession.Process.HasExited;
+                        // Internal host behind RD Gateway or shortcut launch: only the process can be checked.
+                        if (currentSession.Process.HasExited)
+                            probeFailure = "Remote Desktop closed right after it started. The PC may be off, the sign-in may have been refused, or the connection was blocked.";
                     }
                     else
                     {
                         var endpoint = ConnectionEndpoint.FromProfile(p);
                         OnProgress(new LaunchProgressUpdate
                         {
-                            Step = "Probing RDP Connection",
-                            Details = $"Verifying connection to {endpoint.Host}:{endpoint.Port}...",
+                            Step = "Checking connection",
+                            Details = $"Waiting for {endpoint.Host}:{endpoint.Port} to answer...",
                             IsIndeterminate = true
                         });
 
-                        connectionVerified = await RdpLauncher.ProbeRdpConnectionAsync(
+                        var probe = await RdpLauncher.ProbeRdpConnectionAsync(
                             endpoint.Host, endpoint.Port, currentSession.Process, _connectCts.Token);
+                        probeFailure = probe switch
+                        {
+                            RdpLauncher.ProbeResult.RemoteDesktopClosed =>
+                                "Remote Desktop closed before the connection was made. The PC may be off, the sign-in may have been refused, or the connection was blocked.",
+                            RdpLauncher.ProbeResult.HostUnreachable =>
+                                $"{endpoint.Host} did not answer on port {endpoint.Port} within 12 seconds. Check that the PC is on, Remote Desktop is enabled on it, and the address and port are right. " +
+                                "If a Remote Desktop window is still open, it may show its own message.",
+                            _ => null
+                        };
                     }
-                }
-                else
-                {
-                    connectionVerified = true;
                 }
             }
         }
         catch (OperationCanceledException)
         {
-            failure = null;
-            SetStatus($"Connection to {p.Name} cancelled.");
-            if (fromShortcut) BringToForeground();
+            cancelled = true;
+            // Cancel during the connection check stops the attempt: close the window that was just opened.
+            if (currentSession != null) RdpLauncher.DisconnectSession(currentSession);
         }
         catch (Exception ex)
         {
-            failure = $"Connection failed: {ex.Message}";
-            SetStatus(failure, isError: true);
+            failure = "Something went wrong while starting the connection. Try again; if it keeps happening, restart RDP Vault.";
+            details = ex.Message;
+            launched = false;
         }
         finally
         {
@@ -737,49 +812,51 @@ public partial class MainWindow : Window
             BtnSkipStage.IsVisible = false;
         }
 
-        // Cancelling is the user's own choice; any other failure keeps the overlay up with the reason.
-        bool cancelled = _connectCts.IsCancellationRequested;
+        cancelled |= _connectCts.IsCancellationRequested;
         if (!SessionManager.Current.IsUnlocked) { HideLaunchOverlay(); return; }
-        if (!launched && failure != null && !cancelled)
+
+        // Cancelling is the user's own choice: close quietly with a neutral status.
+        if (cancelled)
         {
-            ShowLaunchFailure(p, failure, fromShortcut);
+            HideLaunchOverlay();
+            SetStatus($"Connection to {p.Name} cancelled.");
+            if (fromShortcut) BringToForeground();
+            return;
+        }
+
+        // Any other failure keeps the overlay up with the reason, Retry and Close.
+        string? reason = launched ? probeFailure : (failure ?? "The connection could not be started.");
+        if (reason != null)
+        {
+            ShowLaunchFailure(p, reason, fromShortcut, details);
             return;
         }
 
         if (!fromShortcut) await Task.Delay(350);
         HideLaunchOverlay();
 
-        if (launched && connectionVerified)
+        if (fromShortcut)
         {
-            if (fromShortcut)
+            Dispatcher.UIThread.Post(() =>
             {
-                Dispatcher.UIThread.Post(() =>
+                WindowState = WindowState.Minimized;
+                var handle = TryGetPlatformHandle()?.Handle ?? IntPtr.Zero;
+                if (handle != IntPtr.Zero)
                 {
-                    WindowState = WindowState.Minimized;
-                    var handle = TryGetPlatformHandle()?.Handle ?? IntPtr.Zero;
-                    if (handle != IntPtr.Zero)
-                    {
-                        SystemPromptFocus.SendToBackground(handle);
-                    }
-                });
-            }
-            else
-            {
-                SetStatus($"Connected to {p.Name}. Session active.");
-            }
+                    SystemPromptFocus.SendToBackground(handle);
+                }
+            });
         }
-        else if (launched)
+        else
         {
-            SetStatus($"Remote Desktop launched for {p.Name}.");
-            if (!fromShortcut)
-            {
-                BringToForeground();
-            }
+            SetStatus($"Connected to {p.Name}. Session active.");
         }
     }
 
-    private void ShowLaunchFailure(RdpProfile p, string reason, bool fromShortcut)
+    private void ShowLaunchFailure(RdpProfile p, string reason, bool fromShortcut, string? details = null)
     {
+        TxtLaunchDetails.Text = string.IsNullOrWhiteSpace(details) ? "" : "Details: " + details;
+        TxtLaunchDetails.IsVisible = !string.IsNullOrWhiteSpace(details);
         _failedProfile = p;
         _failedFromShortcut = fromShortcut;
         TxtLaunchTitle.Text = "CONNECTION FAILED";
@@ -794,7 +871,8 @@ public partial class MainWindow : Window
         Avalonia.Automation.AutomationProperties.SetName(BtnCancelLaunch, "Close");
         OverlayLaunch.IsVisible = true;
         MainPanel.IsEnabled = false;
-        if (fromShortcut) BringToForeground();
+        // A Remote Desktop window (or the shortcut launch) may have pushed the vault behind it.
+        BringToForeground();
         BtnRetryLaunch.Focus();
     }
 
@@ -803,6 +881,7 @@ public partial class MainWindow : Window
         OverlayLaunch.IsVisible = false;
         MainPanel.IsEnabled = true;
         ProgLaunch.IsVisible = true;
+        TxtLaunchDetails.IsVisible = false;
         BtnRetryLaunch.IsVisible = false;
         _failedProfile = null;
     }

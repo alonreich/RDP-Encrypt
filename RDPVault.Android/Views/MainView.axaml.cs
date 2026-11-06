@@ -2180,6 +2180,9 @@ public partial class MainView : UserControl
     }
 
 
+    private const int AutoLockStandardItemCount = 6;
+    private int? _unlistedLockMinutes;
+
     private void ShowSettings()
     {
         ShowPanel(PanelSettings);
@@ -2206,7 +2209,12 @@ public partial class MainView : UserControl
             ChkSettingsLockOnBackground.IsChecked = _payload?.Settings?.LockImmediatelyOnBackground ?? true;
 
             int lockMinutes = _payload?.Settings?.LockMinutes ?? 1;
-            CmbSettingsAutoLock.SelectedIndex = lockMinutes switch
+            // A value set on Windows (1-1440) that this list does not offer is kept as its own entry,
+            // so changing any other Android setting never rewrites it.
+            while (CmbSettingsAutoLock.Items.Count > AutoLockStandardItemCount)
+                CmbSettingsAutoLock.Items.RemoveAt(CmbSettingsAutoLock.Items.Count - 1);
+            _unlistedLockMinutes = null;
+            int lockIndex = lockMinutes switch
             {
                 1 => 0,
                 5 => 1,
@@ -2214,8 +2222,15 @@ public partial class MainView : UserControl
                 30 => 3,
                 60 => 4,
                 <= 0 => 5,
-                _ => 1
+                _ => -1
             };
+            if (lockIndex < 0)
+            {
+                _unlistedLockMinutes = lockMinutes;
+                CmbSettingsAutoLock.Items.Add(new ComboBoxItem { Content = $"{lockMinutes} minutes (set on Windows)" });
+                lockIndex = AutoLockStandardItemCount;
+            }
+            CmbSettingsAutoLock.SelectedIndex = lockIndex;
 
             string defRes = _payload?.Settings?.DefaultResolution ?? "1920x1080";
             CmbSettingsResolution.SelectedIndex = defRes.ToLowerInvariant() switch
@@ -2291,7 +2306,8 @@ public partial class MainView : UserControl
             3 => 30,
             4 => 60,
             5 => 0,
-            _ => 5
+            AutoLockStandardItemCount when _unlistedLockMinutes.HasValue => _unlistedLockMinutes.Value,
+            _ => _payload.Settings.LockMinutes
         };
         _payload.Settings.LockMinutes = lockMins;
         _payload.Settings.LockImmediatelyOnBackground = ChkSettingsLockOnBackground.IsChecked == true;
@@ -2320,7 +2336,7 @@ public partial class MainView : UserControl
         _payload.Settings.DefaultHeight = h;
 
         _payload.Settings.DefaultAllowClipboard = ChkSettingsAllowClipboard.IsChecked == true;
-        _payload.Settings.DefaultUseMultiMon = false;
+        // DefaultUseMultiMon is a Windows-only option; Android has no control for it and must keep it.
         _payload.Settings.DefaultSmartSizing = ChkSettingsPreserveNative.IsChecked != true;
         _payload.Settings.SuppressCertWarnings = ChkSettingsSuppressCert.IsChecked == true;
 

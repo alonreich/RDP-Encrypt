@@ -66,6 +66,14 @@ public static class Dialogs
         return root;
     }
 
+    // Error / status lines are announced by Narrator when their text changes.
+    private static TextBlock Live(TextBlock block, bool assertive)
+    {
+        Avalonia.Automation.AutomationProperties.SetLiveSetting(block,
+            assertive ? Avalonia.Automation.AutomationLiveSetting.Assertive : Avalonia.Automation.AutomationLiveSetting.Polite);
+        return block;
+    }
+
     private static TextBlock Label(string text, double size = 13, IBrush? brush = null, bool bold = false)
         => new()
         {
@@ -122,9 +130,17 @@ public static class Dialogs
         var cancel = Btn("Cancel");
         var typed = Field($"Type {typeToConfirm} to confirm");
 
-        confirm.IsDefault = typeToConfirm == null;
+        // Destructive dialogs never make the destructive button the Enter default: Enter = Cancel.
+        confirm.IsDefault = typeToConfirm == null && !danger;
         cancel.IsCancel = true;
+        cancel.IsDefault = danger && typeToConfirm == null;
         confirm.IsEnabled = typeToConfirm == null;
+        w.Opened += (_, _) =>
+        {
+            if (typeToConfirm != null) typed.Focus();
+            else if (danger) cancel.Focus();
+            else confirm.Focus();
+        };
         if (typeToConfirm != null)
         {
             typed.TextChanged += (_, _) =>
@@ -181,8 +197,8 @@ public static class Dialogs
         var w = Shell("Create your vault", 470, 420);
         var pw1 = Field("Master password", password: true);
         var pw2 = Field("Type it again", password: true);
-        var strength = Label("", 12, Dim);
-        var error = Label("", 12, DangerText);
+        var strength = Live(Label("", 12, Dim), assertive: false);
+        var error = Live(Label("", 12, DangerText), assertive: true);
         var create = Btn("Create vault", accent: true);
         var cancel = Btn("Cancel");
         create.IsEnabled = false;
@@ -295,7 +311,7 @@ public static class Dialogs
             done.IsEnabled = acknowledged;
         };
 
-        var status = Label("", 12, Dim);
+        var status = Live(Label("", 12, Dim), assertive: false);
         var copy = Btn("Copy for 60 seconds");
 
         DispatcherTimer? clipTimer = null;
@@ -422,7 +438,7 @@ public static class Dialogs
         oldPw.IsVisible = requireOldPassword;
         var new1 = Field("New master password", password: true);
         var new2 = Field("Type the new one again", password: true);
-        var error = Label("", 12, DangerText);
+        var error = Live(Label("", 12, DangerText), assertive: true);
         var save = Btn("Change password", accent: true);
         var cancel = Btn("Cancel");
         save.IsEnabled = false;

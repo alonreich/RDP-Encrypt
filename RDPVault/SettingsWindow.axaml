@@ -197,7 +197,7 @@
 
         <Border Grid.Row="2" Background="#141417" BorderBrush="#2E2E35" BorderThickness="0,1,0,0" Padding="24,14">
             <Grid ColumnDefinitions="*,Auto">
-                <TextBlock Grid.Column="0" Name="TxtError" Foreground="#FF6B6B" FontSize="12" IsVisible="False"
+                <TextBlock Grid.Column="0" Name="TxtError" AutomationProperties.LiveSetting="Assertive" Foreground="#FF6B6B" FontSize="12" IsVisible="False"
                            TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,12,0"/>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
                     <Button Name="BtnCancel" Content="Cancel" Click="BtnCancel_Click" IsCancel="True"

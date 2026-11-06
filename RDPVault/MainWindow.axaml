@@ -76,10 +76,10 @@
                             AutomationProperties.Name="Create a new vault"/>
                 </StackPanel>
 
-                <TextBlock Name="TxtLockStatus" Foreground="#A0D8FF" FontSize="13" HorizontalAlignment="Center"
+                <TextBlock Name="TxtLockStatus" AutomationProperties.LiveSetting="Polite" Foreground="#A0D8FF" FontSize="13" HorizontalAlignment="Center"
                            IsVisible="False" TextWrapping="Wrap" TextAlignment="Center"/>
                 <ProgressBar Name="ProgUnlock" IsIndeterminate="True" Height="4" Margin="0,4,0,0" IsVisible="False" Foreground="#005FB8"/>
-                <TextBlock Name="TxtLockError" Foreground="#FFA0A0" FontSize="13" HorizontalAlignment="Center"
+                <TextBlock Name="TxtLockError" AutomationProperties.LiveSetting="Assertive" Foreground="#FFA0A0" FontSize="13" HorizontalAlignment="Center"
                            IsVisible="False" TextWrapping="Wrap" TextAlignment="Center"/>
             </StackPanel>
         </Border>
@@ -122,7 +122,7 @@
                 <TextBlock Name="TxtEmpty" IsVisible="False" Foreground="#D0E2FF" FontSize="13"
                            HorizontalAlignment="Center" VerticalAlignment="Center"
                            Text="No profiles yet. Use &quot;Add Profile&quot; to store your first connection."/>
-                <ListBox Name="LstProfiles">
+                <ListBox Name="LstProfiles" AutomationProperties.HelpText="Press Enter or double-click a profile to connect">
                     <ListBox.ItemTemplate>
                         <DataTemplate x:DataType="local:RdpProfile">
                             <Border Background="#121215" BorderBrush="#2E2E35" BorderThickness="1"
@@ -145,7 +145,7 @@
                                         <Button Content="Edit" Click="BtnEdit_Click" Tag="{Binding .}"
                                                 VerticalAlignment="Center" VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
                                                 AutomationProperties.Name="{Binding Name, StringFormat='Edit {0}'}"/>
-                                        <Button Content="Delete" Classes="Danger" Click="BtnDelete_Click" Tag="{Binding .}"
+                                        <Button Content="Delete" Classes="DangerQuiet" Click="BtnDelete_Click" Tag="{Binding .}"
                                                 VerticalAlignment="Center" VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
                                                 AutomationProperties.Name="{Binding Name, StringFormat='Delete {0}'}"/>
                                     </StackPanel>
@@ -159,7 +159,7 @@
             <Grid Grid.Row="4" Margin="0,16,0,0" ColumnDefinitions="Auto,*">
                 <Button Grid.Column="0" Name="BtnAddProfile" Content="+ Add Profile" Click="BtnAddProfile_Click"
                         AutomationProperties.Name="Add New Connection Profile"/>
-                <TextBlock Grid.Column="1" Name="TxtStatus" Text="" FontSize="12" Foreground="#D0E2FF" Margin="12,0,0,0"
+                <TextBlock Grid.Column="1" Name="TxtStatus" AutomationProperties.LiveSetting="Polite" Text="" FontSize="12" Foreground="#D0E2FF" Margin="12,0,0,0"
                            HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
             </Grid>
         </Grid>
@@ -170,7 +170,7 @@
                     Width="460" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="24">
                 <StackPanel Spacing="16">
                     <StackPanel Spacing="4">
-                        <TextBlock Name="TxtLaunchTitle" Text="CONNECTING TO REMOTE HOST" FontSize="16" FontWeight="Bold"
+                        <TextBlock Name="TxtLaunchTitle" AutomationProperties.LiveSetting="Assertive" Text="CONNECTING TO REMOTE HOST" FontSize="16" FontWeight="Bold"
                                    Foreground="#EDEDED" LetterSpacing="1"/>
                         <TextBlock Name="TxtLaunchTarget" Text="Target Host" FontSize="13" Foreground="#8A8A93"/>
                     </StackPanel>
@@ -187,10 +187,12 @@
                     <Border Background="#0E0E10" BorderBrush="#24242A" BorderThickness="1" CornerRadius="4" Padding="12,10">
                         <Grid ColumnDefinitions="Auto,*">
                             <TextBlock Text="▶ " FontSize="12" Foreground="#007AE8" VerticalAlignment="Top"/>
-                            <TextBlock Grid.Column="1" Name="TxtLaunchStep" Text="Initializing connection..."
+                            <TextBlock Grid.Column="1" Name="TxtLaunchStep" AutomationProperties.LiveSetting="Polite" Text="Initializing connection..."
                                        FontSize="12" Foreground="#EDEDED" TextWrapping="Wrap"/>
                         </Grid>
                     </Border>
+                    <SelectableTextBlock Name="TxtLaunchDetails" FontSize="11" Foreground="#8A8A93" TextWrapping="Wrap"
+                                         IsVisible="False" Margin="0,-6,0,0"/>
 
                     <!-- Action buttons -->
                     <Grid ColumnDefinitions="Auto,*,Auto">

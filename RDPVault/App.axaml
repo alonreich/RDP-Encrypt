@@ -52,5 +52,38 @@
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="Foreground" Value="#B5CEFA"/>
         </Style>
+        <!-- Secondary destructive action (e.g. Delete on a profile card): outlined, not a filled red block. -->
+        <Style Selector="Button.DangerQuiet">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderBrush" Value="#5A2A2E"/>
+            <Setter Property="Foreground" Value="#FF6B6B"/>
+        </Style>
+        <Style Selector="Button.DangerQuiet:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="#2A1215"/>
+            <Setter Property="BorderBrush" Value="#B80000"/>
+            <Setter Property="Foreground" Value="#FF8A8A"/>
+        </Style>
+
+        <!-- Pressed states: declared last so they win over the pointerover styles above while the button is held. -->
+        <Style Selector="Button:pressed /template/ ContentPresenter">
+            <Setter Property="Background" Value="#121216"/>
+            <Setter Property="BorderBrush" Value="#5A5A66"/>
+        </Style>
+        <Style Selector="Button.Accent:pressed /template/ ContentPresenter">
+            <Setter Property="Background" Value="#004A90"/>
+            <Setter Property="BorderBrush" Value="#005FB8"/>
+        </Style>
+        <Style Selector="Button.Danger:pressed /template/ ContentPresenter">
+            <Setter Property="Background" Value="#8F0000"/>
+            <Setter Property="BorderBrush" Value="#B80000"/>
+        </Style>
+        <Style Selector="Button.DangerQuiet:pressed /template/ ContentPresenter">
+            <Setter Property="Background" Value="#3A1519"/>
+            <Setter Property="BorderBrush" Value="#D00000"/>
+        </Style>
+        <Style Selector="Button.Link:pressed /template/ ContentPresenter">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="#6F9BE8"/>
+        </Style>
     </Application.Styles>
 </Application>

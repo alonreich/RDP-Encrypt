@@ -11,9 +11,13 @@ namespace RDPVault;
 
 public partial class SettingsWindow : Window
 {
+    private string _initialState = "";
+    private bool _allowClose;
+
     public SettingsWindow()
     {
         InitializeComponent();
+        Opened += (_, _) => _initialState = CaptureState();
 
         AddHandler(InputElement.PointerPressedEvent, (_, _) => SessionManager.Current.Touch(),
                    RoutingStrategies.Tunnel, handledEventsToo: true);
@@ -49,6 +53,36 @@ public partial class SettingsWindow : Window
         _ = CheckBitLockerAsync();
     }
 
+
+    // Snapshot of every value that Save writes (Hello / password / Recovery Code apply immediately and are not included).
+    private string CaptureState() => string.Join("\u001f", new object?[]
+    {
+        TxtLockMinutes.Text, ChkKillSessions.IsChecked, ChkDeepSweep.IsChecked, ChkWarnBitLocker.IsChecked,
+        CmbSweepScope.SelectedIndex, ChkSuppressCertWarnings.IsChecked, ChkDefaultFullScreen.IsChecked,
+        ChkDefaultMultiMon.IsChecked, ChkDefaultAllowClipboard.IsChecked, ChkSelfDestruct.IsChecked,
+        TxtSelfDestructAttempts.Text, TxtSelfDestructWindow.Text
+    });
+
+    protected override void OnClosing(WindowClosingEventArgs e)
+    {
+        // A vault lock force-closes this window (MainWindow.OnLocked); never block that.
+        if (!_allowClose && SessionManager.Current.IsUnlocked && CaptureState() != _initialState)
+        {
+            e.Cancel = true;
+            _ = ConfirmDiscardAsync();
+            return;
+        }
+        base.OnClosing(e);
+    }
+
+    private async Task ConfirmDiscardAsync()
+    {
+        bool discard = await Dialogs.ConfirmAsync(this, "Discard changes?",
+            "You have changed settings that have not been saved.", confirmText: "Discard", danger: true);
+        if (!discard) return;
+        _allowClose = true;
+        Close(false);
+    }
 
     private void UpdateScopeHint()
     {
@@ -237,7 +271,7 @@ public partial class SettingsWindow : Window
     {
         var settings = SessionManager.Current.Payload?.Settings;
         var file = SessionManager.Current.File;
-        if (settings == null || file == null) { Close(false); return; }
+        if (settings == null || file == null) { _allowClose = true; Close(false); return; }
 
         if (!int.TryParse((TxtLockMinutes.Text ?? "").Trim(), out int lockMinutes) ||
             lockMinutes < 0 || lockMinutes > 1440)
@@ -300,6 +334,7 @@ public partial class SettingsWindow : Window
                 error ?? "The vault could not be saved.", isError: true);
             return;
         }
+        _allowClose = true;
         Close(true);
     }
 

@@ -71,6 +71,20 @@ public static class RdpLauncher
     public static event Action<string>? SessionEnded;
     public static event Action<string>? SessionStarted;
     public static event Action<string>? LaunchFailed;
+    // Raised instead of LaunchFailed when the user cancelled: a choice, not an error.
+    public static event Action<string>? LaunchCancelled;
+
+    // Technical text (exception message) behind the last plain-language LaunchFailed reason.
+    // Shown only as secondary "Details" in the failure panel, never as the headline.
+    public static string? LastFailureDetails { get; private set; }
+
+    private static void Fail(string plainMessage, Exception? ex = null)
+    {
+        LastFailureDetails = ex?.Message;
+        LaunchFailed?.Invoke(plainMessage);
+    }
+
+    private static void Cancelled(string message) => LaunchCancelled?.Invoke(message);
 
     public static ActiveSessionInfo? FindActiveSession(RdpProfile p)
     {
@@ -339,6 +353,7 @@ public static class RdpLauncher
         System.Threading.CancellationToken ct = default)
     {
         SessionManager.Current.Touch();
+        LastFailureDetails = null;
         p = p.Clone();
         try
         {
@@ -391,7 +406,7 @@ public static class RdpLauncher
                 {
                     if (ct.IsCancellationRequested)
                     {
-                        LaunchFailed?.Invoke("Connection cancelled by user during Wake-on-LAN wait.");
+                        Cancelled("Connection cancelled during the Wake-on-LAN wait.");
                         return false;
                     }
                     if (SkipWaitRequested) break;
@@ -414,7 +429,7 @@ public static class RdpLauncher
                     }
                     catch (OperationCanceledException)
                     {
-                        LaunchFailed?.Invoke("Connection cancelled by user during Wake-on-LAN wait.");
+                        Cancelled("Connection cancelled during the Wake-on-LAN wait.");
                         return false;
                     }
                 }
@@ -424,7 +439,7 @@ public static class RdpLauncher
 
         if (ct.IsCancellationRequested)
         {
-            LaunchFailed?.Invoke("Connection cancelled by user.");
+            Cancelled("Connection cancelled.");
             return false;
         }
 
@@ -464,8 +479,8 @@ public static class RdpLauncher
                     }
                 }
             }
-            catch (OperationCanceledException) { LaunchFailed?.Invoke("Connection cancelled."); return false; }
-            catch (Exception ex) { LaunchFailed?.Invoke("Port knock could not be sent: " + ex.Message); return false; }
+            catch (OperationCanceledException) { Cancelled("Connection cancelled."); return false; }
+            catch (Exception ex) { Fail("The port knock could not be sent. Check the knock settings in this profile and that this PC is online.", ex); return false; }
             finally
             {
                 progress?.Invoke(new LaunchProgressUpdate { CanSkip = false, IsIndeterminate = true });
@@ -474,7 +489,7 @@ public static class RdpLauncher
 
         if (ct.IsCancellationRequested)
         {
-            LaunchFailed?.Invoke("Connection cancelled by user.");
+            Cancelled("Connection cancelled.");
             return false;
         }
 
@@ -492,7 +507,7 @@ public static class RdpLauncher
         }
         catch (Exception ex)
         {
-            LaunchFailed?.Invoke($"Could not prepare the connection file: {ex.Message}");
+            Fail("Could not create the temporary connection file. Check that the Windows temp folder is writable and the drive has free space.", ex);
             return false;
         }
 
@@ -553,7 +568,7 @@ public static class RdpLauncher
             TryDelete(tempRdp);
             foreach (var (t, l) in credLeases) SessionCredentialCoordinator.Release(t, l);
             RemoveCertPin(p);
-            LaunchFailed?.Invoke($"Windows could not start Remote Desktop: {ex.Message}");
+            Fail("Windows could not start Remote Desktop Connection (mstsc.exe). Check that it is installed and not blocked on this PC.", ex);
             return false;
         }
         if (proc == null)
@@ -623,34 +638,44 @@ public static class RdpLauncher
         return true;
     }
 
-    public static async Task<bool> ProbeRdpConnectionAsync(string host, int port, Process proc, System.Threading.CancellationToken ct)
+    public enum ProbeResult { Connected, RemoteDesktopClosed, HostUnreachable }
+
+    // Waits until the host accepts TCP on the RDP port while mstsc is still running.
+    // Throws OperationCanceledException when ct is cancelled (the caller decides what cancel means).
+    public static async Task<ProbeResult> ProbeRdpConnectionAsync(string host, int port, Process proc, System.Threading.CancellationToken ct)
     {
         var deadline = DateTime.UtcNow.AddSeconds(12);
-        while (DateTime.UtcNow < deadline && !ct.IsCancellationRequested)
+        while (DateTime.UtcNow < deadline)
         {
+            ct.ThrowIfCancellationRequested();
             if (proc.HasExited)
-                return false;
+                return ProbeResult.RemoteDesktopClosed;
 
+            bool reached = false;
             try
             {
                 using var tcp = new TcpClient();
                 using var connectCts = new System.Threading.CancellationTokenSource(TimeSpan.FromMilliseconds(800));
                 using var linkedCts = System.Threading.CancellationTokenSource.CreateLinkedTokenSource(ct, connectCts.Token);
                 await tcp.ConnectAsync(host, port, linkedCts.Token).ConfigureAwait(false);
-                if (tcp.Connected)
-                {
-                    await Task.Delay(1200, ct).ConfigureAwait(false);
-                    return !proc.HasExited;
-                }
+                reached = tcp.Connected;
             }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
             catch
             {
             }
 
-            try { await Task.Delay(350, ct).ConfigureAwait(false); } catch { break; }
+            if (reached)
+            {
+                await Task.Delay(1200, ct).ConfigureAwait(false);
+                return proc.HasExited ? ProbeResult.RemoteDesktopClosed : ProbeResult.Connected;
+            }
+
+            await Task.Delay(350, ct).ConfigureAwait(false);
         }
 
-        return !proc.HasExited;
+        ct.ThrowIfCancellationRequested();
+        return proc.HasExited ? ProbeResult.RemoteDesktopClosed : ProbeResult.HostUnreachable;
     }
 
     public static void KillAll()

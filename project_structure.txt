@@ -14,8 +14,8 @@ Status       : Windows: production release, compiled and tested with .NET 9 SDK 
                RdpAutoTypeService, and Android Accessibility Service requirements.
                The SHA-256 values above are release v2026.10.31 (built 2026-10-31 by build.cmd with the
                pinned .NET 9 SDK); it includes SECTIONS 34 & 35. RDPVault.exe is 121,600,123 bytes.
-               SECTION 37 (2026-11-06 Android session UI/UX fixes) is build-verified only and is
-               not in the v2026.10.31 binaries above.
+               SECTIONS 37 & 38 (2026-11-06 Android session UI/UX fixes) are build-verified only and
+               are not in the v2026.10.31 binaries above.
                SECTIONS 34 & 35 were build-verified only; they have not yet been exercised on a
                phone or with Narrator / TalkBack.
                SECTION 34 (Windows + Android main view UI/UX) and SECTION 35 (Android remote-session
@@ -2622,6 +2622,43 @@ Supersedes conflicting statements in SECTIONS 33-35. Build-verified only (dotnet
      "Opening Remote Desktop") or to engine names ("embedded FreeRDP").
  15. Coverage gap remains: runtime checks (device, TalkBack, contrast over live content, IME resize with
      windowFullscreen + adjustResize, auto-lock during a session) still need a physical phone.
+
+--------------------------------------------------------------------------------
+SECTION 38 — 2026-11-06 ANDROID REMOTE-SESSION UI/UX AUDIT II (14 ITEMS)
+--------------------------------------------------------------------------------
+Supersedes conflicting statements in SECTIONS 30-37. Build-verified only (dotnet build Release,
+0 errors / 0 warnings); not yet exercised on a phone, with TalkBack, or against a live RDP host.
+
+  1. Auto-reconnect: "+auto-reconnect /auto-reconnect-max-retries:5" are passed, and when the
+     event loop ends with ErrorInfo 0 (network drop) FreeRdpSession.TryAutoReconnect calls
+     freerdp_reconnect up to 5 times (3 s apart), raising Reconnecting(attempt, max) / Reconnected.
+     The session screen shows "Connection lost. Reconnecting (n of 5)...". A session that drops again
+     within 30 s of reconnecting counts against the same budget.
+  2. The keyboard and keys bar no longer shrink the desktop. BaseScale() always uses the FULL screen
+     height; VisibleHeight() = screen - IME - keys bar only limits panning, and KeepCursorVisible()
+     pans the caret above them.
+  3. A connect stopped by the user (Disconnect / Back while connecting) finishes silently: the failure
+     handler checks the explicit-disconnect flag first, and every session dialog checks
+     IsFinishing / IsDestroyed (no BadTokenException).
+  4. The vault's "Disconnect Session" (active-session bar) calls MarkExplicitDisconnect first.
+  5. "Connection Closed" names the cause from FreeRdpSession.ErrorInfo (MS-RDPBCGR ERRINFO_*: other
+     sign-in, idle timeout, admin, signed out, ...); 0 = "Connection lost" after the retries.
+  6. The keys bar is part of VisibleHeight(), so the remote taskbar / caret under it can be panned into view.
+  7. Session theme is no longer windowFullscreen (it made Android ignore adjustResize, so API 28-29 never
+     reported the keyboard height). The window is edge-to-edge (SetDecorFitsSystemWindows false) and
+     immersive; the keyboard height arrives as IME insets on every API level.
+  8. Direct Touch double tap: a second tap within 400 ms and 24dp reuses the first tap's remote point.
+  9. Modifier keys show their state in text ("Ctrl •" = next key, "Ctrl 🔒" = locked) and in
+     ContentDescription; arrows / Del / Release / Hide keyboard have spoken names; the gesture guide
+     explains the latch / lock cycle.
+ 10. Back / Disconnect while connecting or reconnecting asks "Stop connecting?" (Stop / Keep Waiting).
+ 11. Rotation and surface resizes keep the zoom and the remote point at the view centre.
+ 12. A hardware key releases one-shot keys-bar modifiers after its key-up.
+ 13. Session toolbar / keys / guide text is 12sp (was 10-11sp); compact toolbar labels below 640dp.
+ 14. Failure and closed dialogs show plain language first; raw engine text sits behind "Details".
+     Buttons are "Retry" / "Reconnect" and "Back to Vault" in both dialogs.
+  Coverage gap: frame-copy cost per paint, TalkBack, IME insets on real API 28-35 devices,
+  freerdp_reconnect against a live host, and mouse pointer duplication still need a physical phone.
 
 --------------------------------------------------------------------------------
 END OF FILE — keep synchronized with the code.

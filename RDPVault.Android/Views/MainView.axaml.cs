@@ -288,7 +288,11 @@ public partial class MainView : UserControl
         BtnEndSessionStopTracking.Click += (_, _) =>
         {
             OverlayEndSession.IsVisible = false;
-            RdpSessionBridge.ActiveSession?.Disconnect();
+            // Tell the (backgrounded) session screen this is intentional, so it closes instead of
+            // showing "Connection Closed ... Reconnect" in Recents.
+            var session = RdpSessionBridge.ActiveSession;
+            try { RDPVault.Android.Activities.RdpSessionActivity.CurrentInstance?.MarkExplicitDisconnect(session); } catch { }
+            session?.Disconnect();
             EndActiveSession();
         };
         BtnEndSessionCancel.Click += (_, _) => OverlayEndSession.IsVisible = false;

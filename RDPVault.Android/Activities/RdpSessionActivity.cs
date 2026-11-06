@@ -46,7 +46,9 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
     private float _panY = 0f;
     private int _screenWidth;
     private int _screenHeight;
-    private int _imeHeight = 0;
+    private volatile int _imeHeight = 0;
+    // Pixels at the bottom of the view hidden by the special-keys bar (0 while it is closed).
+    private volatile int _keysBarObstruction = 0;
 
     private float _cursorX = 960f;
     private float _cursorY = 540f;
@@ -114,6 +116,11 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
     // Direct Touch defers the button press until a touch is classified (tap, one-finger drag, or a
     // two-finger gesture that must never press). _directPressButton is the button actually held down.
     private bool _directPressPending = false;
+    // Last Direct Touch tap, for snapping a double-tap's second tap onto the first one.
+    private bool _snapToLastTap;
+    private long _lastDirectTapTime;
+    private float _lastDirectTapScreenX, _lastDirectTapScreenY;
+    private float _lastDirectTapRemoteX, _lastDirectTapRemoteY;
     private ushort _directPressButton = 0;
     private float _scrollAccumY = 0f;
 
@@ -180,6 +187,9 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
         base.OnCreate(savedInstanceState);
 
         Window?.AddFlags(WindowManagerFlags.KeepScreenOn);
+        // Edge-to-edge: the window is never resized by the keyboard; its height arrives as IME insets
+        // on every API level (InsetListener), which drives VisibleHeight() and the keys bar position.
+        if (Window != null) WindowCompat.SetDecorFitsSystemWindows(Window, false);
         ApplyImmersiveFullscreen();
 
         UpdateScreenMetrics();
@@ -282,7 +292,42 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
         session.FramebufferUpdated += OnFramebufferUpdated;
         session.PointerTypeChanged += OnPointerTypeChanged;
         session.CertificateTrusted += OnCertificateTrusted;
+        session.Reconnecting += OnSessionReconnecting;
+        session.Reconnected += OnSessionReconnected;
         session.CertificatePrompt = PromptCertificateTrust;
+    }
+
+    private volatile bool _isReconnecting;
+
+    private void OnSessionReconnecting(int attempt, int max)
+    {
+        _isReconnecting = true;
+        RunOnUiThread(() =>
+        {
+            if (IsFinishing || IsDestroyed) return;
+            if (_loadingOverlay != null) _loadingOverlay.Visibility = ViewStates.Visible;
+            if (_progressBar != null) _progressBar.Visibility = ViewStates.Visible;
+            if (_statusText != null)
+            {
+                _statusText.Visibility = ViewStates.Visible;
+                _statusText.Text = $"Connection lost. Reconnecting ({attempt} of {max})...";
+            }
+            ExpandTopBar();
+        });
+    }
+
+    private void OnSessionReconnected()
+    {
+        _isReconnecting = false;
+        RunOnUiThread(() =>
+        {
+            if (IsFinishing || IsDestroyed) return;
+            if (_loadingOverlay != null) _loadingOverlay.Visibility = ViewStates.Gone;
+            ShowHint("Reconnected");
+            RedrawCurrentFrame();
+            UpdateCursorPosition();
+            ScheduleCollapseTimer();
+        });
     }
 
     private void UnbindSessionEvents(FreeRdpSession session)
@@ -293,6 +338,8 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
         session.FramebufferUpdated -= OnFramebufferUpdated;
         session.PointerTypeChanged -= OnPointerTypeChanged;
         session.CertificateTrusted -= OnCertificateTrusted;
+        session.Reconnecting -= OnSessionReconnecting;
+        session.Reconnected -= OnSessionReconnected;
         session.CertificatePrompt = null;
     }
 
@@ -471,6 +518,7 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
 
         RunOnUiThread(() =>
         {
+            if (IsFinishing || IsDestroyed) return;
             if (_loadingOverlay != null) _loadingOverlay.Visibility = ViewStates.Gone;
             if (_progressBar != null) _progressBar.Visibility = ViewStates.Gone;
             if (_statusText != null) _statusText.Visibility = ViewStates.Gone;
@@ -484,7 +532,10 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
 
     private void OnSessionConnectionFailed(string reason)
     {
+        // A connect the user stopped (Disconnect / Back while connecting) is not a failure.
+        bool wasExplicit = _isExplicitDisconnect;
         _isExplicitDisconnect = true;
+        _isReconnecting = false;
         TearDownSessionNotification();
         RdpSessionBridge.IsConnected = false;
         RdpSessionBridge.ConnectedProfile = null;
@@ -495,9 +546,50 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
         uint errorCode = _session?.LastErrorCode ?? 0;
         RunOnUiThread(() =>
         {
+            if (IsFinishing || IsDestroyed) return;
+            if (wasExplicit)
+            {
+                Finish();
+                return;
+            }
             if (_loadingOverlay != null) _loadingOverlay.Visibility = ViewStates.Gone;
             ShowConnectionFailedDialog(reason, errorCode);
         });
+    }
+
+    // Plain-language message first; the raw engine text is one tap away behind "Details".
+    private void ShowSessionDialog(string title, string guidance, string? details,
+        string positive, Action onPositive, string negative, Action onNegative)
+    {
+        if (IsFinishing || IsDestroyed) return;
+        var builder = new AndroidX.AppCompat.App.AlertDialog.Builder(this);
+        builder.SetTitle(title);
+        builder.SetMessage(guidance);
+        builder.SetCancelable(false);
+        builder.SetPositiveButton(positive, (_, _) => onPositive());
+        builder.SetNegativeButton(negative, (_, _) => onNegative());
+        bool hasDetails = !string.IsNullOrWhiteSpace(details);
+        if (hasDetails) builder.SetNeutralButton("Details", (_, _) => { });
+        AndroidX.AppCompat.App.AlertDialog dialog;
+        try
+        {
+            dialog = builder.Create();
+            dialog.Show();
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn("Session dialog not shown: " + ex.GetType().Name);
+            return;
+        }
+        if (!hasDetails) return;
+        var detailsBtn = dialog.GetButton((int)DialogButtonType.Neutral);
+        if (detailsBtn == null) return;
+        // Replaces the default listener, so the dialog stays open while the details are revealed.
+        detailsBtn.Click += (_, _) =>
+        {
+            dialog.SetMessage($"{guidance}\n\nTechnical details: {details}");
+            detailsBtn.Visibility = ViewStates.Gone;
+        };
     }
 
     // FreeRDP ERRCONNECT_* codes (FREERDP_ERROR_CONNECT_CLASS = 0x00020000 | code).
@@ -549,33 +641,40 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
     private void ShowConnectionFailedDialog(string reason, uint errorCode)
     {
         string guidance = DescribeConnectionFailure(reason, errorCode);
-
-        var builder = new AndroidX.AppCompat.App.AlertDialog.Builder(this);
-        builder.SetTitle("Remote Connection Failed");
-        builder.SetMessage($"{guidance}\n\nTechnical details: {reason}");
-        builder.SetCancelable(false);
-        builder.SetPositiveButton("Retry Connection", (_, _) =>
-        {
-            if (_config != null)
-            {
-                InitializeAndConnect(_config);
-            }
-            else
-            {
-                Finish();
-            }
-        });
-        builder.SetNegativeButton("Return to Vault", (_, _) =>
-        {
-            Finish();
-        });
-        builder.Show();
+        ShowSessionDialog("Connection Failed", guidance, reason,
+            "Retry", RetryOrFinish, "Back to Vault", Finish);
     }
+
+    private void RetryOrFinish()
+    {
+        if (_config != null) InitializeAndConnect(_config);
+        else Finish();
+    }
+
+    // MS-RDPBCGR ERRINFO_* codes the server sends when it ends a running session on purpose.
+    private static string DescribeSessionEnd(uint errorInfo) => errorInfo switch
+    {
+        0x01 => Guidance("Disconnected by the PC.", "An administrator or another program ended this remote session."),
+        0x02 => Guidance("Signed out by the PC.", "An administrator or another program signed this account out."),
+        0x03 => Guidance("Session timed out.", "The PC ended the session after a period of inactivity."),
+        0x04 => Guidance("Sign-in timed out.", "The sign-in screen was left open too long."),
+        0x05 => Guidance("Another sign-in took over.", "Someone signed in to this PC, locally or remotely, which ended this session."),
+        0x06 => Guidance("The PC ran out of memory.", "The remote computer could not keep the session running."),
+        0x07 => Guidance("The PC refused the connection.", "The remote computer is not accepting this session."),
+        0x09 => Guidance("Account not allowed to sign in.", "This Windows account is not allowed to use Remote Desktop."),
+        0x0B => Guidance("Disconnected on the PC.", "The session was disconnected from the remote computer's Start menu."),
+        0x0C => Guidance("You signed out.", "You signed out of the remote computer."),
+        0 => Guidance("Connection lost.", "The network dropped and reconnecting did not work. Check Wi-Fi or mobile data, then tap Reconnect."),
+        _ => Guidance("The PC ended the session.", "The remote computer closed this session.")
+    };
 
     private void OnSessionDisconnected()
     {
         bool wasExplicit = _isExplicitDisconnect;
         _isExplicitDisconnect = true;
+        _isReconnecting = false;
+        uint errorInfo = _session?.ErrorInfo ?? 0;
+        uint lastError = _session?.LastErrorCode ?? 0;
         TearDownSessionNotification();
         RdpSessionBridge.IsConnected = false;
         RdpSessionBridge.ConnectedProfile = null;
@@ -584,33 +683,16 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
         MainActivity.Instance?.OnSessionEnded();
         RunOnUiThread(() =>
         {
+            if (IsFinishing || IsDestroyed) return;
             if (wasExplicit)
             {
                 Finish();
+                return;
             }
-            else
-            {
-                var builder = new AndroidX.AppCompat.App.AlertDialog.Builder(this);
-                builder.SetTitle("Connection Closed");
-                builder.SetMessage("The remote desktop session has ended or the connection was interrupted.");
-                builder.SetCancelable(false);
-                builder.SetPositiveButton("Reconnect", (_, _) =>
-                {
-                    if (_config != null)
-                    {
-                        InitializeAndConnect(_config);
-                    }
-                    else
-                    {
-                        Finish();
-                    }
-                });
-                builder.SetNegativeButton("Back to Vault", (_, _) =>
-                {
-                    Finish();
-                });
-                builder.Show();
-            }
+            if (_loadingOverlay != null) _loadingOverlay.Visibility = ViewStates.Gone;
+            ShowSessionDialog("Connection Closed", DescribeSessionEnd(errorInfo),
+                $"Error info 0x{errorInfo:X}, last error 0x{lastError:X}",
+                "Reconnect", RetryOrFinish, "Back to Vault", Finish);
         });
     }
 
@@ -737,11 +819,8 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
                 int rh = bmp.Height;
                 if (rw <= 0 || rh <= 0) return;
 
-                int visibleH = _imeHeight > 0 ? Math.Max(100, canvasH - _imeHeight) : canvasH;
-
-                float scaleX = (float)canvasW / rw;
-                float scaleY = (float)visibleH / rh;
-                float baseScale = Math.Min(scaleX, scaleY);
+                int visibleH = VisibleHeight();
+                float baseScale = BaseScale(rw, rh);
 
                 float currentW = rw * baseScale * _scale;
                 float currentH = rh * baseScale * _scale;
@@ -780,11 +859,8 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
         int rw = _session?.RemoteWidth > 0 ? _session.RemoteWidth : 1920;
         int rh = _session?.RemoteHeight > 0 ? _session.RemoteHeight : 1080;
 
-        int visibleH = _imeHeight > 0 ? Math.Max(100, _screenHeight - _imeHeight) : _screenHeight;
-
-        float scaleX = (float)_screenWidth / rw;
-        float scaleY = (float)visibleH / rh;
-        float baseScale = Math.Min(scaleX, scaleY);
+        int visibleH = VisibleHeight();
+        float baseScale = BaseScale(rw, rh);
 
         float currentW = rw * baseScale * _scale;
         float currentH = rh * baseScale * _scale;
@@ -817,14 +893,14 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
 
     public void OnSurfaceTextureSizeChanged(SurfaceTexture surface, int width, int height)
     {
+        // Keep the zoom and the remote point at the centre of the view instead of snapping to 1x.
+        CaptureViewCenter(out float crx, out float cry);
         if (width > 0 && height > 0)
         {
             _screenWidth = width;
             _screenHeight = height;
         }
-        _scale = 1.0f;
-        _panX = 0f;
-        _panY = 0f;
+        RestoreViewCenter(crx, cry);
         RedrawCurrentFrame();
         UpdateCursorPosition();
     }
@@ -842,11 +918,9 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
         base.OnConfigurationChanged(newConfig);
         ApplyImmersiveFullscreen();
 
-        _scale = 1.0f;
-        _panX = 0f;
-        _panY = 0f;
-
+        CaptureViewCenter(out float crx, out float cry);
         UpdateScreenMetrics();
+        RestoreViewCenter(crx, cry);
         _compactToolbar = IsNarrowScreen();
         ApplyToolbarLabels();
         if (_topContainer != null && _topBar != null && _topBar.Visibility == ViewStates.Visible)
@@ -937,7 +1011,21 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
 
                 if (_directTouchMode)
                 {
-                    ScreenToRemote(x, y, out _cursorX, out _cursorY);
+                    // A quick second tap near the first one reuses the first tap's exact remote point,
+                    // so finger jitter never pushes it outside Windows' 4 px double-click rectangle.
+                    float tapSlop = 24f * (Resources?.DisplayMetrics?.Density ?? 2.0f);
+                    _snapToLastTap = now - _lastDirectTapTime < 400 &&
+                                     Math.Abs(x - _lastDirectTapScreenX) < tapSlop &&
+                                     Math.Abs(y - _lastDirectTapScreenY) < tapSlop;
+                    if (_snapToLastTap)
+                    {
+                        _cursorX = _lastDirectTapRemoteX;
+                        _cursorY = _lastDirectTapRemoteY;
+                    }
+                    else
+                    {
+                        ScreenToRemote(x, y, out _cursorX, out _cursorY);
+                    }
                     _session.SendMouseMove((ushort)_cursorX, (ushort)_cursorY);
                     _directPressPending = true;
                     _directPressButton = 0;
@@ -1117,7 +1205,13 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
                     {
                         // Un-moved lift: click (left, or right when armed) at the original touch point.
                         _directPressPending = false;
-                        BeginDirectPress(_touchStartX, _touchStartY);
+                        if (_snapToLastTap) BeginDirectPressAtRemote(_lastDirectTapRemoteX, _lastDirectTapRemoteY);
+                        else BeginDirectPress(_touchStartX, _touchStartY);
+                        _lastDirectTapTime = now;
+                        _lastDirectTapScreenX = _touchStartX;
+                        _lastDirectTapScreenY = _touchStartY;
+                        _lastDirectTapRemoteX = _cursorX;
+                        _lastDirectTapRemoteY = _cursorY;
                         ushort tapX = (ushort)_cursorX;
                         ushort tapY = (ushort)_cursorY;
                         ushort tapButton = _directPressButton;
@@ -1302,7 +1396,7 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
         float edgeMargin = 36f * density;
 
         int visibleW = _screenWidth;
-        int visibleH = _imeHeight > 0 ? Math.Max(100, _screenHeight - _imeHeight) : _screenHeight;
+        int visibleH = VisibleHeight();
 
         float speedX = 0f;
         float speedY = 0f;
@@ -1405,10 +1499,7 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
         {
             int rw = _session.RemoteWidth > 0 ? _session.RemoteWidth : 1920;
             int rh = _session.RemoteHeight > 0 ? _session.RemoteHeight : 1080;
-            int visibleH = _imeHeight > 0 ? Math.Max(100, _screenHeight - _imeHeight) : _screenHeight;
-            float scaleX = (float)_screenWidth / rw;
-            float scaleY = (float)visibleH / rh;
-            float effectiveScale = Math.Min(scaleX, scaleY) * _scale;
+            float effectiveScale = BaseScale(rw, rh) * _scale;
 
             if (effectiveScale > 0.001f)
             {
@@ -1444,14 +1535,73 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
     {
         int rw = _session?.RemoteWidth > 0 ? _session.RemoteWidth : 1920;
         int rh = _session?.RemoteHeight > 0 ? _session.RemoteHeight : 1080;
-        int visibleH = _imeHeight > 0 ? Math.Max(100, _screenHeight - _imeHeight) : _screenHeight;
-        return Math.Min((float)_screenWidth / rw, (float)visibleH / rh) * _scale;
+        return BaseScale(rw, rh) * _scale;
+    }
+
+    // Fit scale of the remote desktop. It uses the FULL screen height on purpose: the keyboard and the
+    // keys bar cover part of the view but must not shrink the desktop - the view pans instead.
+    private float BaseScale(int rw, int rh)
+        => Math.Min((float)_screenWidth / Math.Max(1, rw), (float)_screenHeight / Math.Max(1, rh));
+
+    // Screen height not covered by the on-screen keyboard or the special-keys bar.
+    private int VisibleHeight() => Math.Max(100, _screenHeight - _imeHeight - _keysBarObstruction);
+
+    // Pans so the pointer (or the last touch point) stays inside the uncovered area after the
+    // keyboard or keys bar opens, closes or changes size.
+    private void KeepCursorVisible()
+    {
+        if (_session == null) return;
+        float density = Resources?.DisplayMetrics?.Density ?? 2.0f;
+        float margin = 24f * density;
+        int visibleH = VisibleHeight();
+        CalculateViewportBounds(out float maxPanX, out float maxPanY);
+        RemoteToScreen(_cursorX, _cursorY, out _, out float sy);
+        if (sy > visibleH - margin) _panY -= sy - (visibleH - margin);
+        else if (sy < margin) _panY += margin - sy;
+        _panX = Math.Clamp(_panX, -maxPanX, maxPanX);
+        _panY = Math.Clamp(_panY, -maxPanY, maxPanY);
+        RedrawCurrentFrame();
+        UpdateCursorPosition();
+    }
+
+    private void SetKeysBarVisible(bool visible)
+    {
+        if (_keyboardAssistantBar == null) return;
+        bool wasVisible = _keyboardAssistantBar.Visibility == ViewStates.Visible;
+        _keyboardAssistantBar.Visibility = visible ? ViewStates.Visible : ViewStates.Gone;
+        float density = Resources?.DisplayMetrics?.Density ?? 2.0f;
+        _keysBarObstruction = visible ? (int)(48 * density) : 0;
+        if (wasVisible != visible) KeepCursorVisible();
+    }
+
+    // Remote point under the centre of the uncovered view, used to keep the same spot in view
+    // across rotation and surface resizes.
+    private void CaptureViewCenter(out float rx, out float ry)
+        => ScreenToRemote(_screenWidth / 2f, VisibleHeight() / 2f, out rx, out ry);
+
+    private void RestoreViewCenter(float rx, float ry)
+    {
+        int rw = _session?.RemoteWidth > 0 ? _session.RemoteWidth : 1920;
+        int rh = _session?.RemoteHeight > 0 ? _session.RemoteHeight : 1080;
+        float s = BaseScale(rw, rh) * _scale;
+        _panX = (rw / 2f - rx) * s;
+        _panY = (rh / 2f - ry) * s;
+        CalculateViewportBounds(out float maxPanX, out float maxPanY);
+        _panX = Math.Clamp(_panX, -maxPanX, maxPanX);
+        _panY = Math.Clamp(_panY, -maxPanY, maxPanY);
     }
 
     private void BeginDirectPress(float screenX, float screenY)
     {
+        ScreenToRemote(screenX, screenY, out float rx, out float ry);
+        BeginDirectPressAtRemote(rx, ry);
+    }
+
+    private void BeginDirectPressAtRemote(float remoteX, float remoteY)
+    {
         if (_session == null) return;
-        ScreenToRemote(screenX, screenY, out _cursorX, out _cursorY);
+        _cursorX = remoteX;
+        _cursorY = remoteY;
         ushort cx = (ushort)_cursorX;
         ushort cy = (ushort)_cursorY;
         ushort button = _isRightClickArmed ? NativeFreeRdp.PTR_FLAGS_BUTTON2 : NativeFreeRdp.PTR_FLAGS_BUTTON1;
@@ -1510,11 +1660,8 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
     {
         int rw = _session?.RemoteWidth > 0 ? _session.RemoteWidth : 1920;
         int rh = _session?.RemoteHeight > 0 ? _session.RemoteHeight : 1080;
-        int visibleH = _imeHeight > 0 ? Math.Max(100, _screenHeight - _imeHeight) : _screenHeight;
-
-        float scaleX = (float)_screenWidth / rw;
-        float scaleY = (float)visibleH / rh;
-        float baseScale = Math.Min(scaleX, scaleY);
+        int visibleH = VisibleHeight();
+        float baseScale = BaseScale(rw, rh);
 
         float currentW = rw * baseScale * _scale;
         float currentH = rh * baseScale * _scale;
@@ -1522,7 +1669,7 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
         float tx = (_screenWidth - currentW) / 2f + _panX;
         float ty = (visibleH - currentH) / 2f + _panY;
 
-        rx = (sx - tx) / (baseScale * _scale);
+        rx =(sx - tx) / (baseScale * _scale);
         ry = (sy - ty) / (baseScale * _scale);
 
         rx = Math.Clamp(rx, 0, rw);
@@ -1533,11 +1680,8 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
     {
         int rw = _session?.RemoteWidth > 0 ? _session.RemoteWidth : 1920;
         int rh = _session?.RemoteHeight > 0 ? _session.RemoteHeight : 1080;
-        int visibleH = _imeHeight > 0 ? Math.Max(100, _screenHeight - _imeHeight) : _screenHeight;
-
-        float scaleX = (float)_screenWidth / rw;
-        float scaleY = (float)visibleH / rh;
-        float baseScale = Math.Min(scaleX, scaleY);
+        int visibleH = VisibleHeight();
+        float baseScale = BaseScale(rw, rh);
 
         float currentW = rw * baseScale * _scale;
         float currentH = rh * baseScale * _scale;
@@ -1545,7 +1689,7 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
         float tx = (_screenWidth - currentW) / 2f + _panX;
         float ty = (visibleH - currentH) / 2f + _panY;
 
-        sx = rx * (baseScale * _scale) + tx;
+        sx =rx * (baseScale * _scale) + tx;
         sy = ry * (baseScale * _scale) + ty;
     }
 
@@ -1581,14 +1725,14 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
         var badge = new TextView(this)
         {
             Text = "R",
-            TextSize = 11,
+            TextSize = 12,
             Typeface = Typeface.DefaultBold,
             Gravity = GravityFlags.Center,
             Visibility = ViewStates.Gone,
             Clickable = false,
             Focusable = false,
             ContentDescription = "Right click armed",
-            LayoutParameters = new FrameLayout.LayoutParams((int)(20 * density), (int)(20 * density))
+            LayoutParameters = new FrameLayout.LayoutParams((int)(22 * density), (int)(22 * density))
         };
         var bg = new GradientDrawable();
         bg.SetShape(ShapeType.Oval);
@@ -1880,12 +2024,12 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
         return Math.Clamp(tx, -max, max);
     }
 
-    // Below ~560dp (any phone in portrait) the toolbar switches to short labels so all six buttons,
+    // Below ~640dp (any phone in portrait, small landscape phones) the toolbar switches to short labels so all six buttons,
     // including Disconnect, fit on screen. Full names stay available to TalkBack.
     private bool IsNarrowScreen()
     {
         float density = Resources?.DisplayMetrics?.Density ?? 2.0f;
-        return _screenWidth / density < 560f;
+        return _screenWidth / density < 640f;
     }
 
     private void ApplyToolbarLabels()
@@ -1979,7 +2123,7 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
         var btn = new Button(this)
         {
             Text = text,
-            TextSize = 10,
+            TextSize = 12,
             LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, height)
         };
         btn.SetPadding(padH, 0, padH, 0);
@@ -2292,11 +2436,11 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
         _btnWin = AddToggleModifierButton(row, "Win", keyH, ref _winMode, 0x5B, extended: true);
         AddAssistantKey(row, "Ctrl+Alt+Del", keyH, SendCtrlAltDel, isAccent: true);
 
-        AddAssistantKey(row, "←", keyH, () => SendScanCode(0x4B, extended: true));
-        AddAssistantKey(row, "↑", keyH, () => SendScanCode(0x48, extended: true));
-        AddAssistantKey(row, "↓", keyH, () => SendScanCode(0x50, extended: true));
-        AddAssistantKey(row, "→", keyH, () => SendScanCode(0x4D, extended: true));
-        AddAssistantKey(row, "Del", keyH, () => SendScanCode(0x53, extended: true));
+        AddAssistantKey(row, "←", keyH, () => SendScanCode(0x4B, extended: true)).ContentDescription = "Left arrow";
+        AddAssistantKey(row, "↑", keyH, () => SendScanCode(0x48, extended: true)).ContentDescription = "Up arrow";
+        AddAssistantKey(row, "↓", keyH, () => SendScanCode(0x50, extended: true)).ContentDescription = "Down arrow";
+        AddAssistantKey(row, "→", keyH, () => SendScanCode(0x4D, extended: true)).ContentDescription = "Right arrow";
+        AddAssistantKey(row, "Del", keyH, () => SendScanCode(0x53, extended: true)).ContentDescription = "Delete";
 
         var fnToggle = AddAssistantKey(row, "Fn ▸", keyH, () => { }, releasesModifiers: false);
         fnToggle.ContentDescription = "Show function keys F1 to F12";
@@ -2324,8 +2468,8 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
             ShowHint(enable ? "Keyboard opens when you tap a text cursor" : "Keyboard opens only from the toolbar");
         }, releasesModifiers: false);
         _autoKbdBtn.ContentDescription = "Open the keyboard automatically when tapping text";
-        AddAssistantKey(row, "✕ Release", keyH, ReleaseAllModifiers);
-        AddAssistantKey(row, "⌨▼", keyH, HideSoftKeyboard);
+        AddAssistantKey(row, "✕ Release", keyH, ReleaseAllModifiers).ContentDescription = "Release Ctrl, Alt, Shift and Win";
+        AddAssistantKey(row, "⌨▼", keyH, HideSoftKeyboard).ContentDescription = "Hide keyboard";
 
         scroll.AddView(row);
         bar.AddView(scroll);
@@ -2339,7 +2483,7 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
         var btn = new Button(this)
         {
             Text = label,
-            TextSize = 10,
+            TextSize = 12,
             LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, height)
             {
                 RightMargin = (int)(4 * density)
@@ -2372,7 +2516,7 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
         var btn = new Button(this)
         {
             Text = label,
-            TextSize = 10,
+            TextSize = 12,
             LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, height)
             {
                 RightMargin = (int)(4 * density)
@@ -2382,7 +2526,7 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
         btn.SetMinWidth(0);
         btn.SetMinimumWidth((int)(44 * density));
         btn.SetAllCaps(false);
-        UpdateModifierButtonStyle(btn, ModifierMode.Inactive);
+        UpdateModifierButtonStyle(btn, label, ModifierMode.Inactive);
 
         btn.Click += (_, _) =>
         {
@@ -2406,7 +2550,7 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
                 _session?.SendKeyboardScanCode(code, true, extended);
             }
 
-            UpdateModifierButtonStyle(btn, next);
+            UpdateModifierButtonStyle(btn, label, next);
         };
 
         row.AddView(btn);
@@ -2433,9 +2577,23 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
         }
     }
 
-    private void UpdateModifierButtonStyle(Button btn, ModifierMode mode)
+    // State is shown by colour AND by text: "Ctrl •" = next key only, "Ctrl 🔒" = locked. TalkBack hears
+    // the same state through ContentDescription.
+    private void UpdateModifierButtonStyle(Button btn, string name, ModifierMode mode)
     {
         float density = Resources?.DisplayMetrics?.Density ?? 2.0f;
+        btn.Text = mode switch
+        {
+            ModifierMode.Latched => name + " •",
+            ModifierMode.Locked => name + " 🔒",
+            _ => name
+        };
+        btn.ContentDescription = mode switch
+        {
+            ModifierMode.Latched => $"{name}, held for the next key. Tap to lock.",
+            ModifierMode.Locked => $"{name}, locked. Tap to release.",
+            _ => $"{name}. Tap once for the next key, twice to lock."
+        };
         var bg = new GradientDrawable();
         bg.SetShape(ShapeType.Rectangle);
         bg.SetCornerRadius(6 * density);
@@ -2460,10 +2618,10 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
 
     private void UpdateModifierButtonsUi()
     {
-        if (_btnCtrl != null) UpdateModifierButtonStyle(_btnCtrl, _ctrlMode);
-        if (_btnAlt != null) UpdateModifierButtonStyle(_btnAlt, _altMode);
-        if (_btnShift != null) UpdateModifierButtonStyle(_btnShift, _shiftMode);
-        if (_btnWin != null) UpdateModifierButtonStyle(_btnWin, _winMode);
+        if (_btnCtrl != null) UpdateModifierButtonStyle(_btnCtrl, "Ctrl", _ctrlMode);
+        if (_btnAlt != null) UpdateModifierButtonStyle(_btnAlt, "Alt", _altMode);
+        if (_btnShift != null) UpdateModifierButtonStyle(_btnShift, "Shift", _shiftMode);
+        if (_btnWin != null) UpdateModifierButtonStyle(_btnWin, "Win", _winMode);
     }
 
     private void CheckAndAutoReleaseLatchedModifiers()
@@ -2537,10 +2695,7 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
         _hiddenInput?.RequestFocus();
         var imm = (InputMethodManager?)GetSystemService(InputMethodService);
         imm?.ShowSoftInput(_hiddenInput, ShowFlags.Forced);
-        if (_keyboardAssistantBar != null)
-        {
-            _keyboardAssistantBar.Visibility = ViewStates.Visible;
-        }
+        SetKeysBarVisible(true);
         ResetCollapseTimer();
     }
 
@@ -2553,10 +2708,7 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
         {
             imm?.HideSoftInputFromWindow(_hiddenInput.WindowToken, HideSoftInputFlags.None);
         }
-        if (_keyboardAssistantBar != null)
-        {
-            _keyboardAssistantBar.Visibility = ViewStates.Gone;
-        }
+        SetKeysBarVisible(false);
         ResetCollapseTimer();
     }
 
@@ -2576,7 +2728,7 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
     {
         if (_keyboardAssistantBar == null) return;
         bool willOpen = _keyboardAssistantBar.Visibility != ViewStates.Visible;
-        _keyboardAssistantBar.Visibility = willOpen ? ViewStates.Visible : ViewStates.Gone;
+        SetKeysBarVisible(willOpen);
         ResetCollapseTimer();
     }
 
@@ -2596,23 +2748,12 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
 
             if (isImeVisible)
             {
-                _keyboardAssistantBar.Visibility = ViewStates.Visible;
+                SetKeysBarVisible(true);
             }
         }
 
-        if (imeHeight > 0)
-        {
-            RemoteToScreen(_cursorX, _cursorY, out float sx, out float sy);
-            int visibleH = Math.Max(100, _screenHeight - imeHeight - 40);
-            if (sy > visibleH)
-            {
-                float overflow = sy - visibleH;
-                CalculateViewportBounds(out _, out float maxPanY);
-                _panY = Math.Clamp(_panY - overflow, -maxPanY, maxPanY);
-                RedrawCurrentFrame();
-                UpdateCursorPosition();
-            }
-        }
+        // The desktop keeps its size; the view pans so the caret stays above the keyboard and keys bar.
+        KeepCursorVisible();
     }
 
     public override bool DispatchKeyEvent(KeyEvent? e)
@@ -2626,6 +2767,9 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
         {
             ResetCollapseTimer();
             _session?.SendKeyboardScanCode(physCode, e.Action == KeyEventActions.Down, physExt);
+            // A one-shot Ctrl / Alt / Shift / Win from the keys bar applies to this key only.
+            if (e.Action == KeyEventActions.Up && !KeyEvent.IsModifierKey(e.KeyCode))
+                CheckAndAutoReleaseLatchedModifiers();
             return true;
         }
 
@@ -2815,7 +2959,7 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
 
         if (_keyboardAssistantBar != null && _keyboardAssistantBar.Visibility == ViewStates.Visible)
         {
-            _keyboardAssistantBar.Visibility = ViewStates.Gone;
+            SetKeysBarVisible(false);
             ScheduleCollapseTimer();
             return;
         }
@@ -2825,16 +2969,28 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
 
     private void ShowDisconnectConfirmation()
     {
+        if (IsFinishing || IsDestroyed) return;
+        string name = _session?.Config.ProfileName ?? _config?.ProfileName ?? "the remote computer";
+        // Still connecting (or reconnecting): there is nothing to "keep connected" yet.
+        bool connected = _session != null && _session.IsConnected;
         var builder = new AndroidX.AppCompat.App.AlertDialog.Builder(this);
-        builder.SetTitle("Disconnect Remote Desktop?");
-        builder.SetMessage($"Do you want to disconnect from {_session?.Config.ProfileName ?? "the remote computer"}?");
-        builder.SetPositiveButton("Disconnect", (_, _) =>
+        if (connected)
+        {
+            builder.SetTitle("Disconnect Remote Desktop?");
+            builder.SetMessage($"Do you want to disconnect from {name}?");
+        }
+        else
+        {
+            builder.SetTitle(_isReconnecting ? "Stop reconnecting?" : "Stop connecting?");
+            builder.SetMessage($"Stop connecting to {name} and go back to the vault?");
+        }
+        builder.SetPositiveButton(connected ? "Disconnect" : "Stop", (_, _) =>
         {
             _isExplicitDisconnect = true;
             _session?.Disconnect();
             Finish();
         });
-        builder.SetNegativeButton("Keep Connected", (_, _) => { });
+        builder.SetNegativeButton(connected ? "Keep Connected" : "Keep Waiting", (_, _) => { });
         builder.Show();
     }
 
@@ -2915,6 +3071,7 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
         AddGuideItem(card, "🤏 Pinch", "Zoom 1x to 5x");
         AddGuideItem(card, "🖱 Trackpad: Tap, then slide", "Drag with the left button held");
         AddGuideItem(card, "↔ Slide near Edge", "Pans the zoomed view");
+        AddGuideItem(card, "Ctrl Alt Shift Win", "Tap once = next key only (•), twice = locked (🔒), again = off");
         AddGuideItem(card, "⌨ ☰ Toolbar", "Keyboard, special keys, input mode. Drag its handle sideways to move it");
 
         var btnGotIt = new Button(this)
@@ -2968,7 +3125,7 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
         var tvGesture = new TextView(this)
         {
             Text = gesture,
-            TextSize = 11,
+            TextSize = 12,
             Typeface = Typeface.DefaultBold,
             LayoutParameters = new LinearLayout.LayoutParams((int)(140 * density), ViewGroup.LayoutParams.WrapContent)
         };
@@ -2977,7 +3134,7 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
         var tvDesc = new TextView(this)
         {
             Text = desc,
-            TextSize = 11,
+            TextSize = 12,
             LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
         };
         tvDesc.SetTextColor(Color.ParseColor("#D0D0D8"));
@@ -3098,7 +3255,7 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
             float scaleRatio = newScale / oldScale;
 
             float screenCenterX = _act._screenWidth / 2f;
-            int visibleH = _act._imeHeight > 0 ? Math.Max(100, _act._screenHeight - _act._imeHeight) : _act._screenHeight;
+            int visibleH = _act.VisibleHeight();
             float screenCenterY = visibleH / 2f;
 
             _act._panX = (focusX - screenCenterX) - scaleRatio * (focusX - screenCenterX - _act._panX);

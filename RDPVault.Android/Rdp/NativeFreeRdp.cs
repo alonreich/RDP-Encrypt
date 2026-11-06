@@ -245,6 +245,13 @@ public static class NativeFreeRdp
     [DllImport(LibFreeRdp, CallingConvention = CallingConvention.Cdecl)]
     public static extern IntPtr freerdp_get_last_error_string(uint code);
 
+    [DllImport(LibFreeRdp, CallingConvention = CallingConvention.Cdecl)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool freerdp_reconnect(IntPtr instance);
+
+    [DllImport(LibFreeRdp, CallingConvention = CallingConvention.Cdecl)]
+    public static extern uint freerdp_error_info(IntPtr instance);
+
     [DllImport(LibWinPR, CallingConvention = CallingConvention.Cdecl)]
     public static extern uint WaitForMultipleObjects(uint nCount, [In] IntPtr[] lpHandles, bool bWaitAll, uint dwMilliseconds);
 
@@ -306,6 +313,10 @@ public sealed class FreeRdpSession : IDisposable
     public bool IsConnected { get; private set; }
     // FreeRDP last-error code of the failed connect (0 when unknown), for user-facing guidance.
     public uint LastErrorCode { get; private set; }
+    // MS-RDPBCGR ERRINFO_* code that ended a running session (0 = network drop or unknown).
+    public uint ErrorInfo { get; private set; }
+    public event Action<int, int>? Reconnecting;
+    public event Action? Reconnected;
     public int RemoteWidth { get; private set; }
     public int RemoteHeight { get; private set; }
 
@@ -402,16 +413,34 @@ public sealed class FreeRdpSession : IDisposable
             }
 
             IntPtr[] handles = new IntPtr[64];
-            while (!_stopRequested && !NativeFreeRdp.freerdp_shall_disconnect(_instance))
+            int quickDrops = 0;
+            while (true)
             {
-                uint count = NativeFreeRdp.freerdp_get_event_handles(_context, handles, 64);
-                if (count == 0) break;
-
-                uint status = NativeFreeRdp.WaitForMultipleObjects(count, handles, false, 40);
-                if (!NativeFreeRdp.freerdp_check_event_handles(_context))
+                long upSince = Environment.TickCount64;
+                while (!_stopRequested && !NativeFreeRdp.freerdp_shall_disconnect(_instance))
                 {
-                    break;
+                    uint count = NativeFreeRdp.freerdp_get_event_handles(_context, handles, 64);
+                    if (count == 0) break;
+
+                    uint status = NativeFreeRdp.WaitForMultipleObjects(count, handles, false, 40);
+                    if (!NativeFreeRdp.freerdp_check_event_handles(_context))
+                    {
+                        break;
+                    }
                 }
+
+                if (_stopRequested || _isDisposed) break;
+
+                // Why the session ended: ErrorInfo is set when the server ended it on purpose
+                // (sign-out, another user, idle timeout, admin); 0 means the network dropped.
+                try { ErrorInfo = NativeFreeRdp.freerdp_error_info(_instance); } catch { ErrorInfo = 0; }
+                try { LastErrorCode = NativeFreeRdp.freerdp_get_last_error(_context); } catch { }
+                if (ErrorInfo != 0) break;
+
+                // A session that drops again right after reconnecting counts against the retry budget.
+                quickDrops = Environment.TickCount64 - upSince < 30000 ? quickDrops + 1 : 1;
+                if (quickDrops > MaxReconnectAttempts) break;
+                if (!TryAutoReconnect()) break;
             }
         }
         catch (Exception ex)
@@ -821,6 +850,9 @@ public sealed class FreeRdpSession : IDisposable
             if (suppressCert) args.Add("/cert:ignore");
             if (!string.IsNullOrEmpty(gatewayAuthority)) args.Add($"/g:{gatewayAuthority}");
             args.Add("/sound:sys:opensles");
+            // Lets the server hand out an auto-reconnect cookie; FreeRdpSession.TryAutoReconnect uses it.
+            args.Add("+auto-reconnect");
+            args.Add($"/auto-reconnect-max-retries:{FreeRdpSession.MaxReconnectAttempts}");
 
             IntPtr[] argvPointers = new IntPtr[args.Count];
             try
@@ -1230,6 +1262,32 @@ public sealed class FreeRdpSession : IDisposable
         if (input == IntPtr.Zero || !IsConnected) return;
         NativeFreeRdp.freerdp_input_send_unicode_keyboard_event(input, 0, (ushort)c);
         NativeFreeRdp.freerdp_input_send_unicode_keyboard_event(input, NativeFreeRdp.KBD_FLAGS_RELEASE, (ushort)c);
+    }
+
+    public const int MaxReconnectAttempts = 5;
+
+    // Network drop: retry the same session (same settings, credentials and framebuffer) a few times
+    // before reporting it as closed. Raises Reconnecting before each attempt and Reconnected on success.
+    private bool TryAutoReconnect()
+    {
+        IsConnected = false;
+        for (int attempt = 1; attempt <= MaxReconnectAttempts; attempt++)
+        {
+            if (_stopRequested || _isDisposed) return false;
+            try { Reconnecting?.Invoke(attempt, MaxReconnectAttempts); } catch { }
+            bool ok = false;
+            try { ok = NativeFreeRdp.freerdp_reconnect(_instance); } catch (Exception ex) { AppLog.Warn("freerdp_reconnect: " + ex.GetType().Name); }
+            if (ok && !_stopRequested)
+            {
+                IsConnected = true;
+                ErrorInfo = 0;
+                try { Reconnected?.Invoke(); } catch { }
+                RequestRedraw();
+                return true;
+            }
+            for (int i = 0; i < 30 && !_stopRequested && !_isDisposed; i++) Thread.Sleep(100);
+        }
+        return false;
     }
 
     public void Disconnect()

@@ -6,6 +6,8 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>12</LangVersion>
+    <!-- RdpSessionActivity copies changed framebuffer rows native-to-native (no managed copy). -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ApplicationId>com.rdpvault.app</ApplicationId>
     <!-- versionCode must rise with every build or Android refuses to install it over the copy already
          on the phone. yyMMddHH (UTC) always increases and stays below the 2100000000 limit.

@@ -14,7 +14,7 @@ Status       : Windows: production release, compiled and tested with .NET 9 SDK 
                RdpAutoTypeService, and Android Accessibility Service requirements.
                The SHA-256 values above are release v2026.10.31 (built 2026-10-31 by build.cmd with the
                pinned .NET 9 SDK); it includes SECTIONS 34 & 35. RDPVault.exe is 121,600,123 bytes.
-               SECTIONS 37 & 38 (2026-11-06 Android session UI/UX fixes) are build-verified only and
+               SECTIONS 37, 38 & 39 (2026-11-06 Android session UI/UX fixes) are build-verified only and
                are not in the v2026.10.31 binaries above.
                SECTIONS 34 & 35 were build-verified only; they have not yet been exercised on a
                phone or with Narrator / TalkBack.
@@ -2659,6 +2659,42 @@ Supersedes conflicting statements in SECTIONS 30-37. Build-verified only (dotnet
      Buttons are "Retry" / "Reconnect" and "Back to Vault" in both dialogs.
   Coverage gap: frame-copy cost per paint, TalkBack, IME insets on real API 28-35 devices,
   freerdp_reconnect against a live host, and mouse pointer duplication still need a physical phone.
+
+--------------------------------------------------------------------------------
+SECTION 39 — 2026-11-06 ANDROID REMOTE-SESSION UI/UX AUDIT III (7 ITEMS)
+--------------------------------------------------------------------------------
+Supersedes conflicting statements in SECTIONS 30-38. Build-verified only (dotnet build Release,
+0 errors / 0 warnings); not yet exercised on a phone, with TalkBack, or against a live RDP host.
+
+  1. Dirty-region painting. FreeRdpSession.OnBeginPaint now clears the GDI invalid region
+     (primary->hdc->hwnd->invalid->null = 1, ninvalid = 0), as aFreeRDP's android_begin_paint does;
+     before, it was never cleared, so every paint was full-screen and the rectangle list kept growing.
+     OnEndPaint skips paints with no change and raises FramebufferUpdated(FrameUpdate) with the changed
+     rectangle. FreeRDP 2 LP64 offsets, verified by disassembling the bundled arm64 libfreerdp2.so
+     (gdi_free / gdi_resize_ex / gdi_InvalidateRegion): rdpGdi.primary @40, gdiBitmap.hdc @288,
+     GDI_DC.hwnd @48, GDI_WND.ninvalid @4 / invalid @8, GDI_RGN x/y/w/h @4/8/12/16, null @20.
+     DO NOT change these without re-checking the binary. If any pointer is null, the full frame is used.
+     RdpSessionActivity copies only the changed rows, native to a reused direct ByteBuffer (no managed
+     arrays, AllowUnsafeBlocks=true), and repaints only the matching screen rectangle
+     (TextureView.LockCanvas(dirty)); pan / zoom / rotation still repaint the whole view. The frame bitmap
+     is recycled under _renderLock.
+  2. Disconnect dialog (Back / ✕) has "Back to Vault": it brings MainActivity to the front and the session
+     keeps running (notification + the vault's Resume bar).
+  3. Every session button (toolbar pills, collapsed handle, click flipper, keys, modifiers, "Got it") uses
+     Pressable() = RippleDrawable over its shape, so pressed and focused states show. The collapsed handle
+     drives Pressed itself and has a Click handler (TalkBack / switch access can open the toolbar).
+  4. The hint line and the connecting / reconnecting status are polite accessibility live regions.
+  5. The keys bar shows a fade on the side with more keys and an always-visible thin scrollbar.
+  6. The keys bar has Home / End / PgUp / PgDn after Del. Soft-keyboard Home maps from KEYCODE_MOVE_HOME
+     (it was compared against KEYCODE_HOME, the system Home button).
+  7. Profiles without a saved password: FreeRdpSession.OnAuthenticate asks through CredentialPrompt
+     (user name + password dialog, autofill hints, 2-minute timeout) instead of sending an empty password.
+     The typed password lives only in RdpSessionConfig.PasswordChars (wiped by ClearSecrets), is reused by
+     Retry / auto-reconnect, and is cleared after a sign-in failure so Retry asks again. Cancel shows
+     "Sign-in cancelled". The vault's launch panel no longer shows raw exception text (port knock warning,
+     unexpected launch errors); details go to AppLog.
+  Coverage gap: frame rate, partial LockCanvas on real GPUs, TalkBack, the sign-in prompt against an NLA
+  host, and Back to Vault / Resume round trip still need a physical phone.
 
 --------------------------------------------------------------------------------
 END OF FILE — keep synchronized with the code.

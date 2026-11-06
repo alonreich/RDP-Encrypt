@@ -11,6 +11,10 @@ using RDPVault.Android.Platform;
 
 namespace RDPVault.Android.Rdp;
 
+// One paint: the changed rectangle and the full framebuffer it belongs to.
+public readonly record struct FrameUpdate(int X, int Y, int Width, int Height,
+    int FullWidth, int FullHeight, IntPtr Buffer, int Stride);
+
 public static class NativeFreeRdp
 {
     private const string LibFreeRdp = "freerdp2";
@@ -300,7 +304,9 @@ public sealed class FreeRdpSession : IDisposable
     public event Action? Connected;
     public event Action<string>? ConnectionFailed;
     public event Action? Disconnected;
-    public event Action<int, int, int, int, IntPtr, int>? FramebufferUpdated;
+    // Raised on the FreeRDP thread with the changed rectangle (X, Y, Width, Height) of the full
+    // FullWidth x FullHeight framebuffer at Buffer (Stride bytes per row).
+    public event Action<FrameUpdate>? FramebufferUpdated;
     public event Action<string>? RemoteClipboardReceived;
     public event Action<uint>? PointerTypeChanged;
     public event Action<string>? CertificateTrusted;
@@ -308,6 +314,12 @@ public sealed class FreeRdpSession : IDisposable
     // Asked on the FreeRDP network thread: (host, fingerprint, pinnedFingerprintChanged) -> trust?
     // It may block while the user decides.
     public Func<string, string, bool, bool>? CertificatePrompt { get; set; }
+
+    // Asked on the FreeRDP network thread when the profile has no saved password: shown user name ->
+    // (user, password) or null when the user cancels. It may block while the user types.
+    public Func<string, (string User, char[] Password)?>? CredentialPrompt { get; set; }
+    // True when the last connect stopped because the user cancelled the sign-in prompt.
+    public bool CredentialsCancelled { get; private set; }
 
     public RdpSessionConfig Config { get; }
     public bool IsConnected { get; private set; }
@@ -1001,6 +1013,24 @@ public sealed class FreeRdpSession : IDisposable
     {
         try
         {
+            // No saved password (it is optional per profile): ask for it instead of sending an empty one,
+            // which always failed as "Sign-in failed". The answer lives only in memory (Config.PasswordChars,
+            // wiped by ClearSecrets) so Retry / auto-reconnect reuse it; it is never written to the vault.
+            if ((Config.PasswordChars == null || Config.PasswordChars.Length == 0) && CredentialPrompt != null)
+            {
+                string shownUser = string.IsNullOrEmpty(Config.Domain) ? Config.Username : Config.Domain + "\\" + Config.Username;
+                var answer = CredentialPrompt(shownUser);
+                if (answer == null)
+                {
+                    CredentialsCancelled = true;
+                    return false;
+                }
+                var (u, d) = SplitUserAndDomain(answer.Value.User, "");
+                Config.Username = u;
+                Config.Domain = d;
+                Config.PasswordChars = answer.Value.Password;
+            }
+
             var (cleanUser, cleanDomain) = SplitUserAndDomain(Config.Username, Config.Domain);
 
             if (!string.IsNullOrEmpty(cleanUser))
@@ -1158,7 +1188,50 @@ public sealed class FreeRdpSession : IDisposable
             ? ""
             : new string(fingerprint.Where(Uri.IsHexDigit).Select(char.ToUpperInvariant).ToArray());
 
-    private bool OnBeginPaint(IntPtr context) => true;
+    // FreeRDP 2 LP64 layout, verified against the bundled libfreerdp2.so (gdi_free / gdi_resize_ex /
+    // gdi_InvalidateRegion): rdpGdi.primary @40, gdiBitmap.hdc @288, GDI_DC.hwnd @48,
+    // GDI_WND { count @0, ninvalid @4, invalid @8 }, GDI_RGN { x @4, y @8, w @12, h @16, null @20 }.
+    private const int GdiPrimaryOffset = 40;
+    private const int GdiBitmapHdcOffset = 288;
+    private const int GdiDcHwndOffset = 48;
+    private const int GdiWndNinvalidOffset = 4;
+    private const int GdiWndInvalidOffset = 8;
+
+    // Region FreeRDP marked as changed since BeginPaint, or IntPtr.Zero if unavailable.
+    private static IntPtr GetInvalidRegion(IntPtr gdi, out IntPtr hwnd)
+    {
+        hwnd = IntPtr.Zero;
+        if (IntPtr.Size != 8 || gdi == IntPtr.Zero) return IntPtr.Zero;
+        IntPtr primary = Marshal.ReadIntPtr(gdi, GdiPrimaryOffset);
+        if (primary == IntPtr.Zero) return IntPtr.Zero;
+        IntPtr hdc = Marshal.ReadIntPtr(primary, GdiBitmapHdcOffset);
+        if (hdc == IntPtr.Zero) return IntPtr.Zero;
+        hwnd = Marshal.ReadIntPtr(hdc, GdiDcHwndOffset);
+        if (hwnd == IntPtr.Zero) return IntPtr.Zero;
+        return Marshal.ReadIntPtr(hwnd, GdiWndInvalidOffset);
+    }
+
+    // Clears the changed region (as aFreeRDP's android_begin_paint does). Without this the region only
+    // grew, so every paint copied and redrew the whole desktop and the rectangle list kept growing.
+    private bool OnBeginPaint(IntPtr context)
+    {
+        if (_isDisposed || context == IntPtr.Zero) return true;
+        try
+        {
+            IntPtr gdi = Marshal.ReadIntPtr(context, 33 * IntPtr.Size);
+            IntPtr invalid = GetInvalidRegion(gdi, out IntPtr hwnd);
+            if (invalid != IntPtr.Zero)
+            {
+                Marshal.WriteInt32(invalid, 20, 1);
+                Marshal.WriteInt32(hwnd, GdiWndNinvalidOffset, 0);
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn("OnBeginPaint exception: " + ex.GetType().Name);
+        }
+        return true;
+    }
 
     private bool OnEndPaint(IntPtr context)
     {
@@ -1178,7 +1251,20 @@ public sealed class FreeRdpSession : IDisposable
                 {
                     RemoteWidth = w;
                     RemoteHeight = h;
-                    FramebufferUpdated?.Invoke(0, 0, w, h, buffer, stride);
+                    int dx = 0, dy = 0, dw = w, dh = h;
+                    IntPtr invalid = GetInvalidRegion(gdi, out _);
+                    if (invalid != IntPtr.Zero)
+                    {
+                        if (Marshal.ReadInt32(invalid, 20) != 0) return true; // nothing changed
+                        int rx = Marshal.ReadInt32(invalid, 4);
+                        int ry = Marshal.ReadInt32(invalid, 8);
+                        int rw = Marshal.ReadInt32(invalid, 12);
+                        int rh = Marshal.ReadInt32(invalid, 16);
+                        int x1 = Math.Clamp(rx, 0, w), y1 = Math.Clamp(ry, 0, h);
+                        int x2 = Math.Clamp(rx + rw, 0, w), y2 = Math.Clamp(ry + rh, 0, h);
+                        if (x2 > x1 && y2 > y1) { dx = x1; dy = y1; dw = x2 - x1; dh = y2 - y1; }
+                    }
+                    FramebufferUpdated?.Invoke(new FrameUpdate(dx, dy, dw, dh, w, h, buffer, stride));
                 }
             }
         }
@@ -1206,7 +1292,7 @@ public sealed class FreeRdpSession : IDisposable
                 {
                     RemoteWidth = w;
                     RemoteHeight = h;
-                    FramebufferUpdated?.Invoke(0, 0, w, h, buffer, stride);
+                    FramebufferUpdated?.Invoke(new FrameUpdate(0, 0, w, h, w, h, buffer, stride));
                 }
             }
         }

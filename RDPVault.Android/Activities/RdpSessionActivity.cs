@@ -37,7 +37,10 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
     private TextureView? _textureView;
     private volatile bool _isSurfaceAvailable;
     private Bitmap? _frameBitmap;
-    private byte[]? _pixelBuffer;
+    // Direct (native) buffer holding the packed RGBA frame; written in place from the FreeRDP buffer.
+    private Java.Nio.ByteBuffer? _pixelBuffer;
+    private IntPtr _pixelBufferAddress;
+    private int _pixelBufferBytes;
     private readonly object _renderLock = new();
     private bool _isExplicitDisconnect = false;
 
@@ -295,6 +298,7 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
         session.Reconnecting += OnSessionReconnecting;
         session.Reconnected += OnSessionReconnected;
         session.CertificatePrompt = PromptCertificateTrust;
+        session.CredentialPrompt = PromptCredentials;
     }
 
     private volatile bool _isReconnecting;
@@ -341,6 +345,7 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
         session.Reconnecting -= OnSessionReconnecting;
         session.Reconnected -= OnSessionReconnected;
         session.CertificatePrompt = null;
+        session.CredentialPrompt = null;
     }
 
     // Runs on the FreeRDP network thread and blocks it until the user answers (or 2 minutes pass).
@@ -390,6 +395,113 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
         }
         if (!accepted) _certRejectedByUser = true;
         return accepted;
+    }
+
+    // True when the password in _config was typed into PromptCredentials (not saved in the profile).
+    private volatile bool _passwordFromPrompt;
+
+    // Runs on the FreeRDP network thread for profiles without a saved password; blocks until the user
+    // answers (or 2 minutes pass). Returns null when cancelled.
+    private (string User, char[] Password)? PromptCredentials(string user)
+    {
+        if (IsFinishing || IsDestroyed) return null;
+
+        (string User, char[] Password)? result = null;
+        AndroidX.AppCompat.App.AlertDialog? dialog = null;
+        using var answered = new System.Threading.ManualResetEventSlim(false);
+        RunOnUiThread(() =>
+        {
+            try
+            {
+                float density = Resources?.DisplayMetrics?.Density ?? 2.0f;
+                int pad = (int)(20 * density);
+                var form = new LinearLayout(this) { Orientation = global::Android.Widget.Orientation.Vertical };
+                form.SetPadding(pad, (int)(8 * density), pad, 0);
+                int userId = View.GenerateViewId();
+                int passId = View.GenerateViewId();
+
+                var userLabel = new TextView(this) { Text = "User name", LabelFor = userId };
+                var userBox = new EditText(this)
+                {
+                    Id = userId,
+                    Text = user,
+                    InputType = global::Android.Text.InputTypes.ClassText | global::Android.Text.InputTypes.TextVariationVisiblePassword,
+                    ContentDescription = "User name"
+                };
+                userBox.SetSingleLine(true);
+                userBox.SetAutofillHints(View.AutofillHintUsername);
+
+                var passLabel = new TextView(this) { Text = "Password", LabelFor = passId };
+                var passBox = new EditText(this)
+                {
+                    Id = passId,
+                    InputType = global::Android.Text.InputTypes.ClassText | global::Android.Text.InputTypes.TextVariationPassword,
+                    ContentDescription = "Password",
+                    ImeOptions = ImeAction.Done
+                };
+                passBox.SetSingleLine(true);
+                passBox.SetAutofillHints(View.AutofillHintPassword);
+
+                form.AddView(userLabel);
+                form.AddView(userBox);
+                form.AddView(passLabel);
+                form.AddView(passBox);
+
+                string host = _config?.Host ?? "the remote computer";
+                var builder = new AndroidX.AppCompat.App.AlertDialog.Builder(this);
+                builder.SetTitle($"Sign in to {_config?.ProfileName ?? host}");
+                builder.SetMessage("This connection has no saved password. It is used for this session only and is not saved.");
+                builder.SetView(form);
+                builder.SetCancelable(false);
+                builder.SetPositiveButton("Sign in", (_, _) => { });
+                builder.SetNegativeButton("Cancel", (_, _) => answered.Set());
+                dialog = builder.Create();
+                dialog.Window?.SetSoftInputMode(SoftInput.StateVisible | SoftInput.AdjustResize);
+                dialog.Show();
+
+                var signIn = dialog.GetButton((int)DialogButtonType.Positive);
+                void Submit()
+                {
+                    string u = userBox.Text?.Trim() ?? "";
+                    string pw = passBox.Text ?? "";
+                    if (u.Length == 0) { userBox.Error = "Enter the Windows user name"; userBox.RequestFocus(); return; }
+                    if (pw.Length == 0) { passBox.Error = "Enter the password"; passBox.RequestFocus(); return; }
+                    result = (u, pw.ToCharArray());
+                    passBox.Text = "";
+                    _passwordFromPrompt = true;
+                    dialog?.Dismiss();
+                    answered.Set();
+                }
+                // Replaces the default listener so a blank field keeps the dialog open with an error.
+                if (signIn != null) signIn.Click += (_, _) => Submit();
+                passBox.EditorAction += (_, e) =>
+                {
+                    if (e.ActionId == ImeAction.Done) { Submit(); e.Handled = true; }
+                };
+                if (string.IsNullOrEmpty(user)) userBox.RequestFocus(); else passBox.RequestFocus();
+            }
+            catch (Exception ex)
+            {
+                AppLog.Warn("Sign-in prompt not shown: " + ex.GetType().Name);
+                answered.Set();
+            }
+        });
+
+        if (!answered.Wait(TimeSpan.FromMinutes(2)))
+        {
+            RunOnUiThread(() => { try { dialog?.Dismiss(); } catch { } });
+            return null;
+        }
+        return result;
+    }
+
+    private static bool IsSignInFailure(string reason, uint errorCode)
+    {
+        uint code = (errorCode & 0xFFFF0000) == ErrConnectClass ? errorCode & 0xFFFF : 0;
+        if (code is 0x09 or 0x14 or 0x15 or 0x16 or 0x1B) return true;
+        return reason.Contains("logon", StringComparison.OrdinalIgnoreCase) ||
+               reason.Contains("password", StringComparison.OrdinalIgnoreCase) ||
+               reason.Contains("authentication", StringComparison.OrdinalIgnoreCase);
     }
 
     private void OnCertificateTrusted(string fingerprint)
@@ -544,6 +656,12 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
         MainActivity.Instance?.OnSessionEnded();
 
         uint errorCode = _session?.LastErrorCode ?? 0;
+        // A typed (not saved) password that was rejected must be asked for again on Retry.
+        if (_passwordFromPrompt && IsSignInFailure(reason, errorCode))
+        {
+            _passwordFromPrompt = false;
+            _config?.ClearSecrets();
+        }
         RunOnUiThread(() =>
         {
             if (IsFinishing || IsDestroyed) return;
@@ -603,6 +721,8 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
             return Guidance("Certificate not confirmed in time.", "The certificate prompt was open for 2 minutes without an answer. Tap Retry to see it again.");
         if (_certRejectedByUser)
             return Guidance("Certificate not trusted.", "You chose not to trust this computer's certificate, so the connection was stopped.");
+        if (_session?.CredentialsCancelled == true)
+            return Guidance("Sign-in cancelled.", "No password was entered. Tap Retry to sign in, or save the password in this connection.");
 
         uint code = (errorCode & 0xFFFF0000) == ErrConnectClass ? errorCode & 0xFFFF : 0;
         switch (code)
@@ -707,54 +827,74 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
         catch { }
     }
 
-    private void OnFramebufferUpdated(int x, int y, int width, int height, IntPtr buffer, int stride)
+    // Runs on the FreeRDP thread. Only the changed rows are copied (native to a reused direct buffer,
+    // no managed arrays), and only the changed part of the view is redrawn.
+    private unsafe void OnFramebufferUpdated(FrameUpdate f)
     {
-        if (!_isSurfaceAvailable || buffer == IntPtr.Zero || width <= 0 || height <= 0 || stride <= 0) return;
+        if (!_isSurfaceAvailable || f.Buffer == IntPtr.Zero || f.FullWidth <= 0 || f.FullHeight <= 0 ||
+            f.Stride < f.FullWidth * 4 || f.Width <= 0 || f.Height <= 0) return;
 
         try
         {
-            int requiredBytes = stride * height;
-            int pixelBytes = width * height * 4;
+            int width = f.FullWidth;
+            int height = f.FullHeight;
+            int rowBytes = width * 4;
+            Rect? screenDirty;
 
-            if (_pixelBuffer == null || _pixelBuffer.Length != requiredBytes)
+            lock (_renderLock)
             {
-                _pixelBuffer = new byte[requiredBytes];
-            }
-
-            System.Runtime.InteropServices.Marshal.Copy(buffer, _pixelBuffer, 0, requiredBytes);
-
-            if (_frameBitmap == null || _frameBitmap.Width != width || _frameBitmap.Height != height || _frameBitmap.IsRecycled)
-            {
-                _frameBitmap?.Recycle();
-                _frameBitmap = Bitmap.CreateBitmap(width, height, Bitmap.Config.Argb8888!);
-            }
-
-            if (_frameBitmap != null)
-            {
-                if (stride == width * 4)
+                bool full = false;
+                if (_frameBitmap == null || _frameBitmap.Width != width || _frameBitmap.Height != height || _frameBitmap.IsRecycled)
                 {
-                    using var byteBuffer = Java.Nio.ByteBuffer.Wrap(_pixelBuffer, 0, pixelBytes);
-                    _frameBitmap.CopyPixelsFromBuffer(byteBuffer);
+                    _frameBitmap?.Recycle();
+                    _frameBitmap = Bitmap.CreateBitmap(width, height, Bitmap.Config.Argb8888!);
+                    full = true;
+                }
+                if (_pixelBuffer == null || _pixelBufferBytes != rowBytes * height)
+                {
+                    _pixelBuffer?.Dispose();
+                    _pixelBufferBytes = rowBytes * height;
+                    _pixelBuffer = Java.Nio.ByteBuffer.AllocateDirect(_pixelBufferBytes);
+                    _pixelBufferAddress = global::Android.Runtime.JNIEnv.GetDirectBufferAddress(_pixelBuffer!.Handle);
+                    full = true;
+                }
+                if (_frameBitmap == null || _pixelBuffer == null || _pixelBufferAddress == IntPtr.Zero) return;
+
+                int y0 = full ? 0 : Math.Clamp(f.Y, 0, height);
+                int y1 = full ? height : Math.Clamp(f.Y + f.Height, 0, height);
+                byte* src = (byte*)f.Buffer;
+                byte* dst = (byte*)_pixelBufferAddress;
+                if (f.Stride == rowBytes)
+                {
+                    long n = (long)(y1 - y0) * rowBytes;
+                    Buffer.MemoryCopy(src + (long)y0 * rowBytes, dst + (long)y0 * rowBytes, n, n);
                 }
                 else
                 {
-                    byte[] packed = new byte[pixelBytes];
-                    int rowBytes = width * 4;
-                    for (int row = 0; row < height; row++)
-                    {
-                        Buffer.BlockCopy(_pixelBuffer, row * stride, packed, row * rowBytes, rowBytes);
-                    }
-                    using var byteBuffer = Java.Nio.ByteBuffer.Wrap(packed);
-                    _frameBitmap.CopyPixelsFromBuffer(byteBuffer);
+                    for (int row = y0; row < y1; row++)
+                        Buffer.MemoryCopy(src + (long)row * f.Stride, dst + (long)row * rowBytes, rowBytes, rowBytes);
                 }
+                _pixelBuffer.Rewind();
+                _frameBitmap.CopyPixelsFromBuffer(_pixelBuffer);
 
-                RenderBitmapToView(_frameBitmap);
+                screenDirty = full ? null : RemoteRectToScreen(f.X, f.Y, f.Width, f.Height);
             }
+
+            RenderBitmapToView(_frameBitmap, screenDirty);
         }
         catch (Exception ex)
         {
             AppLog.Warn("OnFramebufferUpdated error: " + ex.Message);
         }
+    }
+
+    // Screen rectangle covering a remote rectangle at the current zoom / pan, padded for filtering.
+    private Rect RemoteRectToScreen(int x, int y, int w, int h)
+    {
+        RemoteToScreen(x, y, out float sx0, out float sy0);
+        RemoteToScreen(x + w, y + h, out float sx1, out float sy1);
+        return new Rect((int)Math.Floor(sx0) - 2, (int)Math.Floor(sy0) - 2,
+                        (int)Math.Ceiling(sx1) + 2, (int)Math.Ceiling(sy1) + 2);
     }
 
     private void OnPointerTypeChanged(uint pointerType)
@@ -794,7 +934,9 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
         }
     }
 
-    private void RenderBitmapToView(Bitmap? bmp)
+    // dirty = screen area to repaint (null = whole view). A partial lock keeps the rest of the previous
+    // frame, so a blinking caret or a typed letter no longer redraws the whole scaled desktop.
+    private void RenderBitmapToView(Bitmap? bmp, Rect? dirty = null)
     {
         if (bmp == null || bmp.IsRecycled || !_isSurfaceAvailable || _textureView == null) return;
 
@@ -803,7 +945,15 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
             Canvas? canvas = null;
             try
             {
-                canvas = _textureView.LockCanvas();
+                if (dirty != null)
+                {
+                    if (!dirty.Intersect(0, 0, Math.Max(1, _textureView.Width), Math.Max(1, _textureView.Height))) return;
+                    canvas = _textureView.LockCanvas(dirty);
+                }
+                else
+                {
+                    canvas = _textureView.LockCanvas();
+                }
                 if (canvas == null) return;
 
                 int canvasW = canvas.Width;
@@ -1743,6 +1893,11 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
         return badge;
     }
 
+    // Wraps a flat shape in a ripple so every session button shows pressed and focused states
+    // (a bare GradientDrawable has none). The ripple is clipped to the shape's rounded corners.
+    private static Drawable Pressable(Drawable shape)
+        => new RippleDrawable(ColorStateList.ValueOf(Color.Argb(110, 255, 255, 255)), shape, null);
+
     private void TriggerHaptic()
     {
         try
@@ -1870,7 +2025,7 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
         handleBg.SetCornerRadius(12 * density);
         handleBg.SetColor(Color.Argb(150, 20, 20, 28));
         handleBg.SetStroke((int)(1 * density), Color.Argb(160, 0, 120, 215));
-        handle.Background = handleBg;
+        handle.Background = Pressable(handleBg);
         handle.SetTextColor(Color.White);
         float downRawX = 0f;
         float startTx = 0f;
@@ -1883,13 +2038,21 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
                     downRawX = ev.RawX;
                     startTx = container.TranslationX;
                     dragged = false;
+                    // This listener consumes the touch, so drive the pressed (ripple) state by hand.
+                    handle.Background?.SetHotspot(ev.GetX(), ev.GetY());
+                    handle.Pressed = true;
                     return true;
                 case MotionEventActions.Move:
                     float delta = ev.RawX - downRawX;
-                    if (Math.Abs(delta) > 8 * density) dragged = true;
+                    if (Math.Abs(delta) > 8 * density)
+                    {
+                        dragged = true;
+                        handle.Pressed = false;
+                    }
                     if (dragged) container.TranslationX = ClampToolbarOffset(startTx + delta, handleW);
                     return true;
                 case MotionEventActions.Up:
+                    handle.Pressed = false;
                     if (dragged)
                     {
                         _toolbarPreferredTx = container.TranslationX;
@@ -1898,12 +2061,17 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
                     }
                     else
                     {
-                        ExpandTopBar();
+                        handle.PerformClick();
                     }
+                    return true;
+                case MotionEventActions.Cancel:
+                    handle.Pressed = false;
                     return true;
             }
             return false;
         }));
+        // Click (not only the touch listener) so TalkBack / switch access / keyboards can open the toolbar.
+        handle.Click += (_, _) => ExpandTopBar();
         _collapsedHandle = handle;
         container.AddView(_collapsedHandle);
 
@@ -2010,6 +2178,7 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
         hintBg.SetColor(Color.Argb(220, 18, 18, 24));
         hint.Background = hintBg;
         hint.SetTextColor(Color.White);
+        hint.AccessibilityLiveRegion = AccessibilityLiveRegion.Polite;
         _hintLabel = hint;
         container.AddView(hint);
 
@@ -2089,8 +2258,11 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
         RunOnUiThread(() =>
         {
             if (_hintLabel == null) return;
-            _hintLabel.Text = text;
+            // Visible first, then the text: the polite live region announces the change to TalkBack.
+            // Clearing first makes a repeated hint ("Reconnected" twice) announce again.
             _hintLabel.Visibility = ViewStates.Visible;
+            _hintLabel.Text = "";
+            _hintLabel.Text = text;
             _hintHideRunnable ??= () => { if (_hintLabel != null) _hintLabel.Visibility = ViewStates.Gone; };
             _hintHandler.RemoveCallbacks(_hintHideRunnable);
             _hintHandler.PostDelayed(_hintHideRunnable, 1800);
@@ -2137,7 +2309,7 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
         bg.SetShape(ShapeType.Rectangle);
         bg.SetCornerRadius(16 * density);
         bg.SetColor(isDanger ? Color.Argb(200, 160, 30, 30) : Color.Argb(180, 42, 42, 52));
-        btn.Background = bg;
+        btn.Background = Pressable(bg);
         btn.SetTextColor(Color.White);
         btn.Click += (_, _) => onClick();
         return btn;
@@ -2177,7 +2349,7 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
         bg.SetShape(ShapeType.Rectangle);
         bg.SetCornerRadius(16 * density);
         bg.SetColor(_isRightClickArmed ? Color.Argb(245, 255, 179, 0) : Color.Argb(180, 42, 42, 52));
-        _clickFlipperBtn.Background = bg;
+        _clickFlipperBtn.Background = Pressable(bg);
         _clickFlipperBtn.SetTextColor(_isRightClickArmed ? Color.Black : Color.White);
     }
 
@@ -2407,13 +2579,20 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
         bg.SetStroke((int)(1 * density), Color.Argb(100, 255, 255, 255));
         bar.Background = bg;
 
+        // The row is wider than a phone screen: a fade on the edge that has more keys plus an always-
+        // visible thin scrollbar show that it scrolls (keys past Ctrl+Alt+Del were invisible before).
         var scroll = new HorizontalScrollView(this)
         {
-            HorizontalScrollBarEnabled = false,
+            HorizontalScrollBarEnabled = true,
+            ScrollbarFadingEnabled = false,
+            ScrollBarStyle = ScrollbarStyles.InsideOverlay,
+            HorizontalFadingEdgeEnabled = true,
             LayoutParameters = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MatchParent,
                 ViewGroup.LayoutParams.MatchParent)
         };
+        scroll.SetFadingEdgeLength((int)(40 * density));
+        scroll.ScrollBarSize = (int)(3 * density);
 
         var row = new LinearLayout(this)
         {
@@ -2441,6 +2620,11 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
         AddAssistantKey(row, "↓", keyH, () => SendScanCode(0x50, extended: true)).ContentDescription = "Down arrow";
         AddAssistantKey(row, "→", keyH, () => SendScanCode(0x4D, extended: true)).ContentDescription = "Right arrow";
         AddAssistantKey(row, "Del", keyH, () => SendScanCode(0x53, extended: true)).ContentDescription = "Delete";
+        // Navigation keys soft keyboards lack (with Shift / Ctrl latched: select, document start / end).
+        AddAssistantKey(row, "Home", keyH, () => SendScanCode(0x47, extended: true)).ContentDescription = "Home";
+        AddAssistantKey(row, "End", keyH, () => SendScanCode(0x4F, extended: true)).ContentDescription = "End";
+        AddAssistantKey(row, "PgUp", keyH, () => SendScanCode(0x49, extended: true)).ContentDescription = "Page up";
+        AddAssistantKey(row, "PgDn", keyH, () => SendScanCode(0x51, extended: true)).ContentDescription = "Page down";
 
         var fnToggle = AddAssistantKey(row, "Fn ▸", keyH, () => { }, releasesModifiers: false);
         fnToggle.ContentDescription = "Show function keys F1 to F12";
@@ -2498,7 +2682,7 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
         bg.SetShape(ShapeType.Rectangle);
         bg.SetCornerRadius(6 * density);
         bg.SetColor(isAccent ? Color.Argb(210, 180, 50, 40) : Color.Argb(190, 36, 36, 44));
-        btn.Background = bg;
+        btn.Background = Pressable(bg);
         btn.SetTextColor(Color.White);
         btn.Click += (_, _) =>
         {
@@ -2613,7 +2797,7 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
                 btn.SetTextColor(Color.White);
                 break;
         }
-        btn.Background = bg;
+        btn.Background = Pressable(bg);
     }
 
     private void UpdateModifierButtonsUi()
@@ -2837,7 +3021,7 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
                 CheckAndAutoReleaseLatchedModifiers();
                 return true;
             }
-            if (kc == Keycode.Home)
+            if (kc == Keycode.MoveHome)
             {
                 SendScanCode(0x47, extended: true);
                 CheckAndAutoReleaseLatchedModifiers();
@@ -2991,7 +3175,25 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
             Finish();
         });
         builder.SetNegativeButton(connected ? "Keep Connected" : "Keep Waiting", (_, _) => { });
+        // The session runs in its own task, so without this the vault was reachable only via Recents.
+        if (connected) builder.SetNeutralButton("Back to Vault", (_, _) => ShowVaultKeepingSession());
         builder.Show();
+    }
+
+    // Brings the vault to the front; the session keeps running (notification + the vault's Resume bar).
+    private void ShowVaultKeepingSession()
+    {
+        try
+        {
+            HideSoftKeyboard();
+            var intent = new Intent(this, typeof(MainActivity));
+            intent.AddFlags(ActivityFlags.NewTask | ActivityFlags.ReorderToFront);
+            StartActivity(intent);
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn("Back to Vault failed: " + ex.GetType().Name);
+        }
     }
 
     private void CheckAndShowFirstSessionGuide()
@@ -3072,7 +3274,8 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
         AddGuideItem(card, "🖱 Trackpad: Tap, then slide", "Drag with the left button held");
         AddGuideItem(card, "↔ Slide near Edge", "Pans the zoomed view");
         AddGuideItem(card, "Ctrl Alt Shift Win", "Tap once = next key only (•), twice = locked (🔒), again = off");
-        AddGuideItem(card, "⌨ ☰ Toolbar", "Keyboard, special keys, input mode. Drag its handle sideways to move it");
+        AddGuideItem(card, "⌨ ☰ Toolbar", "Keyboard, special keys (swipe the keys row for Home / End / PgUp / F-keys), input mode. Drag its handle sideways to move it");
+        AddGuideItem(card, "◁ Back", "Disconnect, or Back to Vault with the session kept running");
 
         var btnGotIt = new Button(this)
         {
@@ -3089,7 +3292,7 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
         btnBg.SetShape(ShapeType.Rectangle);
         btnBg.SetCornerRadius(8 * density);
         btnBg.SetColor(Color.Argb(255, 0, 120, 215));
-        btnGotIt.Background = btnBg;
+        btnGotIt.Background = Pressable(btnBg);
         btnGotIt.SetTextColor(Color.White);
         btnGotIt.SetAllCaps(false);
         btnGotIt.Click += (_, _) => DismissGestureGuide();
@@ -3159,10 +3362,13 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
         pb = new ProgressBar(this) { Indeterminate = true };
         tv = new TextView(this)
         {
-            Text = "Connecting to remote workstation...",
+            Text = "Connecting...",
             TextSize = 14
         };
         tv.SetTextColor(Color.White);
+        // Connecting / "Connection lost. Reconnecting (n of 5)..." are spoken when they change.
+        tv.AccessibilityLiveRegion = AccessibilityLiveRegion.Polite;
+        pb.ContentDescription = "Connecting";
         layout.AddView(pb);
         layout.AddView(tv);
         return layout;
@@ -3202,13 +3408,20 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
             _config = null;
         }
 
-        _frameBitmap?.Recycle();
-        _frameBitmap = null;
         _arrowCursorBitmap?.Recycle();
         _arrowCursorBitmap = null;
         _ibeamCursorBitmap?.Recycle();
         _ibeamCursorBitmap = null;
-        _pixelBuffer = null;
+        // Under the render lock: a paint already running on the FreeRDP thread must finish first.
+        lock (_renderLock)
+        {
+            _frameBitmap?.Recycle();
+            _frameBitmap = null;
+            _pixelBuffer?.Dispose();
+            _pixelBuffer = null;
+            _pixelBufferAddress = IntPtr.Zero;
+            _pixelBufferBytes = 0;
+        }
         base.OnDestroy();
     }
 

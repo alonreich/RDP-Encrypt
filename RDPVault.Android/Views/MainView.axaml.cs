@@ -2742,8 +2742,9 @@ public partial class MainView : UserControl
                 catch (OperationCanceledException) { return; }
                 catch (Exception ex)
                 {
+                    AppLog.Warn("Port knock failed: " + ex.GetType().Name + ": " + ex.Message);
                     TxtLaunchSubStatus.Text = "Knock warning";
-                    TxtLaunchStep.Text = $"Knock packet warning: {ex.Message}";
+                    TxtLaunchStep.Text = "The port knock could not be sent. Trying to connect anyway...";
                     await Task.Delay(1000, ct);
                 }
                 finally
@@ -2786,7 +2787,9 @@ public partial class MainView : UserControl
         }
         catch (Exception ex)
         {
-            failureMessage = ex.Message;
+            // Plain language for the panel; the exception goes to the log only.
+            AppLog.Warn("Launch failed: " + ex.GetType().Name + ": " + ex.Message);
+            failureMessage = "The connection could not be started. Check the connection settings, then tap Retry.";
         }
         finally
         {

@@ -257,12 +257,14 @@ set "ANDROID_SDK=%LOCALAPPDATA%\RdpVaultBuildTools\android-sdk"
 set "JAVA_SDK=%LOCALAPPDATA%\RdpVaultBuildTools\jdk"
 if exist "%JAVA_SDK%" set "JAVA_HOME=%JAVA_SDK%"
 
+rem Release signing is read by RDPVault.Android.csproj straight from the environment
+rem (ANDROID_KEYSTORE_*, ANDROID_NEXT_KEYSTORE_*, ANDROID_SIGNING_LINEAGE), so no password is ever
+rem placed on a command line. Load them first, e.g.:  call "%USERPROFILE%\.rdpvault-signing\signing-env.cmd"
 set "KEYSTORE_PARAM="
-if defined ANDROID_KEYSTORE_PATH if exist "%ANDROID_KEYSTORE_PATH%" (
-  set "KEYSTORE_PARAM=-p:AndroidKeyStore=true -p:AndroidSigningKeyStore="%ANDROID_KEYSTORE_PATH%""
-  if defined ANDROID_KEYSTORE_PASS set "KEYSTORE_PARAM=!KEYSTORE_PARAM! -p:AndroidSigningStorePass="%ANDROID_KEYSTORE_PASS%""
-  if defined ANDROID_KEY_ALIAS set "KEYSTORE_PARAM=!KEYSTORE_PARAM! -p:AndroidSigningKeyAlias="%ANDROID_KEY_ALIAS%""
-  if defined ANDROID_KEY_PASS set "KEYSTORE_PARAM=!KEYSTORE_PARAM! -p:AndroidSigningKeyPass="%ANDROID_KEY_PASS%""
+if not defined ANDROID_NEXT_KEYSTORE_PATH (
+  echo ERROR: Android release signing environment not loaded.
+  echo        Run: call "%USERPROFILE%\.rdpvault-signing\signing-env.cmd"
+  exit /b 1
 )
 
 if exist "%OUTPUT_DIR%\RDPVault.apk" del /f /q "%OUTPUT_DIR%\RDPVault.apk" 2>nul

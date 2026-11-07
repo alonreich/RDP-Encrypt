@@ -57,73 +57,58 @@ jobs:
 
       - name: Build and Sign Android APK
         env:
+          # Original (leaked, lineage root) key and the rotated current key + lineage. RDPVault.Android.csproj
+          # reads these from the environment and hands passwords to apksigner as env:NAME only.
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
+          ANDROID_NEXT_KEYSTORE_BASE64: ${{ secrets.ANDROID_NEXT_KEYSTORE_BASE64 }}
+          ANDROID_NEXT_KEYSTORE_PASS: ${{ secrets.ANDROID_NEXT_KEYSTORE_PASS }}
+          ANDROID_NEXT_KEY_ALIAS: ${{ secrets.ANDROID_NEXT_KEY_ALIAS }}
+          ANDROID_SIGNING_LINEAGE_BASE64: ${{ secrets.ANDROID_SIGNING_LINEAGE_BASE64 }}
         run: |
           set -e
-          KEYSTORE_PATH="${RUNNER_TEMP}/rdpvault-signing.keystore"
-          trap 'rm -f "$KEYSTORE_PATH"' EXIT
+          export ANDROID_KEYSTORE_PATH="${RUNNER_TEMP}/rdpvault-signing-v1.keystore"
+          export ANDROID_NEXT_KEYSTORE_PATH="${RUNNER_TEMP}/rdpvault-signing-v2.keystore"
+          export ANDROID_SIGNING_LINEAGE="${RUNNER_TEMP}/rdpvault-signing-lineage.bin"
+          trap 'rm -f "$ANDROID_KEYSTORE_PATH" "$ANDROID_NEXT_KEYSTORE_PATH" "$ANDROID_SIGNING_LINEAGE"' EXIT
 
-          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASS" ]; then
-            echo "Decoding release keystore from GitHub Secrets..."
-            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
-            KEY_ALIAS="${ANDROID_KEY_ALIAS:-rdpvault}"
-            STORE_PASS="$ANDROID_KEYSTORE_PASS"
-            KEY_PASS="${ANDROID_KEY_PASS:-$ANDROID_KEYSTORE_PASS}"
-          else
-            # An APK signed with a throwaway key cannot update installed copies, so never release one.
-            echo "::error::ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASS secrets are not configured; refusing to sign the release APK."
-            exit 1
-          fi
-
-          echo "Publishing Android APK with Release configuration..."
-          dotnet publish RDPVault.Android/RDPVault.Android.csproj -c Release \
-            -p:AndroidPackageFormat=apk \
-            -p:AndroidKeyStore=true \
-            -p:AndroidSigningKeyStore="$KEYSTORE_PATH" \
-            -p:AndroidSigningStorePass="$STORE_PASS" \
-            -p:AndroidSigningKeyAlias="$KEY_ALIAS" \
-            -p:AndroidSigningKeyPass="$KEY_PASS"
-
-          mkdir -p compiled
-
-          SIGNED_APK=$(find RDPVault.Android/bin/Release -type f -name "*-Signed.apk" | head -n 1)
-          if [ -n "$SIGNED_APK" ]; then
-            echo "Found dotnet-signed APK: $SIGNED_APK"
-            cp "$SIGNED_APK" compiled/RDPVault.apk
-          else
-            echo "Finding unsigned APK to align and sign manually..."
-            RAW_APK=$(find RDPVault.Android/bin/Release -type f -name "*.apk" | head -n 1)
-            if [ -z "$RAW_APK" ]; then
-              echo "Error: No APK file produced by dotnet publish!"
+          for v in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASS ANDROID_NEXT_KEYSTORE_BASE64 ANDROID_NEXT_KEYSTORE_PASS ANDROID_SIGNING_LINEAGE_BASE64; do
+            if [ -z "${!v}" ]; then
+              # An APK without the rotated key + lineage either leaves users on the leaked key or cannot
+              # update installed copies, so never release one.
+              echo "::error::Secret $v is not configured; refusing to sign the release APK."
               exit 1
             fi
+          done
 
-            ZIPALIGN=$(find $ANDROID_HOME/build-tools -name zipalign | sort -V | tail -n 1)
-            APKSIGNER=$(find $ANDROID_HOME/build-tools -name apksigner | sort -V | tail -n 1)
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$ANDROID_KEYSTORE_PATH"
+          printf '%s' "$ANDROID_NEXT_KEYSTORE_BASE64" | base64 --decode > "$ANDROID_NEXT_KEYSTORE_PATH"
+          printf '%s' "$ANDROID_SIGNING_LINEAGE_BASE64" | base64 --decode > "$ANDROID_SIGNING_LINEAGE"
+          unset ANDROID_KEYSTORE_BASE64 ANDROID_NEXT_KEYSTORE_BASE64 ANDROID_SIGNING_LINEAGE_BASE64
+          [ -n "$ANDROID_KEY_ALIAS" ] || unset ANDROID_KEY_ALIAS
+          [ -n "$ANDROID_KEY_PASS" ] || unset ANDROID_KEY_PASS
+          [ -n "$ANDROID_NEXT_KEY_ALIAS" ] || unset ANDROID_NEXT_KEY_ALIAS
 
-            echo "Aligning APK with $ZIPALIGN..."
-            $ZIPALIGN -p -f -v 4 "$RAW_APK" compiled/aligned.apk
+          echo "Publishing Android APK with Release configuration (v3 key rotation)..."
+          dotnet publish RDPVault.Android/RDPVault.Android.csproj -c Release -p:AndroidPackageFormat=apk
 
-            echo "Signing APK with $APKSIGNER (v1, v2, v3 schemes)..."
-            ks_env="$STORE_PASS" kp_env="$KEY_PASS" $APKSIGNER sign \
-              --ks "$KEYSTORE_PATH" \
-              --ks-pass env:ks_env \
-              --ks-key-alias "$KEY_ALIAS" \
-              --key-pass env:kp_env \
-              --v1-signing-enabled true \
-              --v2-signing-enabled true \
-              --v3-signing-enabled true \
-              --out compiled/RDPVault.apk \
-              compiled/aligned.apk
+          mkdir -p compiled
+          SIGNED_APK=$(find RDPVault.Android/bin/Release -type f -name "*-Signed.apk" | head -n 1)
+          if [ -z "$SIGNED_APK" ]; then
+            echo "::error::dotnet publish did not produce a signed APK."
+            exit 1
           fi
+          cp "$SIGNED_APK" compiled/RDPVault.apk
 
           APKSIGNER=$(find $ANDROID_HOME/build-tools -name apksigner | sort -V | tail -n 1)
           echo "Verifying final APK signature using $APKSIGNER..."
           $APKSIGNER verify --verbose --print-certs compiled/RDPVault.apk
-          echo "APK Verification SUCCESS: Package is signed and fully valid for installation."
+          echo "Verifying the v3 rotation lineage is embedded..."
+          $APKSIGNER lineage --in compiled/RDPVault.apk --print-certs | grep -q "Signer #2 in lineage" \
+            || { echo "::error::Release APK has no rotation lineage."; exit 1; }
+          echo "APK Verification SUCCESS: signed with the rotated key and lineage."
 
       - name: Upload Android APK Artifact
         uses: actions/upload-artifact@v4

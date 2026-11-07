@@ -166,7 +166,7 @@ RDP_Encrypt\
 │   ├── Rdp\NativeFreeRdp.cs     P/Invoke + FreeRdpSession (connect loop, callbacks, GDI, reconnect)
 │   ├── Rdp\RdpSessionBridge.cs  in-memory hand-off of RdpSessionConfig (password as char[])
 │   ├── Rdp\RdpLauncher.cs       builds RdpSessionConfig from a profile, starts RdpSessionActivity
-│   ├── Rdp\FreeRdpClient.cs     protocol constants / helpers
+│   ├── Rdp\FreeRdpClient.cs     empty placeholder (0 lines, no types)
 │   ├── Net\HostProbe.cs         TCP reachability (dual-stack), private/LAN host check,
 │   │                            WOL-capable network check, directed-broadcast addresses
 │   ├── Platform\AppPrefs.cs     device-local NON-SECRET SharedPreferences
@@ -236,7 +236,8 @@ vault.rdpv (UTF-8 JSON, minified, V=2):
 Payload: { Profiles:[RdpProfile], Settings:VaultSettings, PendingRecoveryCode }
   RdpProfile: Id (Guid "N"), Name, Host, Port 3389, Username, Password (VaultMemoryGuard-protected in
     memory), GatewayHost, FullScreen, Width/Height, ResolutionPreset (InheritGlobal), SmartSizing,
-    UseMultiMon, AllowClipboard true, AllowDrives/Printers/SmartCards false, AllowUnverifiedServer false,
+    UseMultiMon, AllowClipboard true, AllowDrives/Printers/SmartCards false, AllowUnverifiedServer false
+    (derived on save = SuppressCertWarningsOverride Enabled; only disables certificate pinning),
     CertThumbprint (mstsc pin), AndroidCertFingerprint (FreeRDP SHA-256 pin; a different hash),
     Notes, overrides (TriStateOverride InheritGlobal/Enabled/Disabled): SuppressCertWarnings,
     FullScreen, MultiMon, AllowClipboard, SmartSizing;
@@ -380,7 +381,7 @@ ProfileEditorWindow edits a CLONE (ApplyTo(target)); never changes Id; "Discard 
   Cancel/Esc/close when dirty; a failed validation expands Advanced and focuses the field. Fields: name,
   host (no spaces), port 1-65535, permanently masked password, Notes, Advanced (RD Gateway, display mode
   incl. "Use Settings defaults" (index 0, keeps InheritGlobal), overrides, WOL, port knock, local
-  resources, unverified-server bypass).
+  resources).
 SettingsWindow: tabs Security & Unlock / Connection & Display / Maintenance & Privacy. Returns true only
   on Save; Hello / password / Recovery Code actions are labelled "Applies immediately"; "Discard
   changes?" when a Save-able value changed; failed save restores Settings + Policy clones.
@@ -570,9 +571,10 @@ Verified on a device 2026-11-07: rotated-key APK installs over the previous buil
 Open: FreeRDP library preload logs `dlopen failed: library "libwinpr2.so" not found` (non-fatal; the
   session still loads FreeRDP); one attempt failed with 0x20006 (ERRCONNECT_CONNECT_FAILED) before a
   later attempt to the same PC connected.
-Build-verified only: all 2026-11-06 Android session and Windows/Android UI work; 2026-11-07 audit fixes
-  (save gate, durable writes, DPAPI pins, pipe limits). Still need: TalkBack / Narrator, IME insets on
-  API 28-35, partial LockCanvas on real GPUs, freerdp_reconnect against a live host, mstsc probe timing,
+Device-verified 2026-11-07: Android session screen (connect in portrait, desktop renders, touch works).
+Build-verified only: Windows/Android UI work of 2026-11-06 and the 2026-11-07 Windows audit fixes (save
+  gate, durable writes, DPAPI pins, pipe limits). Still need: TalkBack / Narrator, IME insets on API
+  28-35, partial LockCanvas on real GPUs, freerdp_reconnect against a live host, mstsc probe timing,
   200% DPI, two instances on one vault.
 Backlog: no test project (priority: crypto round-trip incl. recovery + TPM seal, V1->V2 migration, .rdp
   generation, TraceCleaner scoping, RecoveryCode round-trip); manage-bde output is localised (non-English

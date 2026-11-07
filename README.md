@@ -96,13 +96,9 @@ Download **[`RDPVault.apk`](https://github.com/dev-user/RDP-Encrypt/releases/lat
 
 When connecting from a high-DPI phone to a Windows PC, Windows may attempt to apply mobile DPI scaling (e.g. 225%), which enlarges fonts and rearranges desktop icons. To ensure your host layout remains completely untouched at native 100% scale (96 DPI), run this once in an elevated PowerShell prompt on the Windows host machine:
 
-<div style="background-color: rgb(35, 35, 35); color: rgb(255, 190, 27); border-radius: 6px; padding: 4px 12px; border-left: 4px solid rgb(255, 190, 27); margin: 6px 0 14px 0;">
-
 ```powershell
 Set-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server\WinStations" -Name "IgnoreClientDesktopScaleFactor" -Value 1 -Type DWord; Set-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp" -Name "IgnoreClientDesktopScaleFactor" -Value 1 -Type DWord
 ```
-
-</div>
 
 ### In-Session Gestures & Navigation
 
@@ -126,33 +122,23 @@ Set-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server\W
 ### Developer Sideloading via ADB (Optional)
 
 If installing from a development PC using bundled ADB:
-<div style="background-color: rgb(35, 35, 35); color: rgb(255, 190, 27); border-radius: 6px; padding: 4px 12px; border-left: 4px solid rgb(255, 190, 27); margin: 6px 0 14px 0;">
-
 ```cmd
 .\adb\adb.exe install -r compiled\RDPVault.apk
 ```
-
-</div>
 
 ---
 
 ### Android Build Prerequisites
 To compile the Android APK from source on Windows:
-<div style="background-color: rgb(35, 35, 35); color: rgb(255, 190, 27); border-radius: 6px; padding: 4px 12px; border-left: 4px solid rgb(255, 190, 27); margin: 6px 0 14px 0;">
-
 ```cmd
 dotnet workload install android
 ```
 
-</div>
-
-<div style="background-color: rgb(35, 35, 35); color: rgb(255, 190, 27); border-radius: 6px; padding: 4px 12px; border-left: 4px solid rgb(255, 190, 27); margin: 6px 0 14px 0;">
+Load the signing environment first (see [Build from source](#build-from-source)), then:
 
 ```cmd
 build-apk.cmd
 ```
-
-</div>
 
 The output package is placed at `compiled\RDPVault.apk`.
 
@@ -160,25 +146,25 @@ The output package is placed at `compiled\RDPVault.apk`.
 
 Requires the .NET 9 SDK on Windows.
 
-Build and replace GitHub release:
-<div style="background-color: rgb(35, 35, 35); color: rgb(255, 190, 27); border-radius: 6px; padding: 4px 12px; border-left: 4px solid rgb(255, 190, 27); margin: 6px 0 14px 0;">
+Release builds are signed with keys kept outside the repository. Load them first in the same
+console (every Release Android build needs this, including `build.cmd`, which builds the APK too
+whenever `%LOCALAPPDATA%\RdpVaultBuildTools\android-sdk` exists):
 
+```cmd
+call "%USERPROFILE%\.rdpvault-signing\signing-env.cmd"
+```
+
+Build and replace GitHub release:
 ```cmd
 build.cmd
 ```
 
-</div>
-
 Build only (clean and publish locally without touching GitHub releases):
-<div style="background-color: rgb(35, 35, 35); color: rgb(255, 190, 27); border-radius: 6px; padding: 4px 12px; border-left: 4px solid rgb(255, 190, 27); margin: 6px 0 14px 0;">
-
 ```cmd
 build.cmd --no-publish
 ```
 
-</div>
-
-The build outputs are `compiled\RDPVault.exe` (Windows desktop) and `compiled\RDPVault.apk` (Android mobile). The automated CI pipeline builds both artifacts on every release commit, tagging `vYYYY.MM.DD` with both assets attached.
+The build outputs are `compiled\RDPVault.exe` (Windows desktop) and `compiled\RDPVault.apk` (Android mobile). The CI pipeline runs on every push to `main` (or `master`): it builds both artifacts and deletes and recreates that day's release `vYYYY.MM.DD` with both assets attached, so pushing `main` publishes a release.
 
 ## Technical summary
 

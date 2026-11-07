@@ -73,6 +73,8 @@ RDP_Encrypt\
 │   │   ├── RdpSessionBridge.cs   (In-memory credential bridge & zero-wiping)
 │   │   ├── FreeRdpClient.cs      (Protocol constants and helpers)
 │   │   └── RdpLauncher.cs        (Session launcher passing secure memory)
+│   ├── Net\
+│   │   └── HostProbe.cs          (TCP reachability, LAN/WAN check, WOL-capable network)
 │   ├── Platform\
 │   │   ├── AppPrefs.cs           (SharedPreferences persistence & setting keys)
 │   │   └── AppLog.cs             (Rolling diagnostic in-memory log)
@@ -96,7 +98,11 @@ RDP_Encrypt\
 ### Local Build Requirements
 To compile the APK locally:
 1. Run `dotnet workload install android`
-2. Run `.\build-apk.cmd`
+2. Load the release signing environment (keys live outside the repository; Release builds fail without it):
+   `call "%USERPROFILE%\.rdpvault-signing\signing-env.cmd"`
+3. Run `.\build-apk.cmd`
+
+Signing uses APK Signature Scheme v3 key rotation; see `project_structure.txt` SECTION 2.
 
 ---
 
@@ -127,7 +133,7 @@ To compile the APK locally:
 
 > Where this section disagrees with sections 1–4, **this section is correct**. Sections 2.1
 > and 2.2 in particular described intent rather than shipped behaviour; see 5.2 and 5.4.
-> The authoritative, numbered record lives in `project_structure.txt` **SECTION 19**.
+> The authoritative, numbered record lives in `project_structure.txt` **SECTION 9** (current behaviour).
 
 ### 5.1 Stored remote passwords are deliberately unviewable outside the profile editor
 
@@ -136,12 +142,12 @@ To compile the APK locally:
 - A connection password can be entered and changed **only while editing that connection**
   (`PanelProfileEditor`). It is never revealed: since 2026-10-31 every password field,
   including this one, stays permanently masked (`SetupPasswordToggle` hides all eye toggles;
-  `project_structure.txt` SECTIONS 33.B.2 and 34).
+  `project_structure.txt` SECTION 9).
 - Nowhere else may a stored password be shown, copied, exported, logged or placed on the
   clipboard — not on connection cards, not in the launch overlay, not in Settings, not in a
   notification, not in logcat. There is no "copy password" control anywhere in the app.
-- The only automated path out of the vault is `RdpAutoTypeService`, which holds the
-  credential in volatile memory for at most 45 seconds and wipes it on injection.
+- The only path out of the vault is the embedded FreeRDP engine: the password is copied into
+  FreeRDP's in-memory sign-in settings and the managed copy is zeroed (`project_structure.txt` SECTION 9).
 
 Rationale: once a password is set there is no routine reason to look at it, and every
 viewing surface is another place it can leak — a shoulder, a screenshot, a screen recorder,
@@ -235,31 +241,8 @@ now declares no types at all; do not reintroduce P/Invoke bindings there.
 | Opening Settings silently rewrote the user's scaling setting | `_suppressSettingsSave` guards population; settings are written only on real input |
 | Fixed `Height="44"`, 10–11px labels | `MinHeight`, 12px floor, wrapping labels, `ConfigChanges.FontScale` |
 
-### 5.7 Build status — built and verified (2026-09-22)
-
-Built with .NET SDK 9.0.318 + android workload 35.0.105, JDK 21, Android SDK platform 35 /
-build-tools 35.0.0. **0 errors, 0 C# warnings.** Avalonia XAML compiles, which proves all
-178 named controls in `MainView.axaml` resolve against the code-behind. Every AndroidX
-binding flagged as risky in the previous revision compiles as written.
-
-Artifact: `compiled\RDPVault.apk`, 41 MiB, versionCode 2 / versionName 1.2.0,
-SHA-256 `233d609d10ac3999ab48d3e73754a18de072c392724f21849108cb114ac7b3dc`.
-apksigner reports v1 + v2 + v3 all valid, `zipalign -c 4` OK, ABIs arm64-v8a /
-armeabi-v7a / x86_64. Merged manifest verified: minSdk 28, target 35, FileProvider
-authority, `connectedDevice` foreground service type, accessibility service intent-filter,
-`allowBackup=false`, and `configChanges` `0x40001F80` (including `fontScale`).
-
-Three defects the build caught, all fixed and in the shipped APK:
-
-| # | Fix |
-|---|---|
-| B1 | `CS0104` — `OperationCanceledException` was ambiguous between `Android.OS` and `System` in `RdpSessionService.cs` (the file has `using Android.OS;`). Now fully qualified. The only hard error in the revision. |
-| B2 | `CS8602` — `NotificationManagerCompat.From()` is annotated nullable; `?.Notify` / `?.Cancel` in `RdpSessionService.cs` and `RdpAutoTypeService.cs`. |
-| B3 | `data_extraction_rules.xml` used domain `shared_pref`; the correct Android spelling is **`sharedpref`**. aapt accepts the wrong one silently and it only misbehaves at runtime on API 31+. |
-
-**Not published.** The build host has no linked GitHub account (403 on
-`dev-user/RDP-Encrypt`), so the release asset must be uploaded from the dev machine:
-`build-apk.cmd --publish`, or `gh release upload <tag> compiled\RDPVault.apk --clobber`.
+### 5.7 Build status
+1.2.0 build record removed (it described an ABI set, manifest entries and an accessibility service that no longer exist); see git history.
 
 ### 5.8 Regressions to never reintroduce
 
@@ -278,7 +261,7 @@ Three defects the build caught, all fixed and in the shipped APK:
 
 ## 6. September 2026 Audit (Release 1.2.0 — Post-Audit Hardening)
 
-Authoritative implementation details recorded in `project_structure.txt` **SECTIONS 22, 23 & 24**.
+Authoritative implementation details recorded in `project_structure.txt` **SECTION 7**.
 
 ### 6.1 Stealth Port Knocking & Perimeter Firewall Inversion (`IcmpKnock.cs`)
 - **Pipeline Inversion**: Port Knocking runs **first**, dynamically adding the mobile client source IP to the router's whitelist address list (e.g. MikroTik `action=add-src-to-address-list address-list=[REDACTED-LIST]`) before any Wake-on-LAN packets or RDP reachability probes are dispatched.
@@ -291,14 +274,11 @@ Authoritative implementation details recorded in `project_structure.txt` **SECTI
 - **Multi-Port Dispatch**: Sends magic packets (6x `0xFF` + 16x MAC address) across WOL port 9, echo port 7, and custom RDP ports.
 - **Unrestricted Mobile WOL**: Cellular data checks no longer abort WAN WOL magic packet delivery.
 
-### 6.3 Accessibility Service Deprecation & Purge
-> **SUPERSEDED IN 2.0.0 (see Section 7)**: RdpAutoTypeService, accessibility service configurations, and ADB rebind requirements were completely purged in release 2.0.0. All credential injection and session rendering are handled natively in-process by the embedded FreeRDP engine without elevated Android permissions.
-
 ---
 
 ## 7. Release 2.0.0 — Embedded FreeRDP Engine Architecture (October 2026)
 
-Authoritative implementation details recorded in `project_structure.txt` **SECTION 30**.
+Authoritative implementation details recorded in `project_structure.txt` **SECTION 9**.
 
 ### 7.1 Deprecation & Purge of External Handoff & Accessibility Auto-Type
 - **Architectural Motivation**:
@@ -349,5 +329,4 @@ Authoritative implementation details recorded in `project_structure.txt` **SECTI
 - **Session Continuity**:
   - Full sensor rotation (`ScreenOrientation.Sensor`), adapting seamlessly without dropping active sessions.
   - Bound `RdpSessionService` tracks connection status in foreground notification.
-
 

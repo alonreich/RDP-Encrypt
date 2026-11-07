@@ -2231,20 +2231,32 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
 
     private void ExpandTopBar()
     {
+        ShowTopBar();
+        ScheduleCollapseTimer();
+    }
+
+    // Makes the toolbar visible WITHOUT touching the collapse timer. The portrait-letterbox branches of
+    // ScheduleCollapseTimer / CollapseTopBar must use this: calling ExpandTopBar there recursed forever
+    // (ExpandTopBar -> ScheduleCollapseTimer -> ExpandTopBar ...), posting a new runnable on every lap.
+    // In portrait that froze the session screen on black right after connecting (ANR, ~46,000 JNI global
+    // references from the queued runnables, back-to-back full GCs).
+    private void ShowTopBar()
+    {
         if (_topBar == null || _collapsedHandle == null || _topContainer == null) return;
+        bool wasVisible = _topBar.Visibility == ViewStates.Visible;
         _topBar.Visibility = ViewStates.Visible;
         _collapsedHandle.Visibility = ViewStates.Gone;
+        if (wasVisible) return;
         var container = _topContainer;
         var bar = _topBar;
         container.Post(() => container.TranslationX = ClampToolbarOffset(_toolbarPreferredTx, bar.Width));
-        ScheduleCollapseTimer();
     }
 
     private void CollapseTopBar()
     {
         if (IsPortraitLetterboxed())
         {
-            ExpandTopBar();
+            ShowTopBar();
             return;
         }
         if (_topBar == null || _collapsedHandle == null || _topContainer == null) return;
@@ -2282,7 +2294,8 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
         _collapseHandler.RemoveCallbacks(_collapseRunnable);
         if (IsPortraitLetterboxed())
         {
-            ExpandTopBar();
+            // Portrait: the toolbar stays open (there is room above the letterboxed desktop).
+            ShowTopBar();
             return;
         }
         if (_imeHeight > 0 || (_keyboardAssistantBar != null && _keyboardAssistantBar.Visibility == ViewStates.Visible) || _isRightClickArmed) return;

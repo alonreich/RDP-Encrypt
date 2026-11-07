@@ -546,6 +546,8 @@ Regressions:
   - Removing FLAG_SECURE without the user's opt-out; overwriting vault.rdpv with unparsed bytes or
     without the atomic writer.
   - Dynamic resolution (MS-RDPEDISP) on Android; windowFullscreen on the session theme.
+  - Calling ExpandTopBar() (which re-arms the collapse timer) from ScheduleCollapseTimer() or
+    CollapseTopBar(): use ShowTopBar() there (infinite recursion -> portrait session freeze).
   - An edge scroll strip or a floating keyboard bubble in the session (they cover remote scrollbars and
     the tray); keyboard auto-open on I-beam by default.
   - Listing lib\*.so as AndroidNativeLibrary items; changing FreeRDP struct offsets without re-checking
@@ -556,13 +558,18 @@ Regressions:
 --------------------------------------------------------------------------------
 SECTION 12 — KNOWN GAPS & VERIFICATION STATUS
 --------------------------------------------------------------------------------
-OPEN DEFECT (2026-11-07): the first on-device test of the post-release Android session code (rotated
-  build) froze on the black screen right after sign-in and Android closed it (ANR: main thread waiting
-  on _renderLock inside RdpSessionActivity.OnSurfaceTextureAvailable while the .NET runtime was stalled
-  in a garbage collection). Not caused by the native-library removal (control APK identical). Prime
-  suspects: the 2026-11-06 render-path changes (dirty-region painting, frame copy under _renderLock,
-  new GDI offsets). Under investigation; do not release Android from main until fixed.
-Verified on a device 2026-11-07: rotated-key APK installs over the previous build in place.
+FIXED 2026-11-07 (shipped in v2026.10.31 and every build since): connecting with the phone in PORTRAIT
+  froze the session screen on black and Android killed the app. ScheduleCollapseTimer() called
+  ExpandTopBar() when IsPortraitLetterboxed(), and ExpandTopBar() posted a runnable and called
+  ScheduleCollapseTimer() again — infinite recursion inside OnSurfaceTextureAvailable. ~46,000 queued
+  runnables (JNI global references) then forced back-to-back full GCs (ANR). Fix: ShowTopBar() makes the
+  toolbar visible without touching the timer; both letterbox branches use it. Found with a scratch
+  diagnostic build (main-looper message log + main-thread stack sampler + GREF ticker).
+Verified on a device 2026-11-07: rotated-key APK installs over the previous build in place; the toolbar
+  fix connects in portrait with no ANR / forced GC / crash.
+Open: FreeRDP library preload logs `dlopen failed: library "libwinpr2.so" not found` (non-fatal; the
+  session still loads FreeRDP); one attempt failed with 0x20006 (ERRCONNECT_CONNECT_FAILED) before a
+  later attempt to the same PC connected.
 Build-verified only: all 2026-11-06 Android session and Windows/Android UI work; 2026-11-07 audit fixes
   (save gate, durable writes, DPAPI pins, pipe limits). Still need: TalkBack / Narrator, IME insets on
   API 28-35, partial LockCanvas on real GPUs, freerdp_reconnect against a live host, mstsc probe timing,

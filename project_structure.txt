@@ -2,7 +2,7 @@
 PROJECT_STRUCTURE.TXT  —  RDP VAULT
 SOURCE OF TRUTH & GUIDANCE FOR ANY AI AGENT (OR HUMAN) WORKING ON THIS PROJECT
 ================================================================================
-Last updated : 2026-11-06
+Last updated : 2026-11-07
 Version      : 2026.10.31  (Windows 1.1.0, Android companion 2.0.0 Embedded FreeRDP Engine)
 Status       : Windows: production release, compiled and tested with .NET 9 SDK on Windows 10/11 x64.
                SHA-256 (compiled\RDPVault.exe): 2cc35ed62295c0d929f3b0be8b5804a44282617f5a7c54a94f3c6a927df00f48
@@ -130,8 +130,9 @@ Native Engine   : Embedded FreeRDP 2.x/3.x native libraries (libfreerdp.so, libf
                   libfreerdp-android.so, libwinpr.so, libcrypto.so, libssl.so, libc++_shared.so,
                   libavcodec.so, libavutil.so, libswscale.so) targeting arm64-v8a and x86_64.
 Output type     : Android Application Package (compiled\RDPVault.apk).
-Signing         : RSA-2048 production keystore (keystore.jks), 4-byte zipaligned,
-                  APK Signature Schemes v1, v2, v3 via apksigner.
+Signing         : RSA-2048 production keystore supplied ONLY via ANDROID_KEYSTORE_PATH / ANDROID_KEYSTORE_PASS
+                  (/ ANDROID_KEY_ALIAS / ANDROID_KEY_PASS) or CI secrets; never in the repository (SECTION 41).
+                  4-byte zipaligned, APK Signature Schemes v1, v2, v3 via apksigner.
 
 Android APIs & Architecture:
   - Android Keystore & StrongBox Keymaster (Hardware Security Module / ARM TrustZone TEE).
@@ -208,7 +209,7 @@ RDP_Encrypt\                       (repository root)
 │   ├── App.axaml / .cs            SingleView mobile startup initialization.
 │   ├── Directory.Build.targets    Package and asset build configuration.
 │   ├── RDPVault.Android.csproj    Includes native .so libraries for arm64-v8a and x86_64.
-│   ├── keystore.jks  RSA-2048 production release keystore.
+│   ├── (no keystore)              Signing keys live outside the repo; see SECTION 41.
 │   ├── Activities\
 │   │   └── RdpSessionActivity.cs  Embedded FreeRDP session UI: TextureView rendering, virtual trackpad,
 │   │                              direct touch, pinch-zoom/pan, two-finger scroll, keys bar, IME input.
@@ -253,6 +254,7 @@ RDP_Encrypt\                       (repository root)
     ├── SystemPromptFocus.cs       Forces the OS Hello prompt to the foreground.
     ├── UnlockThrottle.cs          Exponential delay and failure cooldown coordination.
     ├── SecurityEnforcer.cs        Throttling, self-destruct, BitLocker status.
+    ├── LocalDataProtection.cs     DPAPI (CurrentUser) wrapper for pending_certs.dat + endpoint digest.
     ├── TraceCleaner.cs            Scoped residue deletion, SweepReport telemetry,
     │                              preserves %TEMP%\.net\RDPVault runtime assemblies.
     ├── IcmpKnock.cs               ICMP custom signature, TCP SYN and HTTP port knocking engine.
@@ -1078,7 +1080,7 @@ A parallel mobile software distribution branch sharing the identical cryptograph
     - build-apk.cmd mirrors build.cmd, validating the .NET Android workload, building RDPVault.Android,
       and outputting compiled\RDPVault.apk.
     - Release APKs are cryptographically signed using a dedicated RSA-2048 production keystore
-      (keystore.jks), zip-aligned to 4-byte boundaries, and signed with APK Signature Schemes
+      (supplied via ANDROID_KEYSTORE_PATH; see SECTION 41), zip-aligned to 4-byte boundaries, and signed with APK Signature Schemes
       v1 (JAR), v2 (APK Signature Scheme v2), and v3 (APK Signature Scheme v3).
     - App Drawer Icon Fix: Removed duplicate <activity> and <service> tags from AndroidManifest.xml,
       standardizing on [Activity(Name = "com.rdpvault.app.MainActivity", MainLauncher = true)] in C#.
@@ -2731,6 +2733,42 @@ Windows + Android); not yet exercised with Narrator / TalkBack, on a phone, or a
      The countdown is announced once, not every second.
   Coverage gap: Narrator / TalkBack output, live mstsc probe timing, pressed-state rendering, 200% DPI,
   second instance on the same vault, and the Android main view with large fonts still need runtime checks.
+
+--------------------------------------------------------------------------------
+SECTION 41 — 2026-11-07 PRE-SHIP ARCHITECTURAL / SECURITY ENHANCEMENTS (6 ITEMS)
+--------------------------------------------------------------------------------
+  Supersedes every earlier statement it contradicts. Build-verified only (Windows Debug, Android
+  Debug, Release signing gate); not yet exercised on a phone.
+  1. Signing secrets: keystore.jks is no longer tracked (git rm --cached; the local file
+     is kept and *.keystore stays git-ignored) and the hardcoded store/key password fallback is gone
+     from RDPVault.Android.csproj. Release builds take the keystore and passwords only from
+     ANDROID_KEYSTORE_PATH / ANDROID_KEYSTORE_PASS / ANDROID_KEY_ALIAS (default "rdpvault") /
+     ANDROID_KEY_PASS (default = store password); target RdpVaultRequireReleaseSigning fails the build
+     otherwise. CI no longer falls back to an ephemeral key; missing secrets fail the release job.
+     The old key and password remain in git history and MUST be treated as compromised (rotate with
+     APK Signature Scheme v3 proof-of-rotation, then purge history).
+  2. Master-key race: VaultCrypto.Save holds SaveLock for the whole mutate-seal-write cycle and seals
+     with a private copy of the master key (an all-zero copy aborts the save). SessionManager has a
+     _gate monitor around unlock, Save, ChangePassword, Recovery Code, Hello seal and Lock/Dispose,
+     so a lock can never wipe the key or payload under a running save. The auto-lock tick uses
+     Monitor.TryEnter and retries next second instead of blocking the UI thread.
+  3. Android Argon2id off the UI thread: change password, recovery reset and Recovery Code regenerate
+     run through MainView.RunVaultSaveAsync (Task.Run). LockVault during such a save detaches the key
+     and payload and wipes them when the save finishes (_deferredWipes); _lockGeneration stops the
+     flow from re-populating state after a lock. A Recovery Code produced while locked stays pending
+     inside the vault (retainRecoveryUntilAcknowledged).
+  4. Durable writes: VaultCrypto.WriteBytesAtomic writes the temp file with FileOptions.WriteThrough +
+     Flush(true) before File.Move over the original; the .bak copy is flushed too. Android import and
+     restore use it (no more direct WriteAllBytesAsync over vault.rdpv) and read picked files through
+     ReadBoundedAsync, capped at VaultValidation.MaxFileBytes (16 MB).
+  5. pending_certs.dat: encrypted with Windows DPAPI CurrentUser + entropy (LocalDataProtection.cs),
+     replacing the AES key derived from MachineName|UserDomainName|UserName. Endpoints are stored as
+     SHA-256 digests (ExpectedEndpointDigest), never as host names. Old-format files are discarded.
+     VaultCrypto.ProtectLocalData / UnprotectLocalData were removed.
+  6. Single-instance pipe: at most 4 server instances, 1 KiB message cap, 2 s read deadline, loop
+     cancelled on Dispose. Pipe messages no longer call Touch() (cannot hold auto-lock off), LAUNCH
+     accepts only an exact 32-hex profile id (no name/host matching) and is rate-limited to one per 2 s.
+     One-click shortcut launch is kept (no confirmation prompt) by design.
 
 --------------------------------------------------------------------------------
 END OF FILE — keep synchronized with the code.

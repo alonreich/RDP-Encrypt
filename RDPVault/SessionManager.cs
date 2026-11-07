@@ -26,6 +26,12 @@ public sealed class SessionManager : IDisposable
 
     public bool UnlockedViaRecovery { get; private set; }
 
+    // Guards File / Master / Payload. Every save, password change and seal edit runs under it, and
+    // Lock / Dispose take it before zeroing the master key and clearing the payload, so a key wipe can
+    // never land in the middle of a background save (which would persist a zeroed key or blanked
+    // passwords). Monitor is re-entrant, so nested saves on the same thread are fine.
+    private readonly object _gate = new();
+
     private DispatcherTimer? _lockTimer;
     private DispatcherTimer? _usbTimer;
     private DateTime _lastActivity = DateTime.UtcNow;
@@ -172,6 +178,11 @@ public sealed class SessionManager : IDisposable
 
     public void UnlockWithPassword(string password)
     {
+        lock (_gate) UnlockWithPasswordCore(password);
+    }
+
+    private void UnlockWithPasswordCore(string password)
+    {
         LoadFile();
 
         TimeSpan cooldown = SecurityEnforcer.CooldownRemaining(File!);
@@ -196,6 +207,11 @@ public sealed class SessionManager : IDisposable
     }
 
     public bool UnlockWithRecoveryCode(string typedCode)
+    {
+        lock (_gate) return UnlockWithRecoveryCodeCore(typedCode);
+    }
+
+    private bool UnlockWithRecoveryCodeCore(string typedCode)
     {
         LoadFile();
 
@@ -265,10 +281,13 @@ public sealed class SessionManager : IDisposable
 
         if (master == null || payload == null) return false;
 
-        Master = master;
-        Payload = payload;
-        UnlockedViaRecovery = false;
-        SecurityEnforcer.ClearFailures(File, VaultPath);
+        lock (_gate)
+        {
+            Master = master;
+            Payload = payload;
+            UnlockedViaRecovery = false;
+            SecurityEnforcer.ClearFailures(File, VaultPath);
+        }
         AfterUnlock();
         return true;
     }
@@ -343,11 +362,14 @@ public sealed class SessionManager : IDisposable
 
     public void Save(string? newPassword = null)
     {
-        if (File == null || Master == null || Payload == null)
-            throw new InvalidOperationException("The vault is locked - unlock it before saving changes.");
+        lock (_gate)
+        {
+            if (File == null || Master == null || Payload == null)
+                throw new InvalidOperationException("The vault is locked - unlock it before saving changes.");
 
-        VaultCrypto.Save(File, Master, Payload, VaultPath, newPassword);
-        ApplySweepConfig();
+            VaultCrypto.Save(File, Master, Payload, VaultPath, newPassword);
+            ApplySweepConfig();
+        }
     }
 
     public bool TrySave(out string? error)
@@ -358,25 +380,36 @@ public sealed class SessionManager : IDisposable
 
     public string RegenerateRecoveryCode()
     {
-        if (File == null || Master == null || Payload == null)
-            throw new InvalidOperationException("The vault is locked.");
+        lock (_gate)
+        {
+            if (File == null || Master == null || Payload == null)
+                throw new InvalidOperationException("The vault is locked.");
 
-        string? code = null;
-        VaultCrypto.Save(File, Master, Payload, VaultPath,
-                         regenerateRecovery: true, recoveryCodeOut: c => code = c, retainRecoveryUntilAcknowledged: true);
-        return code ?? throw new InvalidOperationException("Could not generate a Recovery Code.");
+            string? code = null;
+            VaultCrypto.Save(File, Master, Payload, VaultPath,
+                             regenerateRecovery: true, recoveryCodeOut: c => code = c, retainRecoveryUntilAcknowledged: true);
+            return code ?? throw new InvalidOperationException("Could not generate a Recovery Code.");
+        }
     }
 
     public bool HasRecoveryCode => File?.Recovery != null;
 
     public void AcknowledgeRecoveryCode()
     {
-        if (Payload == null || string.IsNullOrEmpty(Payload.PendingRecoveryCode)) return;
-        Payload.PendingRecoveryCode = "";
-        TrySave(out _);
+        lock (_gate)
+        {
+            if (Payload == null || string.IsNullOrEmpty(Payload.PendingRecoveryCode)) return;
+            Payload.PendingRecoveryCode = "";
+            TrySave(out _);
+        }
     }
 
     public void ChangePassword(string? oldPassword, string newPassword)
+    {
+        lock (_gate) ChangePasswordCore(oldPassword, newPassword);
+    }
+
+    private void ChangePasswordCore(string? oldPassword, string newPassword)
     {
         if (File == null || Master == null || Payload == null)
             throw new InvalidOperationException("The vault is locked.");
@@ -404,6 +437,11 @@ public sealed class SessionManager : IDisposable
 
 
     public void Lock(bool killSessions)
+    {
+        lock (_gate) LockCore(killSessions);
+    }
+
+    private void LockCore(bool killSessions)
     {
         bool deep = Payload?.Settings.DeepSweep == true;
 
@@ -441,7 +479,13 @@ public sealed class SessionManager : IDisposable
     private void CheckAutoLock()
     {
         if (!IsUnlocked || Payload == null || AutoLockDisabled) return;
-        if (IdleRemaining() == TimeSpan.Zero) Lock(killSessions: false);
+        if (IdleRemaining() != TimeSpan.Zero) return;
+
+        // Never block the UI thread behind a save (a password change holds the gate through Argon2);
+        // the 1 s timer simply retries once it is released.
+        if (!Monitor.TryEnter(_gate)) return;
+        try { if (IsUnlocked) LockCore(killSessions: false); }
+        finally { Monitor.Exit(_gate); }
     }
 
     private void CheckUsbStillPresent()
@@ -487,6 +531,19 @@ public sealed class SessionManager : IDisposable
 
         try
         {
+            lock (_gate) return SealHelloLocked(keyId, signature);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(signature);
+        }
+    }
+
+    private HelloEnrollResult SealHelloLocked(string keyId, byte[] signature)
+    {
+        // Re-checked under the gate: the vault may have locked while the Hello prompt was open.
+        if (File == null || Master == null || Payload == null) return HelloEnrollResult.NotSupported;
+        {
             var seal = VaultCrypto.SealTpm(Master, keyId, signature, File);
 
             byte[]? proof = VaultCrypto.UnsealTpm(File, seal, signature);
@@ -498,41 +555,64 @@ public sealed class SessionManager : IDisposable
             VaultCrypto.Save(File, Master, Payload, VaultPath, newSeals: seals);
             return HelloEnrollResult.Success;
         }
-        finally
-        {
-            CryptographicOperations.ZeroMemory(signature);
-        }
     }
 
     public void DisableHelloSeal()
     {
-        if (File == null || Master == null || Payload == null)
-            throw new InvalidOperationException("The vault is locked.");
-        string id = VaultCrypto.CurrentMachineId();
-        var seals = File.Seals.Where(s => s.MachineId != id).ToList();
-        VaultCrypto.Save(File, Master, Payload, VaultPath, newSeals: seals);
+        lock (_gate)
+        {
+            if (File == null || Master == null || Payload == null)
+                throw new InvalidOperationException("The vault is locked.");
+            string id = VaultCrypto.CurrentMachineId();
+            var seals = File.Seals.Where(s => s.MachineId != id).ToList();
+            VaultCrypto.Save(File, Master, Payload, VaultPath, newSeals: seals);
+        }
     }
 
+
+    // Single-instance IPC: a second RDPVault.exe forwards "SHOW" or "LAUNCH:<profileId>" and exits.
+    // Bounded on every axis so a local client cannot pin handles, memory or threads: few instances,
+    // a 1 KiB message cap, a 2 s read deadline, and cancellation on exit. IPC never counts as user
+    // activity (it must not hold the auto-lock off) and can only launch by exact profile id.
+    private const int MaxPipeInstances = 4;
+    private const int MaxPipeMessageBytes = 1024;
+    private static readonly TimeSpan PipeReadTimeout = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan MinPipeLaunchInterval = TimeSpan.FromSeconds(2);
+    private readonly CancellationTokenSource _pipeCts = new();
+    private long _lastPipeLaunchTicks;
 
     private async Task PipeLoop()
     {
         while (!_exiting)
         {
+            NamedPipeServerStream? server = null;
             try
             {
-                var server = new NamedPipeServerStream(
+                server = new NamedPipeServerStream(
                     Program.ShowPipeName,
                     PipeDirection.In,
-                    NamedPipeServerStream.MaxAllowedServerInstances,
+                    MaxPipeInstances,
                     PipeTransmissionMode.Byte,
                     PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
 
-                await server.WaitForConnectionAsync();
-                _ = Task.Run(() => HandlePipeClientAsync(server));
+                await server.WaitForConnectionAsync(_pipeCts.Token);
+                var connected = server;
+                server = null;
+                _ = Task.Run(() => HandlePipeClientAsync(connected));
+            }
+            catch (OperationCanceledException)
+            {
+                break;
             }
             catch
             {
-                if (!_exiting) await Task.Delay(200);
+                // All instances busy (IOException) or a transient pipe error: back off and retry.
+                try { if (!_exiting) await Task.Delay(200, _pipeCts.Token); }
+                catch (OperationCanceledException) { break; }
+            }
+            finally
+            {
+                server?.Dispose();
             }
         }
     }
@@ -543,34 +623,58 @@ public sealed class SessionManager : IDisposable
         {
             try
             {
-                using var r = new StreamReader(server);
-                string msg = (await r.ReadToEndAsync() ?? "").Trim();
+                using var cts = CancellationTokenSource.CreateLinkedTokenSource(_pipeCts.Token);
+                cts.CancelAfter(PipeReadTimeout);
 
-                Touch();
+                byte[] buffer = new byte[MaxPipeMessageBytes + 1];
+                int total = 0;
+                while (total < buffer.Length)
+                {
+                    int read = await server.ReadAsync(buffer.AsMemory(total), cts.Token);
+                    if (read == 0) break;
+                    total += read;
+                }
+                if (total > MaxPipeMessageBytes) return;
+
+                string msg = System.Text.Encoding.UTF8.GetString(buffer, 0, total).Trim();
+
                 if (msg.StartsWith("LAUNCH:", StringComparison.Ordinal))
                 {
-                    string target = msg.Substring(7);
-                    if (!IsUnlocked || Payload == null)
+                    string target = NormalizeProfileId(msg.Substring(7));
+                    if (target.Length == 0) { OnUi(() => ShowRequested?.Invoke()); return; }
+
+                    long now = DateTime.UtcNow.Ticks;
+                    long last = Interlocked.Exchange(ref _lastPipeLaunchTicks, now);
+                    if (now - last < MinPipeLaunchInterval.Ticks) return;
+
+                    RdpProfile? p = null;
+                    bool unlocked;
+                    lock (_gate)
+                    {
+                        unlocked = IsUnlocked && Payload != null;
+                        if (unlocked)
+                            p = Payload!.Profiles.FirstOrDefault(x =>
+                                string.Equals(NormalizeProfileId(x.Id ?? ""), target, StringComparison.OrdinalIgnoreCase));
+                        else
+                            PendingLaunchId = target;
+                    }
+
+                    if (!unlocked)
                     {
                         OnUi(() => ShowRequested?.Invoke());
                     }
-
-                    if (IsUnlocked && Payload != null)
+                    else if (p != null)
                     {
-                        var p = FindProfile(target);
-                        if (p != null)
-                        {
-                            if (LaunchRequested != null) OnUi(() => LaunchRequested.Invoke(p, true));
-                            else OnUi(() => RdpLauncher.Launch(p));
-                        }
-                        else OnUi(() => Notice?.Invoke("That shortcut points at a profile that no longer exists."));
+                        var profile = p;
+                        if (LaunchRequested != null) OnUi(() => LaunchRequested.Invoke(profile, true));
+                        else OnUi(() => RdpLauncher.Launch(profile));
                     }
                     else
                     {
-                        PendingLaunchId = target;
+                        OnUi(() => Notice?.Invoke("That shortcut points at a profile that no longer exists."));
                     }
                 }
-                else
+                else if (msg == "SHOW" || msg.Length == 0)
                 {
                     OnUi(() => ShowRequested?.Invoke());
                 }
@@ -579,19 +683,33 @@ public sealed class SessionManager : IDisposable
         }
     }
 
+    // Profile ids are 32 hex digits (Guid "N"); a dashed Guid is accepted too. Anything else is rejected.
+    private static string NormalizeProfileId(string value)
+    {
+        string v = value.Trim().Trim('"', '\'').Replace("-", "");
+        if (v.Length != 32) return "";
+        foreach (char c in v) if (!Uri.IsHexDigit(c)) return "";
+        return v;
+    }
+
     public void Dispose()
     {
         if (_exiting) return;
         _exiting = true;
+        try { _pipeCts.Cancel(); } catch { }
 
         RdpLauncher.SnapshotActiveCertPins();
 
-        bool deep = Payload?.Settings.DeepSweep == true;
-        if (Master != null) CryptographicOperations.ZeroMemory(Master);
-        Master = null;
-        Payload?.ClearSensitiveMemory();
-        Payload = null;
-        UnlockedViaRecovery = false;
+        bool deep;
+        lock (_gate)
+        {
+            deep = Payload?.Settings.DeepSweep == true;
+            if (Master != null) CryptographicOperations.ZeroMemory(Master);
+            Master = null;
+            Payload?.ClearSensitiveMemory();
+            Payload = null;
+            UnlockedViaRecovery = false;
+        }
 
         OnUi(() =>
         {

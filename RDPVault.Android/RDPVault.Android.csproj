@@ -29,26 +29,27 @@
     <NoWarn>$(NoWarn);CA1422;CA1416;CS0067;CS0414</NoWarn>
   </PropertyGroup>
 
-  <!-- Release signing: driven by external environment / MSBuild properties if provided,
-       or falls back to the project's keystore.jks so public APK updates preserve identity. -->
+  <!-- Release signing comes ONLY from the environment / MSBuild properties (CI: GitHub Secrets).
+       ANDROID_KEYSTORE_PATH  path to the keystore (kept OUTSIDE the repository; *.keystore is git-ignored)
+       ANDROID_KEYSTORE_PASS  store password            ANDROID_KEY_PASS  key password (defaults to store password)
+       ANDROID_KEY_ALIAS      key alias (defaults to "rdpvault")
+       No password, alias or keystore is ever hardcoded here; a Release build without them fails. -->
   <PropertyGroup Condition="'$(Configuration)' == 'Release' and '$(ANDROID_KEYSTORE_PATH)' != '' and Exists('$(ANDROID_KEYSTORE_PATH)')">
     <AndroidKeyStore>true</AndroidKeyStore>
     <AndroidSigningKeyStore>$(ANDROID_KEYSTORE_PATH)</AndroidSigningKeyStore>
     <AndroidSigningStorePass>$(ANDROID_KEYSTORE_PASS)</AndroidSigningStorePass>
-    <AndroidSigningKeyAlias>$(ANDROID_KEY_ALIAS)</AndroidSigningKeyAlias>
-    <AndroidSigningKeyPass>$(ANDROID_KEY_PASS)</AndroidSigningKeyPass>
-  </PropertyGroup>
-
-  <PropertyGroup Condition="'$(Configuration)' == 'Release' and '$(AndroidKeyStore)' != 'true' and Exists('$(MSBuildThisFileDirectory)keystore.jks')">
-    <AndroidKeyStore>true</AndroidKeyStore>
-    <AndroidSigningKeyStore>$(MSBuildThisFileDirectory)keystore.jks</AndroidSigningKeyStore>
-    <AndroidSigningStorePass Condition="'$(ANDROID_KEYSTORE_PASS)' != ''">$(ANDROID_KEYSTORE_PASS)</AndroidSigningStorePass>
-    <AndroidSigningStorePass Condition="'$(AndroidSigningStorePass)' == ''">$(ANDROID_KEYSTORE_PASS)</AndroidSigningStorePass>
     <AndroidSigningKeyAlias Condition="'$(ANDROID_KEY_ALIAS)' != ''">$(ANDROID_KEY_ALIAS)</AndroidSigningKeyAlias>
     <AndroidSigningKeyAlias Condition="'$(AndroidSigningKeyAlias)' == ''">rdpvault</AndroidSigningKeyAlias>
     <AndroidSigningKeyPass Condition="'$(ANDROID_KEY_PASS)' != ''">$(ANDROID_KEY_PASS)</AndroidSigningKeyPass>
     <AndroidSigningKeyPass Condition="'$(AndroidSigningKeyPass)' == ''">$(ANDROID_KEYSTORE_PASS)</AndroidSigningKeyPass>
   </PropertyGroup>
+
+  <Target Name="RdpVaultRequireReleaseSigning" BeforeTargets="Build" Condition="'$(Configuration)' == 'Release'">
+    <Error Condition="'$(AndroidKeyStore)' != 'true' or '$(AndroidSigningKeyStore)' == '' or !Exists('$(AndroidSigningKeyStore)')"
+           Text="Release signing keystore not configured. Set ANDROID_KEYSTORE_PATH to a keystore stored outside the repository." />
+    <Error Condition="'$(AndroidSigningStorePass)' == '' or '$(AndroidSigningKeyPass)' == ''"
+           Text="Release signing password not configured. Set ANDROID_KEYSTORE_PASS (and ANDROID_KEY_PASS if it differs)." />
+  </Target>
 
   <ItemGroup>
     <ProjectReference Include="..\RDPVault.Core\RDPVault.Core.csproj" />

@@ -228,6 +228,34 @@ public static class VaultCrypto
                             bool regenerateRecovery = false, Action<string>? recoveryCodeOut = null,
                             bool retainRecoveryUntilAcknowledged = false)
     {
+        // The whole mutate-seal-write cycle runs under SaveLock (re-entered by WriteAtomic), so two saves
+        // can never interleave their envelope edits, and SaveEnvelopeOnly can never serialize a
+        // half-updated envelope (new salt, old wrap) that no password would open.
+        lock (SaveLock)
+        {
+            // Seal with a private copy of the master key: a Lock()/Dispose() on another thread zeroes the
+            // caller's array in place, and sealing with that would persist an all-zero key and destroy
+            // the vault. An all-zero copy means the vault was locked before the copy was taken.
+            byte[] key = (byte[])master.Clone();
+            try
+            {
+                if (key.Length != MasterKeyBytes || IsAllZero(key))
+                    throw new InvalidOperationException("The vault was locked while saving; nothing was written.");
+
+                SaveCore(file, key, payload, vaultPath, newPassword, newSeals, regenerateRecovery,
+                         recoveryCodeOut, retainRecoveryUntilAcknowledged);
+            }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(key);
+            }
+        }
+    }
+
+    private static void SaveCore(VaultFile file, byte[] master, VaultPayload payload, string vaultPath,
+                                 string? newPassword, List<SealEntry>? newSeals, bool regenerateRecovery,
+                                 Action<string>? recoveryCodeOut, bool retainRecoveryUntilAcknowledged)
+    {
         // All-or-nothing: if the write fails, the in-memory envelope and payload are put back exactly as
         // they were, so a later successful save can never persist a password, Recovery Code or seal list
         // the user was told had NOT been changed.
@@ -272,9 +300,28 @@ public static class VaultCrypto
         if (code != null) recoveryCodeOut?.Invoke(code);
     }
 
+    private static bool IsAllZero(byte[] data)
+    {
+        int acc = 0;
+        foreach (byte b in data) acc |= b;
+        return acc == 0;
+    }
+
     public static void SaveEnvelopeOnly(VaultFile file, string vaultPath) => WriteAtomic(file, vaultPath);
 
     private static void WriteAtomic(VaultFile file, string vaultPath)
+    {
+        lock (SaveLock)
+        {
+            byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(file, VaultJsonContext.Default.VaultFile);
+            WriteBytesAtomic(bytes, vaultPath, keepBackup: true);
+        }
+    }
+
+    // Crash-safe replace of the vault file: the new bytes go to a temp file that is flushed through to
+    // the disk BEFORE it is renamed over the original, so a power loss or process kill leaves either the
+    // complete old file or the complete new file, never a truncated one.
+    public static void WriteBytesAtomic(byte[] bytes, string vaultPath, bool keepBackup)
     {
         lock (SaveLock)
         {
@@ -284,7 +331,6 @@ public static class VaultCrypto
                 Directory.CreateDirectory(dir);
             }
 
-            string json = JsonSerializer.Serialize(file, VaultJsonContext.Default.VaultFile);
             string tmp = vaultPath + AppPaths.TempSuffix;
             string bak = vaultPath + AppPaths.BackupSuffix;
 
@@ -293,13 +339,16 @@ public static class VaultCrypto
             {
                 try
                 {
-                    File.WriteAllText(tmp, json);
-                    if (File.Exists(vaultPath))
+                    using (var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None,
+                                                   bufferSize: 4096, FileOptions.WriteThrough))
                     {
-                        try
-                        {
-                            File.Copy(vaultPath, bak, overwrite: true);
-                        }
+                        fs.Write(bytes, 0, bytes.Length);
+                        fs.Flush(flushToDisk: true);
+                    }
+
+                    if (keepBackup && File.Exists(vaultPath))
+                    {
+                        try { CopyDurable(vaultPath, bak); }
                         catch { }
                     }
                     File.Move(tmp, vaultPath, overwrite: true);
@@ -311,6 +360,15 @@ public static class VaultCrypto
                 }
             }
         }
+    }
+
+    private static void CopyDurable(string source, string destination)
+    {
+        using var src = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.Read);
+        using var dst = new FileStream(destination, FileMode.Create, FileAccess.Write, FileShare.None,
+                                       bufferSize: 4096, FileOptions.WriteThrough);
+        src.CopyTo(dst);
+        dst.Flush(flushToDisk: true);
     }
 
 
@@ -349,46 +407,6 @@ public static class VaultCrypto
         catch { return null; }
         finally { CryptographicOperations.ZeroMemory(tpmKey); }
     }
-
-    public static byte[] ProtectLocalData(byte[] plaintext)
-    {
-        byte[] key = SHA256.HashData(Encoding.UTF8.GetBytes($"{Environment.MachineName}|{Environment.UserDomainName}|{Environment.UserName}|PendingCertsKey"));
-        try
-        {
-            var (nonce, ct) = AeadSeal(key, plaintext);
-            byte[] combined = new byte[nonce.Length + ct.Length];
-            Buffer.BlockCopy(nonce, 0, combined, 0, nonce.Length);
-            Buffer.BlockCopy(ct, 0, combined, nonce.Length, ct.Length);
-            return combined;
-        }
-        finally
-        {
-            CryptographicOperations.ZeroMemory(key);
-        }
-    }
-
-    public static byte[]? UnprotectLocalData(byte[] cipher)
-    {
-        if (cipher.Length < NonceBytes + TagBytes) return null;
-        byte[] key = SHA256.HashData(Encoding.UTF8.GetBytes($"{Environment.MachineName}|{Environment.UserDomainName}|{Environment.UserName}|PendingCertsKey"));
-        try
-        {
-            byte[] nonce = new byte[NonceBytes];
-            byte[] ct = new byte[cipher.Length - NonceBytes];
-            Buffer.BlockCopy(cipher, 0, nonce, 0, NonceBytes);
-            Buffer.BlockCopy(cipher, NonceBytes, ct, 0, ct.Length);
-            return AeadOpen(key, nonce, ct);
-        }
-        catch
-        {
-            return null;
-        }
-        finally
-        {
-            CryptographicOperations.ZeroMemory(key);
-        }
-    }
-
 
     private static byte[] Serialize(VaultPayload p)
         => JsonSerializer.SerializeToUtf8Bytes(p, VaultJsonContext.Default.VaultPayload);

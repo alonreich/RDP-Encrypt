@@ -36,6 +36,13 @@ public partial class MainView : UserControl
     private VaultFile? _vaultFile;
     private VaultPayload? _payload;
     private byte[]? _masterKey;
+
+    // Argon2id saves (password change, recovery reset/regenerate) run on the thread pool. While one is in
+    // flight, LockVault detaches the key and payload instead of wiping them, and the wipe happens once the
+    // save finishes; wiping mid-save would persist blanked passwords. All three fields are UI-thread only.
+    private int _vaultSavesInFlight;
+    private readonly List<(byte[]? Key, VaultPayload? Payload)> _deferredWipes = new();
+    private int _lockGeneration;
     private RdpProfile? _editingProfile;
     private RdpProfile? _activeLaunchProfile;
     private string _activeRecoveryCode = "";
@@ -1333,20 +1340,31 @@ public partial class MainView : UserControl
                 .Select(s => s.KeyId).Where(id => !string.IsNullOrEmpty(id)).ToList();
 
             string freshCode = "";
+            var recoveryVaultFile = _vaultFile;
+            int generation = _lockGeneration;
             try
             {
-                VaultCrypto.Save(_vaultFile, masterKey, payload, VaultPath,
+                await RunVaultSaveAsync(() => VaultCrypto.Save(recoveryVaultFile, masterKey, payload, VaultPath,
                     newPassword: newPass, newSeals: new List<SealEntry>(),
                     regenerateRecovery: true, recoveryCodeOut: c => freshCode = c,
-                    retainRecoveryUntilAcknowledged: true);
+                    retainRecoveryUntilAcknowledged: true));
             }
             catch
             {
                 CryptographicOperations.ZeroMemory(masterKey);
+                payload.ClearSensitiveMemory();
                 throw;
             }
 
             foreach (string keyId in oldKeyIds) AndroidHardwareKeyStore.DeleteHardwareKey(keyId);
+
+            if (generation != _lockGeneration)
+            {
+                // Locked while saving: the new password is on disk and the code stays pending in the vault.
+                CryptographicOperations.ZeroMemory(masterKey);
+                payload.ClearSensitiveMemory();
+                return;
+            }
 
             _masterKey = masterKey;
             _payload = payload;
@@ -1437,13 +1455,10 @@ public partial class MainView : UserControl
         TxtProfilePass.Text = "";
         TxtRecoveryDisplayCode.Text = "";
 
-        _payload?.ClearSensitiveMemory();
+        _lockGeneration++;
+        WipeOrDefer(_masterKey, _payload);
         _payload = null;
-        if (_masterKey != null)
-        {
-            CryptographicOperations.ZeroMemory(_masterKey);
-            _masterKey = null;
-        }
+        _masterKey = null;
         _vaultFile = null;
         _editingProfile = null;
         _editorInitialState = default;
@@ -1461,6 +1476,57 @@ public partial class MainView : UserControl
         TxtLockNotice.IsVisible = true;
     }
 
+
+    // Reads a user-picked file but stops at VaultValidation.MaxFileBytes, so a huge or endless stream
+    // cannot exhaust memory. Returns null when the file is larger than that.
+    private static async Task<byte[]?> ReadBoundedAsync(Stream stream)
+    {
+        int limit = VaultValidation.MaxFileBytes;
+        using var ms = new MemoryStream();
+        byte[] buffer = new byte[81920];
+        int read;
+        while ((read = await stream.ReadAsync(buffer.AsMemory(0, buffer.Length))) > 0)
+        {
+            if (ms.Length + read > limit) return null;
+            ms.Write(buffer, 0, read);
+        }
+        return ms.ToArray();
+    }
+
+    private void WipeOrDefer(byte[]? key, VaultPayload? payload)
+    {
+        if (key == null && payload == null) return;
+        if (_vaultSavesInFlight > 0)
+        {
+            _deferredWipes.Add((key, payload));
+            return;
+        }
+        payload?.ClearSensitiveMemory();
+        if (key != null) CryptographicOperations.ZeroMemory(key);
+    }
+
+    // Runs a KDF-heavy VaultCrypto.Save off the UI thread (Argon2id 64 MiB / t=3 freezes the UI for
+    // seconds on mid-range phones and risks an ANR). Continuations resume on the UI thread.
+    private async Task RunVaultSaveAsync(Action save)
+    {
+        _vaultSavesInFlight++;
+        try
+        {
+            await Task.Run(save);
+        }
+        finally
+        {
+            if (--_vaultSavesInFlight == 0 && _deferredWipes.Count > 0)
+            {
+                foreach (var (key, payload) in _deferredWipes)
+                {
+                    payload?.ClearSensitiveMemory();
+                    if (key != null) CryptographicOperations.ZeroMemory(key);
+                }
+                _deferredWipes.Clear();
+            }
+        }
+    }
 
     private bool TrySaveVault(out string? error)
     {
@@ -2436,11 +2502,15 @@ public partial class MainView : UserControl
         if (_vaultFile == null || _masterKey == null || _payload == null) return;
 
         string freshCode = "";
+        var saveFile = _vaultFile;
+        var saveKey = _masterKey;
+        var savePayload = _payload;
+        int generation = _lockGeneration;
         try
         {
-            VaultCrypto.Save(_vaultFile, _masterKey, _payload, VaultPath,
+            await RunVaultSaveAsync(() => VaultCrypto.Save(saveFile, saveKey, savePayload, VaultPath,
                 regenerateRecovery: true, recoveryCodeOut: c => freshCode = c,
-                retainRecoveryUntilAcknowledged: true);
+                retainRecoveryUntilAcknowledged: true));
         }
         catch (Exception ex)
         {
@@ -2449,9 +2519,11 @@ public partial class MainView : UserControl
             return;
         }
 
+        AppPrefs.MarkVaultChanged();
+        if (generation != _lockGeneration) return;
+
         TxtVerifyPassForRecovery.Text = "";
         OverlayPromptPasswordForRecovery.IsVisible = false;
-        AppPrefs.MarkVaultChanged();
         ShowRecoveryDisplay(freshCode);
     }
 
@@ -2500,18 +2572,25 @@ public partial class MainView : UserControl
                 .Select(s => s.KeyId).Where(id => !string.IsNullOrEmpty(id)).ToList();
 
             string freshCode = "";
-            VaultCrypto.Save(_vaultFile, _masterKey, _payload, VaultPath,
+            var saveFile = _vaultFile;
+            var saveKey = _masterKey;
+            var savePayload = _payload;
+            int generation = _lockGeneration;
+            await RunVaultSaveAsync(() => VaultCrypto.Save(saveFile, saveKey, savePayload, VaultPath,
                 newPassword: newPass, newSeals: new List<SealEntry>(), regenerateRecovery: true,
-                recoveryCodeOut: c => freshCode = c, retainRecoveryUntilAcknowledged: true);
+                recoveryCodeOut: c => freshCode = c, retainRecoveryUntilAcknowledged: true));
 
             // Only now that the new password is on disk do the old fingerprint keys become useless.
             foreach (string keyId in oldKeyIds) AndroidHardwareKeyStore.DeleteHardwareKey(keyId);
+
+            AppPrefs.MarkVaultChanged();
+            // Locked while saving: the new Recovery Code stays pending inside the vault for the next unlock.
+            if (generation != _lockGeneration) return;
 
             TxtSettingsCurrentPass.Text = "";
             TxtSettingsNewPass.Text = "";
             TxtSettingsConfirmPass.Text = "";
 
-            AppPrefs.MarkVaultChanged();
             ShowRecoveryDisplay(freshCode);
         }
         catch (Exception ex)
@@ -3267,10 +3346,15 @@ public partial class MainView : UserControl
 
             if (files.Count == 0) return;
 
-            await using var stream = await files[0].OpenReadAsync();
-            using var ms = new MemoryStream();
-            await stream.CopyToAsync(ms);
-            byte[] importedData = ms.ToArray();
+            byte[]? importedData;
+            await using (var stream = await files[0].OpenReadAsync())
+                importedData = await ReadBoundedAsync(stream);
+            if (importedData == null)
+            {
+                TxtFirstRunError.Text = "Choose a vault backup smaller than 16 MB.";
+                TxtFirstRunError.IsVisible = true;
+                return;
+            }
 
             if (!TryValidateVaultBytes(importedData, out string error, out _))
             {
@@ -3279,8 +3363,8 @@ public partial class MainView : UserControl
                 return;
             }
 
-            Directory.CreateDirectory(Path.GetDirectoryName(VaultPath)!);
-            await File.WriteAllBytesAsync(VaultPath, importedData);
+            byte[] toWrite = importedData;
+            await Task.Run(() => VaultCrypto.WriteBytesAtomic(toWrite, VaultPath, keepBackup: true));
             AppPrefs.MarkVaultExported();
 
             ShowLockScreen();
@@ -3404,10 +3488,14 @@ public partial class MainView : UserControl
 
             if (files.Count == 0) return;
 
-            await using var stream = await files[0].OpenReadAsync();
-            using var ms = new MemoryStream();
-            await stream.CopyToAsync(ms);
-            byte[] importedData = ms.ToArray();
+            byte[]? importedData;
+            await using (var stream = await files[0].OpenReadAsync())
+                importedData = await ReadBoundedAsync(stream);
+            if (importedData == null)
+            {
+                ShowRestoreError("Choose a vault backup smaller than 16 MB.");
+                return;
+            }
 
             VaultFile staged;
             try
@@ -3501,13 +3589,14 @@ public partial class MainView : UserControl
 
         try
         {
-            if (File.Exists(VaultPath))
+            byte[] restoreBytes = _stagedRestoreBytes;
+            await Task.Run(() =>
             {
-                File.Copy(VaultPath, VaultPath + AppPaths.BeforeRestoreSuffix, overwrite: true);
-                File.Copy(VaultPath, VaultPath + AppPaths.BackupSuffix, overwrite: true);
-            }
-
-            await File.WriteAllBytesAsync(VaultPath, _stagedRestoreBytes);
+                if (File.Exists(VaultPath))
+                    File.Copy(VaultPath, VaultPath + AppPaths.BeforeRestoreSuffix, overwrite: true);
+                // Crash-safe replace (temp file flushed to disk, then renamed); also refreshes the .bak copy.
+                VaultCrypto.WriteBytesAtomic(restoreBytes, VaultPath, keepBackup: true);
+            });
             _stagedRestoreBytes = null;
             _stagedRestoreVaultFile = null;
             AppPrefs.MarkVaultExported();

@@ -827,7 +827,8 @@ public static class RdpLauncher
         catch {}
     }
 
-    public record PendingCertPinUpdate(string ProfileId, string ExpectedEndpoint, string CertThumbprint, DateTime TimestampUtc);
+    // ExpectedEndpointDigest is LocalDataProtection.EndpointDigest(host:port): the file never names a host.
+    public record PendingCertPinUpdate(string ProfileId, string ExpectedEndpointDigest, string CertThumbprint, DateTime TimestampUtc);
     private static readonly List<PendingCertPinUpdate> PendingCertUpdates = new();
     private static readonly object CertUpdatesLock = new();
 
@@ -848,9 +849,11 @@ public static class RdpLauncher
                 if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
                     Directory.CreateDirectory(dir);
 
-                string json = JsonSerializer.Serialize(PendingCertUpdates);
-                byte[] enc = VaultCrypto.ProtectLocalData(Encoding.UTF8.GetBytes(json));
-                File.WriteAllBytes(AppPaths.PendingCertsPath, enc);
+                byte[] plain = JsonSerializer.SerializeToUtf8Bytes(PendingCertUpdates);
+                byte[] enc;
+                try { enc = LocalDataProtection.Protect(plain); }
+                finally { System.Security.Cryptography.CryptographicOperations.ZeroMemory(plain); }
+                VaultCrypto.WriteBytesAtomic(enc, AppPaths.PendingCertsPath, keepBackup: false);
             }
             catch { }
         }
@@ -863,16 +866,24 @@ public static class RdpLauncher
             try
             {
                 if (!File.Exists(AppPaths.PendingCertsPath)) return;
+                var info = new FileInfo(AppPaths.PendingCertsPath);
+                if (info.Length > 1024 * 1024) { TryDelete(AppPaths.PendingCertsPath); return; }
                 byte[] enc = File.ReadAllBytes(AppPaths.PendingCertsPath);
-                byte[]? plain = VaultCrypto.UnprotectLocalData(enc);
-                if (plain == null) return;
-                string json = Encoding.UTF8.GetString(plain);
-                var loaded = JsonSerializer.Deserialize<List<PendingCertPinUpdate>>(json);
+                byte[]? plain = LocalDataProtection.Unprotect(enc);
+                if (plain == null)
+                {
+                    // Written by an older version with the weak derived key, or not ours: discard it.
+                    TryDelete(AppPaths.PendingCertsPath);
+                    return;
+                }
+                List<PendingCertPinUpdate>? loaded;
+                try { loaded = JsonSerializer.Deserialize<List<PendingCertPinUpdate>>(plain); }
+                finally { System.Security.Cryptography.CryptographicOperations.ZeroMemory(plain); }
                 if (loaded != null)
                 {
                     foreach (var item in loaded)
                     {
-                        if (!PendingCertUpdates.Any(x => x.ProfileId == item.ProfileId && string.Equals(x.ExpectedEndpoint, item.ExpectedEndpoint, StringComparison.OrdinalIgnoreCase)))
+                        if (!PendingCertUpdates.Any(x => x.ProfileId == item.ProfileId && string.Equals(x.ExpectedEndpointDigest, item.ExpectedEndpointDigest, StringComparison.OrdinalIgnoreCase)))
                         {
                             PendingCertUpdates.Add(item);
                         }
@@ -909,7 +920,7 @@ public static class RdpLauncher
                         string seen = Convert.ToHexString(b);
                         if (!string.IsNullOrEmpty(seen) && !string.Equals(seen, p.CertThumbprint, StringComparison.OrdinalIgnoreCase))
                         {
-                            string launchEp = ConnectionEndpoint.FromProfile(p).ToString();
+                            string launchEp = LocalDataProtection.EndpointDigest(ConnectionEndpoint.FromProfile(p).ToString());
                             PendingCertUpdates.RemoveAll(u => u.ProfileId == p.Id);
                             PendingCertUpdates.Add(new PendingCertPinUpdate(p.Id, launchEp, seen, DateTime.UtcNow));
                             hasNew = true;
@@ -940,8 +951,8 @@ public static class RdpLauncher
                 var target = payload.Profiles.FirstOrDefault(x => x.Id == update.ProfileId);
                 if (target != null)
                 {
-                    string targetEndpoint = ConnectionEndpoint.FromProfile(target).ToString();
-                    if (string.Equals(targetEndpoint, update.ExpectedEndpoint, StringComparison.OrdinalIgnoreCase))
+                    string targetEndpoint = LocalDataProtection.EndpointDigest(ConnectionEndpoint.FromProfile(target).ToString());
+                    if (string.Equals(targetEndpoint, update.ExpectedEndpointDigest, StringComparison.OrdinalIgnoreCase))
                     {
                         target.CertThumbprint = update.CertThumbprint;
                         applied.Add(update);
@@ -1004,7 +1015,7 @@ public static class RdpLauncher
                     lock (CertUpdatesLock)
                     {
                         PendingCertUpdates.RemoveAll(u => u.ProfileId == p.Id);
-                        PendingCertUpdates.Add(new PendingCertPinUpdate(p.Id, launchEndpoint, thumb, DateTime.UtcNow));
+                        PendingCertUpdates.Add(new PendingCertPinUpdate(p.Id, LocalDataProtection.EndpointDigest(launchEndpoint), thumb, DateTime.UtcNow));
                         SavePendingCertPinsToDisk();
                     }
                     return;
@@ -1024,7 +1035,7 @@ public static class RdpLauncher
                     lock (CertUpdatesLock)
                     {
                         PendingCertUpdates.RemoveAll(u => u.ProfileId == p.Id);
-                        PendingCertUpdates.Add(new PendingCertPinUpdate(p.Id, launchEndpoint, thumb, DateTime.UtcNow));
+                        PendingCertUpdates.Add(new PendingCertPinUpdate(p.Id, LocalDataProtection.EndpointDigest(launchEndpoint), thumb, DateTime.UtcNow));
                         SavePendingCertPinsToDisk();
                     }
                 }

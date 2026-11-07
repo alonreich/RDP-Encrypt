@@ -66,7 +66,6 @@ RDP_Encrypt\
 │   ├── App.axaml / .cs
 │   ├── Directory.Build.targets
 │   ├── RDPVault.Android.csproj
-│   ├── keystore.jks
 │   ├── Activities\
 │   │   └── RdpSessionActivity.cs (Immersive TextureView rendering, trackpad, touch, keys bar)
 │   ├── Rdp\

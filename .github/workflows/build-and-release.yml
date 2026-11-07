@@ -73,20 +73,9 @@ jobs:
             STORE_PASS="$ANDROID_KEYSTORE_PASS"
             KEY_PASS="${ANDROID_KEY_PASS:-$ANDROID_KEYSTORE_PASS}"
           else
-            echo "WARNING: ANDROID_KEYSTORE_BASE64 secret not configured; generating ephemeral signing key in temp storage..."
-            KEY_ALIAS="rdpvault-ephemeral"
-            STORE_PASS="$(openssl rand -hex 24)"
-            KEY_PASS="$STORE_PASS"
-            rm -f "$KEYSTORE_PATH"
-            keytool -genkeypair \
-              -keystore "$KEYSTORE_PATH" \
-              -alias "$KEY_ALIAS" \
-              -keyalg RSA \
-              -keysize 2048 \
-              -validity 10000 \
-              -storepass "$STORE_PASS" \
-              -keypass "$KEY_PASS" \
-              -dname "CN=RDPVault, OU=Security, O=OpenSource, L=Global, S=Global, C=US"
+            # An APK signed with a throwaway key cannot update installed copies, so never release one.
+            echo "::error::ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASS secrets are not configured; refusing to sign the release APK."
+            exit 1
           fi
 
           echo "Publishing Android APK with Release configuration..."

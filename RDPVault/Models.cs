@@ -101,6 +101,9 @@ public class RdpProfile
     // FreeRDP (Android) fingerprint; kept apart from the Windows mstsc CertHash, which uses a different hash.
     public string AndroidCertFingerprint { get; set; } = "";
 
+    // FreeRDP (Android) fingerprint of the RD Gateway's own certificate; cleared when the gateway changes.
+    public string AndroidGatewayCertFingerprint { get; set; } = "";
+
     public bool EnableWol { get; set; } = false;
     public string WolMacAddress { get; set; } = "";
     public string WolBroadcastIp { get; set; } = "255.255.255.255";
@@ -193,7 +196,16 @@ public class RdpProfile
         return (w, h, native);
     }
 
-    public RdpProfile Clone() => (RdpProfile)MemberwiseClone();
+    // The encrypted password buffers are copied, not shared: ClearSensitiveMemory zeroes them in place,
+    // and a lock wiping the vault copy must never blank the password of a clone (launch copy, rollback).
+    public RdpProfile Clone()
+    {
+        var copy = (RdpProfile)MemberwiseClone();
+        copy._encPassword = (byte[]?)_encPassword?.Clone();
+        copy._passwordNonce = (byte[]?)_passwordNonce?.Clone();
+        copy._passwordTag = (byte[]?)_passwordTag?.Clone();
+        return copy;
+    }
 
     public void ClearSensitiveMemory()
     {

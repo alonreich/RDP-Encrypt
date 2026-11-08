@@ -32,7 +32,7 @@ external RDP app, Accessibility Service, ADB command or "Restricted Settings" st
 
 ### 2.3 Embedded FreeRDP engine and credentials
 - **Architecture**: In version 2.0.0, external intent handoffs (`rdp://`), Microsoft Remote Desktop dependencies, and accessibility service auto-typing were purged. Connections run in-process via embedded native FreeRDP C/C++ libraries (`libfreerdp.so`, `libwinpr.so`, etc.).
-- **Zero Clipboard Exposure**: Passwords stream directly in-memory from `VaultMemoryGuard` to native FreeRDP NLA structures and managed buffers are zeroed immediately (`Array.Clear`). Clipboard redirection is disabled by default (`redirectclipboard = 0`).
+- **Zero Clipboard Exposure**: Passwords stream directly in-memory from `VaultMemoryGuard` to native FreeRDP NLA structures and managed buffers are zeroed immediately (`Array.Clear`). Clipboard redirection is off in every newly created vault (both platforms); the session follows `RdpProfile.ResolveAllowClipboard` (profile override, then the vault's `DefaultAllowClipboard`). Vaults created by older Windows versions keep `DefaultAllowClipboard = true` until changed in Settings.
 - **Host layout protection**: dynamic resolution (MS-RDPEDISP) is off, so the host desktop is never
   resized or its icons rearranged; the phone shows a native-resolution, pannable canvas.
 - **Certificates**: SHA-256 fingerprint pinned per profile; first use asks, a changed certificate warns.
@@ -50,7 +50,6 @@ RDPVault.Android\
 ├── Rdp\NativeFreeRdp.cs               P/Invoke + FreeRdpSession (connect loop, callbacks, reconnect)
 ├── Rdp\RdpSessionBridge.cs            in-memory hand-off of the session config (password as char[])
 ├── Rdp\RdpLauncher.cs                 profile -> RdpSessionConfig -> RdpSessionActivity
-├── Rdp\FreeRdpClient.cs               empty placeholder (no types)
 ├── Net\HostProbe.cs                   TCP reachability, LAN/WAN check, WOL-capable network
 ├── Platform\AppPrefs.cs, AppLog.cs    non-secret prefs; in-memory diagnostic log
 ├── Security\AndroidHardwareKeyStore.cs
@@ -148,7 +147,7 @@ Full list: `project_structure.txt` SECTION 11.
   (see `project_structure.txt` SECTION 2 before touching them).
 - **In-Memory Credential Streaming (`Rdp/RdpSessionBridge.cs`)**:
   - Unwraps passwords from `VaultMemoryGuard` directly in RAM, sets `FreeRDP_Password` via native memory pointer, and immediately executes `Array.Clear()` to zero managed buffers.
-  - Enforces `redirectclipboard = 0` (default deny) to prevent remote clipboard leakage.
+  - Passes `+clipboard` / `-clipboard` from `ResolveAllowClipboard` (new vaults: off by default).
   - Disables dynamic desktop resizing (`dynamic resolution = 0`) to safeguard Windows host desktop icon arrangements.
 
 ### 5.3 Session view and touch controls (`Activities/RdpSessionActivity.cs`)

@@ -27,6 +27,12 @@ public sealed class ActiveSessionInfo
     public string? TempRdpPath { get; }
     public DateTime StartedAt { get; }
 
+    // Completes once the exit handler has finished (pin capture, temp-file delete, credential release,
+    // sweep). A relaunch of the same profile waits for it so old cleanup never hits the new session.
+    private readonly TaskCompletionSource _cleanup = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    public Task CleanupCompleted => _cleanup.Task;
+    internal void MarkCleanupCompleted() => _cleanup.TrySetResult();
+
     public ActiveSessionInfo(Process process, RdpProfile profile, string? tempRdpPath = null)
     {
         Process = process;
@@ -95,6 +101,24 @@ public static class RdpLauncher
                 s.ProfileId == p.Id ||
                 (string.Equals(s.Host, p.Host, StringComparison.OrdinalIgnoreCase) && s.Port == p.Port));
         }
+    }
+
+    private static bool OtherLiveSessionUsesAddress(ActiveSessionInfo session)
+    {
+        string address = FullAddress(session.Profile);
+        lock (Gate)
+        {
+            return LiveSessions.Any(s => !ReferenceEquals(s, session) && !s.HasExited &&
+                string.Equals(FullAddress(s.Profile), address, StringComparison.OrdinalIgnoreCase));
+        }
+    }
+
+    // Closes the session's mstsc and waits (bounded) until its exit cleanup has finished.
+    public static async Task DisconnectSessionAndWaitAsync(ActiveSessionInfo session, TimeSpan timeout)
+    {
+        DisconnectSession(session);
+        try { await session.CleanupCompleted.WaitAsync(timeout); }
+        catch (TimeoutException) { }
     }
 
     public static void DisconnectSession(ActiveSessionInfo session)
@@ -352,7 +376,23 @@ public static class RdpLauncher
         Action<LaunchProgressUpdate>? progress,
         System.Threading.CancellationToken ct = default)
     {
-        SessionManager.Current.Touch();
+        // Auto-lock stays off for the whole WOL / knock / launch pipeline (it would cancel it mid-way).
+        SessionManager.Current.BeginConnecting();
+        try
+        {
+            return await LaunchCoreAsync(p, progress, ct);
+        }
+        finally
+        {
+            SessionManager.Current.EndConnecting();
+        }
+    }
+
+    private static async Task<bool> LaunchCoreAsync(
+        RdpProfile p,
+        Action<LaunchProgressUpdate>? progress,
+        System.Threading.CancellationToken ct)
+    {
         LastFailureDetails = null;
         p = p.Clone();
         try
@@ -500,7 +540,8 @@ public static class RdpLauncher
             IsIndeterminate = true
         });
 
-        string tempRdp = Path.Combine(Path.GetTempPath(), $"rdpv_{p.Id}.rdp");
+        // Unique per launch: an older session to the same profile deletes only its own file on exit.
+        string tempRdp = Path.Combine(Path.GetTempPath(), $"rdpv_{p.Id}_{Guid.NewGuid():N}.rdp");
         try
         {
             File.WriteAllText(tempRdp, BuildRdpFile(p), new UTF8Encoding(false));
@@ -615,19 +656,27 @@ public static class RdpLauncher
             }
             catch {}
 
-            CaptureCertPin(p);
-            TryDelete(tempRdp);
-            foreach (var (t, l) in credLeases) SessionCredentialCoordinator.Release(t, l);
-
-            var report = TraceCleaner.SweepHosts(new[] { targetHost });
-            TraceCleaner.Sweep();
-
-            lock (Gate)
+            SweepReport report = new();
+            try
             {
-                LiveSessions.Remove(sessionInfo);
-            }
+                // A newer session to the same address owns the registry CertHash now: leave it alone.
+                if (!OtherLiveSessionUsesAddress(sessionInfo)) CaptureCertPin(p);
+                TryDelete(tempRdp);
+                foreach (var (t, l) in credLeases) SessionCredentialCoordinator.Release(t, l);
 
-            try { proc.Dispose(); } catch { }
+                report = TraceCleaner.SweepHosts(new[] { targetHost });
+                TraceCleaner.Sweep();
+            }
+            catch { }
+            finally
+            {
+                lock (Gate)
+                {
+                    LiveSessions.Remove(sessionInfo);
+                }
+                try { proc.Dispose(); } catch { }
+                sessionInfo.MarkCleanupCompleted();
+            }
 
             string sweepStatus = report.ItemsLocked > 0
                 ? $"{profileName} closed - traces cleaned ({report.ItemsLocked} locked file queued for next sweep)."
@@ -676,6 +725,23 @@ public static class RdpLauncher
 
         ct.ThrowIfCancellationRequested();
         return proc.HasExited ? ProbeResult.RemoteDesktopClosed : ProbeResult.HostUnreachable;
+    }
+
+    // RD Gateway and shortcut launches cannot probe the target socket, so they watch the mstsc process
+    // for a short window instead. True when it closed within the window. Throws on cancellation.
+    public static async Task<bool> WatchStartupAsync(Process proc, TimeSpan window, System.Threading.CancellationToken ct)
+    {
+        var deadline = DateTime.UtcNow + window;
+        while (DateTime.UtcNow < deadline)
+        {
+            ct.ThrowIfCancellationRequested();
+            try { if (proc.HasExited) return true; }
+            catch { return true; }
+            await Task.Delay(250, ct).ConfigureAwait(false);
+        }
+        ct.ThrowIfCancellationRequested();
+        try { return proc.HasExited; }
+        catch { return true; }
     }
 
     public static void KillAll()

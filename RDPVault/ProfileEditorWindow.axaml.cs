@@ -103,6 +103,7 @@ public partial class ProfileEditorWindow : Window
         target.AllowUnverifiedServer = Profile.AllowUnverifiedServer;
         target.CertThumbprint = Profile.CertThumbprint;
         target.AndroidCertFingerprint = Profile.AndroidCertFingerprint;
+        target.AndroidGatewayCertFingerprint = Profile.AndroidGatewayCertFingerprint;
         target.ResolutionPreset = Profile.ResolutionPreset;
         target.Notes = Profile.Notes;
     }
@@ -402,7 +403,10 @@ public partial class ProfileEditorWindow : Window
         Profile.Username = (TxtUsername.Text ?? "").Trim();
         Profile.Password = TxtPassword.Text ?? "";
         Profile.Notes = (TxtNotes.Text ?? "").Trim();
-        Profile.GatewayHost = (TxtGateway.Text ?? "").Trim();
+        string newGateway = (TxtGateway.Text ?? "").Trim();
+        if (!string.Equals(Profile.GatewayHost ?? "", newGateway, StringComparison.OrdinalIgnoreCase))
+            Profile.AndroidGatewayCertFingerprint = "";
+        Profile.GatewayHost = newGateway;
 
         int dispIdx = CmbDisplayMode.SelectedIndex;
         if (dispIdx == 0)

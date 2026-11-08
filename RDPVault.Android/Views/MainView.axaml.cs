@@ -1141,7 +1141,9 @@ public partial class MainView : UserControl
         }
         catch (Exception ex)
         {
-            if (file != null && ex is CryptographicException or InvalidDataException)
+            // Only a password that failed to open the key wrap counts. A correct password on a damaged
+            // vault must not move the throttle or self-destruct counter (that would erase the .bak too).
+            if (file != null && ex is WrongPasswordException)
             {
                 try
                 {
@@ -1155,7 +1157,12 @@ public partial class MainView : UserControl
                 }
                 catch { }
             }
-            TxtLockError.Text = "Unlock failed: " + (ex is InvalidDataException ? "Incorrect master password." : ex.Message);
+            TxtLockError.Text = "Unlock failed: " + (ex is WrongPasswordException
+                ? "Incorrect master password."
+                // file != null: the header parsed and Open got past the key wrap, so the password was right.
+                : ex is InvalidDataException && file != null
+                    ? ex.Message + " Your password was accepted; this attempt was not counted as a failure."
+                    : ex.Message);
             TxtLockError.IsVisible = true;
         }
         finally
@@ -1564,13 +1571,16 @@ public partial class MainView : UserControl
     }
 
     // Certificate fingerprints the user trusted while the vault was locked; saved at the next unlock.
+    // Keyed by profile id; an RD Gateway's own certificate uses the profile id + GatewayPinSuffix.
     private static readonly Dictionary<string, string> PendingCertPins = new();
+    private const string GatewayPinSuffix = "|gw";
 
-    public void PersistCertificatePin(string profileId, string fingerprint)
+    public void PersistCertificatePin(string profileId, string fingerprint, bool isGateway)
     {
         if (string.IsNullOrEmpty(profileId) || string.IsNullOrEmpty(fingerprint)) return;
-        PendingCertPins[profileId] = fingerprint;
-        AppPrefs.StagePendingCertPin(profileId, fingerprint);
+        string key = isGateway ? profileId + GatewayPinSuffix : profileId;
+        PendingCertPins[key] = fingerprint;
+        AppPrefs.StagePendingCertPin(key, fingerprint);
         ApplyPendingCertPins();
     }
 
@@ -1588,13 +1598,23 @@ public partial class MainView : UserControl
 
         if (PendingCertPins.Count == 0) return;
 
-        var previous = new List<(RdpProfile Profile, string Fingerprint)>();
-        foreach (var (id, fingerprint) in PendingCertPins)
+        var previous = new List<(RdpProfile Profile, string Fingerprint, bool Gateway)>();
+        foreach (var (key, fingerprint) in PendingCertPins)
         {
+            bool isGateway = key.EndsWith(GatewayPinSuffix, StringComparison.Ordinal);
+            string id = isGateway ? key[..^GatewayPinSuffix.Length] : key;
             var target = _payload.Profiles.FirstOrDefault(p => p.Id == id);
             if (target == null) continue;
-            previous.Add((target, target.AndroidCertFingerprint));
-            target.AndroidCertFingerprint = fingerprint;
+            if (isGateway)
+            {
+                previous.Add((target, target.AndroidGatewayCertFingerprint, true));
+                target.AndroidGatewayCertFingerprint = fingerprint;
+            }
+            else
+            {
+                previous.Add((target, target.AndroidCertFingerprint, false));
+                target.AndroidCertFingerprint = fingerprint;
+            }
         }
 
         if (previous.Count == 0)
@@ -1611,7 +1631,11 @@ public partial class MainView : UserControl
         }
         else
         {
-            foreach (var (profile, fingerprint) in previous) profile.AndroidCertFingerprint = fingerprint;
+            foreach (var (profile, fingerprint, gateway) in previous)
+            {
+                if (gateway) profile.AndroidGatewayCertFingerprint = fingerprint;
+                else profile.AndroidCertFingerprint = fingerprint;
+            }
         }
     }
 
@@ -2168,6 +2192,11 @@ public partial class MainView : UserControl
                 _editingProfile.CertThumbprint = "";
                 _editingProfile.AndroidCertFingerprint = "";
             }
+            if (!string.Equals(_editingProfile.GatewayHost ?? "", gateway, StringComparison.OrdinalIgnoreCase))
+            {
+                // A different RD Gateway: its certificate pin no longer applies.
+                _editingProfile.AndroidGatewayCertFingerprint = "";
+            }
             _editingProfile.Name = name;
             _editingProfile.Host = host;
             _editingProfile.Port = port;
@@ -2595,7 +2624,7 @@ public partial class MainView : UserControl
         }
         catch (Exception ex)
         {
-            TxtChangePasswordError.Text = "Password update failed: " + (ex is InvalidDataException ? "Current password incorrect." : ex.Message);
+            TxtChangePasswordError.Text = "Password update failed: " + (ex is WrongPasswordException ? "Current password incorrect." : ex.Message);
             TxtChangePasswordError.IsVisible = true;
         }
         finally
@@ -3568,11 +3597,28 @@ public partial class MainView : UserControl
             }
 
             OverlayVerifyBackupPassword.IsVisible = false;
-            int current = _payload?.Profiles?.Count ?? 0;
-            TxtConfirmRestoreMessage.Text =
-                $"Backup verified successfully ({count} connection{(count == 1 ? "" : "s")} found).\n\n" +
-                $"Restoring will replace the {current} connection{(current == 1 ? "" : "s")} and all settings currently on this phone with whatever is inside the backup. " +
-                "A copy of your current vault is saved alongside it as a .bak first.";
+            string found = $"Backup verified successfully ({count} connection{(count == 1 ? "" : "s")} found).\n\n";
+            if (_payload?.Profiles is { } currentProfiles)
+            {
+                int current = currentProfiles.Count;
+                TxtConfirmRestoreMessage.Text = found +
+                    $"Restoring will replace the {current} connection{(current == 1 ? "" : "s")} and all settings currently on this phone with whatever is inside the backup. " +
+                    "A copy of your current vault is saved alongside it as a .bak first.";
+            }
+            else if (File.Exists(VaultPath))
+            {
+                // Locked: the phone's vault cannot be opened, so its connections cannot be counted. Never show 0.
+                TxtConfirmRestoreMessage.Text = found +
+                    "Restoring will REPLACE the vault currently on this phone - every connection and setting in it - with the backup. " +
+                    "That vault is locked, so RDP Vault cannot tell how many connections it holds. " +
+                    "If you still know its master password and it holds anything you need, cancel, unlock it and use Settings > Save to file first. " +
+                    "A .bak copy of it is kept, but RDP Vault cannot restore that copy for you.";
+            }
+            else
+            {
+                TxtConfirmRestoreMessage.Text = found +
+                    "There is no vault on this phone yet; the backup becomes this phone's vault.";
+            }
             OverlayConfirmRestoreVault.IsVisible = true;
         }
         catch (Exception ex)

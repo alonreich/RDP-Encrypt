@@ -504,9 +504,9 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
                reason.Contains("authentication", StringComparison.OrdinalIgnoreCase);
     }
 
-    private void OnCertificateTrusted(string fingerprint)
+    private void OnCertificateTrusted(string fingerprint, bool isGateway)
     {
-        MainActivity.Instance?.PersistCertificatePin(_session?.Config.Profile, fingerprint);
+        MainActivity.Instance?.PersistCertificatePin(_session?.Config.Profile, fingerprint, isGateway);
     }
 
     protected override void OnNewIntent(Intent? intent)

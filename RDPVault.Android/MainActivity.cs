@@ -407,12 +407,12 @@ public class MainActivity : AvaloniaMainActivity<App>
         });
     }
 
-    public void PersistCertificatePin(RdpProfile? profile, string fingerprint)
+    public void PersistCertificatePin(RdpProfile? profile, string fingerprint, bool isGateway)
     {
         if (profile == null || string.IsNullOrEmpty(fingerprint)) return;
         Avalonia.Threading.Dispatcher.UIThread.Post(() =>
         {
-            try { ResolveMainView()?.PersistCertificatePin(profile.Id, fingerprint); } catch { }
+            try { ResolveMainView()?.PersistCertificatePin(profile.Id, fingerprint, isGateway); } catch { }
         });
     }
 

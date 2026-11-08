@@ -194,7 +194,7 @@ public sealed class SessionManager : IDisposable
         {
             (Master, Payload) = VaultCrypto.Open(File!, password);
         }
-        catch (InvalidDataException)
+        catch (WrongPasswordException)
         {
             HandleFailedAttempt();
             throw;
@@ -424,7 +424,7 @@ public sealed class SessionManager : IDisposable
             byte[] verifyMaster;
             VaultPayload verifyPayload;
             try { (verifyMaster, verifyPayload) = VaultCrypto.Open(File, oldPassword); }
-            catch (InvalidDataException) { throw new InvalidDataException("The current password is not correct."); }
+            catch (WrongPasswordException) { throw new InvalidDataException("The current password is not correct."); }
 
             CryptographicOperations.ZeroMemory(verifyMaster);
             verifyPayload.ClearSensitiveMemory();
@@ -466,6 +466,24 @@ public sealed class SessionManager : IDisposable
 
     public void Touch() => _lastActivity = DateTime.UtcNow;
 
+    // A connection in progress (WOL wait, knock, launch, connection check) holds auto-lock off, as on
+    // Android: locking would cancel the attempt the user just started. The idle clock restarts when it ends.
+    private int _connectsInFlight;
+
+    public void BeginConnecting()
+    {
+        Interlocked.Increment(ref _connectsInFlight);
+        Touch();
+    }
+
+    public void EndConnecting()
+    {
+        if (Interlocked.Decrement(ref _connectsInFlight) < 0) Interlocked.Exchange(ref _connectsInFlight, 0);
+        Touch();
+    }
+
+    public bool IsConnecting => Volatile.Read(ref _connectsInFlight) > 0;
+
     // 0 (or less) = never auto-lock; the Android app writes 0 for its "Never" choice.
     public bool AutoLockDisabled => Payload != null && Payload.Settings.LockMinutes <= 0;
 
@@ -479,6 +497,7 @@ public sealed class SessionManager : IDisposable
     private void CheckAutoLock()
     {
         if (!IsUnlocked || Payload == null || AutoLockDisabled) return;
+        if (IsConnecting) { Touch(); return; }
         if (IdleRemaining() != TimeSpan.Zero) return;
 
         // Never block the UI thread behind a save (a password change holds the gate through Argon2);

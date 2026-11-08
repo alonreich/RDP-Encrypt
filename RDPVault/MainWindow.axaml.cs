@@ -17,6 +17,8 @@ public partial class MainWindow : Window
     private bool _failedFromShortcut;
     private bool _showingRecoveryDialog;
     private bool _inCooldown;
+    // How long a gateway / shortcut launch watches mstsc for an early exit (no target socket to probe).
+    private const int StartupWatchSeconds = 10;
 
     private static readonly Avalonia.Media.IBrush StatusBrush = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#D0E2FF"));
     private static readonly Avalonia.Media.IBrush StatusErrorBrush = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#FF6B6B"));
@@ -335,7 +337,12 @@ public partial class MainWindow : Window
         string recoveryCode;
         try
         {
-            recoveryCode = await Task.Run(() => { try { return SessionManager.Current.CreateNew(password, new VaultPayload()); } catch { _showingRecoveryDialog = false; throw; } });
+            // New vaults deny clipboard redirection by default on BOTH platforms (Android writes the same);
+            // the VaultSettings property default stays true only so older vaults without the field keep
+            // the behaviour they had. The user turns it on in Settings or per profile.
+            var payload = new VaultPayload();
+            payload.Settings.DefaultAllowClipboard = false;
+            recoveryCode = await Task.Run(() => { try { return SessionManager.Current.CreateNew(password, payload); } catch { _showingRecoveryDialog = false; throw; } });
         }
         catch (Exception ex)
         {
@@ -365,6 +372,9 @@ public partial class MainWindow : Window
         if (string.IsNullOrWhiteSpace(code)) return;
 
         SetBusy(true, "Checking your Recovery Code...");
+        // Owns the recovery dialogs for this whole flow: OnUnlocked must not open the pending-code
+        // dialog on top of the password-reset flow below; it is shown here, first, instead.
+        _showingRecoveryDialog = true;
         try
         {
             bool ok = await Task.Run(() => SessionManager.Current.UnlockWithRecoveryCode(code));
@@ -373,6 +383,13 @@ public partial class MainWindow : Window
             UpdateUIState();
             SetBusy(false, null);
 
+            string? pending = SessionManager.Current.Payload?.PendingRecoveryCode;
+            if (!string.IsNullOrWhiteSpace(pending) && SessionManager.Current.IsUnlocked &&
+                await Dialogs.ShowRecoveryCodeAsync(this, RecoveryCode.Format(pending)))
+                SessionManager.Current.AcknowledgeRecoveryCode();
+
+            _showingRecoveryDialog = false;
+            if (!SessionManager.Current.IsUnlocked) return;
             await OfferPasswordResetAfterRecoveryAsync();
             return;
         }
@@ -382,6 +399,7 @@ public partial class MainWindow : Window
         }
         finally
         {
+            _showingRecoveryDialog = false;
             SetBusy(false, null);
             UpdateCooldown(force: true);
         }
@@ -638,7 +656,8 @@ public partial class MainWindow : Window
         {
             if (fromShortcut)
             {
-                for (int i = 0; i < 50 && _busy; i++)
+                // A previous launch may still be in its startup watch (StartupWatchSeconds).
+                for (int i = 0; i < (StartupWatchSeconds + 5) * 10 && _busy; i++)
                     await Task.Delay(100);
             }
             if (_busy) return;
@@ -665,12 +684,17 @@ public partial class MainWindow : Window
             }
 
             SetStatus($"Disconnecting existing session to {hostDisplay}...");
-            RdpLauncher.DisconnectSession(active);
-            await Task.Delay(500);
+            // Wait for the old session's exit cleanup, so it cannot delete the new session's pin or files.
+            _busy = true;
+            try { await RdpLauncher.DisconnectSessionAndWaitAsync(active, TimeSpan.FromSeconds(10)); }
+            finally { _busy = false; }
+            if (!SessionManager.Current.IsUnlocked) return;
         }
 
         _connectCts?.Dispose();
-        _connectCts = new System.Threading.CancellationTokenSource();
+        var cts = new System.Threading.CancellationTokenSource();
+        _connectCts = cts;
+        var ct = cts.Token;
 
         string? failure = null;
         void OnLaunchFailed(string msg) => failure = msg;
@@ -738,18 +762,20 @@ public partial class MainWindow : Window
         string? probeFailure = null;
         string? details = null;
         ActiveSessionInfo? currentSession = null;
+        // Covers launch AND the connection check / startup watch below: auto-lock must not cancel either.
+        SessionManager.Current.BeginConnecting();
         try
         {
-            launched = await RdpLauncher.LaunchAsync(p, OnProgress, _connectCts.Token);
+            launched = await RdpLauncher.LaunchAsync(p, OnProgress, ct);
             if (!launched) details = RdpLauncher.LastFailureDetails;
             if (launched)
             {
                 if (fromShortcut)
                 {
+                    // Out of mstsc's way at once; _busy stays set until the startup watch has finished.
                     Dispatcher.UIThread.Post(() =>
                     {
                         OverlayLaunch.IsVisible = false;
-                        _busy = false;
                         WindowState = WindowState.Minimized;
                         var handle = TryGetPlatformHandle()?.Handle ?? IntPtr.Zero;
                         if (handle != IntPtr.Zero)
@@ -764,8 +790,17 @@ public partial class MainWindow : Window
                 {
                     if (!string.IsNullOrWhiteSpace(p.GatewayHost) || fromShortcut)
                     {
-                        // Internal host behind RD Gateway or shortcut launch: only the process can be checked.
-                        if (currentSession.Process.HasExited)
+                        // Internal host behind RD Gateway or shortcut launch: only the process can be checked,
+                        // so watch it for a few seconds instead of reading HasExited once right after start.
+                        OnProgress(new LaunchProgressUpdate
+                        {
+                            Step = "Checking connection",
+                            Details = $"Making sure Remote Desktop stays open ({StartupWatchSeconds} s)...",
+                            IsIndeterminate = true
+                        });
+                        bool closed = await RdpLauncher.WatchStartupAsync(
+                            currentSession.Process, TimeSpan.FromSeconds(StartupWatchSeconds), ct);
+                        if (closed)
                             probeFailure = "Remote Desktop closed right after it started. The PC may be off, the sign-in may have been refused, or the connection was blocked.";
                     }
                     else
@@ -779,7 +814,7 @@ public partial class MainWindow : Window
                         });
 
                         var probe = await RdpLauncher.ProbeRdpConnectionAsync(
-                            endpoint.Host, endpoint.Port, currentSession.Process, _connectCts.Token);
+                            endpoint.Host, endpoint.Port, currentSession.Process, ct);
                         probeFailure = probe switch
                         {
                             RdpLauncher.ProbeResult.RemoteDesktopClosed =>
@@ -807,12 +842,13 @@ public partial class MainWindow : Window
         }
         finally
         {
+            SessionManager.Current.EndConnecting();
             RdpLauncher.LaunchFailed -= OnLaunchFailed;
             _busy = false;
             BtnSkipStage.IsVisible = false;
         }
 
-        cancelled |= _connectCts.IsCancellationRequested;
+        cancelled |= ct.IsCancellationRequested;
         if (!SessionManager.Current.IsUnlocked) { HideLaunchOverlay(); return; }
 
         // Cancelling is the user's own choice: close quietly with a neutral status.
@@ -974,7 +1010,11 @@ public partial class MainWindow : Window
         _uiTimer.Stop();
         Hide();
         SessionManager.Current.Lock(killSessions: false);
+        RdpLauncher.SessionEnded -= CheckExitOnAllSessionsEnded;
         RdpLauncher.SessionEnded += CheckExitOnAllSessionsEnded;
+        // The last session may have ended while the prompt was open: no SessionEnded will follow, so
+        // check now (after subscribing, so an ending session in between is not missed either).
+        CheckExitOnAllSessionsEnded("");
     }
 
     protected override void OnClosed(EventArgs e)

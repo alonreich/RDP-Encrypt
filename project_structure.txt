@@ -166,7 +166,6 @@ RDP_Encrypt\
 │   ├── Rdp\NativeFreeRdp.cs     P/Invoke + FreeRdpSession (connect loop, callbacks, GDI, reconnect)
 │   ├── Rdp\RdpSessionBridge.cs  in-memory hand-off of RdpSessionConfig (password as char[])
 │   ├── Rdp\RdpLauncher.cs       builds RdpSessionConfig from a profile, starts RdpSessionActivity
-│   ├── Rdp\FreeRdpClient.cs     empty placeholder (0 lines, no types)
 │   ├── Net\HostProbe.cs         TCP reachability (dual-stack), private/LAN host check,
 │   │                            WOL-capable network check, directed-broadcast addresses
 │   ├── Platform\AppPrefs.cs     device-local NON-SECRET SharedPreferences
@@ -208,7 +207,8 @@ SECTION 4 — CRYPTOGRAPHY & VAULT FORMAT (EXACT — DO NOT WEAKEN)
 KDF        : Argon2id (Isopoh Argon2Type.HybridAddressing, Argon2Version.Nineteen = v1.3), 32-byte salt
              (re-salted on every password change), 65536 KiB, t=3, 4 lanes/threads, 32-byte output.
              Derived keys and the UTF-8 secret copy are zeroed; the Argon2 instance is disposed.
-             Older vaults keep their own Kdf block (e.g. 256 MiB / t=5) until the next password change.
+             Older vaults keep their own Kdf block (e.g. 256 MiB / t=5) until the next password change,
+             which installs a new Kdf block (fresh salt + the current 64 MiB / t=3 / 4 lanes).
 Cipher     : AES-256-GCM, fresh 12-byte nonce per seal, 16-byte tag appended (AesGcm needs tag size 16).
 Hierarchy  : password     -Argon2id(Kdf)--------------> passwordKey -GCM-> Wrap      (masterKey)
              RecoveryCode -Argon2id(RecoverySalt, 64 MiB/t3)-> recoveryKey -GCM-> Recovery
@@ -238,7 +238,9 @@ Payload: { Profiles:[RdpProfile], Settings:VaultSettings, PendingRecoveryCode }
     memory), GatewayHost, FullScreen, Width/Height, ResolutionPreset (InheritGlobal), SmartSizing,
     UseMultiMon, AllowClipboard true, AllowDrives/Printers/SmartCards false, AllowUnverifiedServer false
     (derived on save = SuppressCertWarningsOverride Enabled; only disables certificate pinning),
-    CertThumbprint (mstsc pin), AndroidCertFingerprint (FreeRDP SHA-256 pin; a different hash),
+    CertThumbprint (mstsc pin), AndroidCertFingerprint (FreeRDP SHA-256 pin of the target PC; a different
+    hash), AndroidGatewayCertFingerprint (FreeRDP pin of the RD Gateway's own certificate; cleared by both
+    editors when GatewayHost changes),
     Notes, overrides (TriStateOverride InheritGlobal/Enabled/Disabled): SuppressCertWarnings,
     FullScreen, MultiMon, AllowClipboard, SmartSizing;
     WOL: EnableWol, WolMacAddress (normalised XX:XX:XX:XX:XX:XX), WolBroadcastIp 255.255.255.255,
@@ -247,10 +249,14 @@ Payload: { Profiles:[RdpProfile], Settings:VaultSettings, PendingRecoveryCode }
     IcmpKnockSignature. Changing host/port clears both certificate pins.
   VaultSettings: LockMinutes 60 (0 = never; Android new vaults write 1), LockImmediatelyOnBackground
     false (Android new vaults write true), KillSessionsOnUsbRemoval true, SuppressCertWarnings false,
-    DefaultFullScreen true, DefaultUseMultiMon true, ForceMultiMon false, DefaultAllowClipboard true,
+    DefaultFullScreen true, DefaultUseMultiMon true, ForceMultiMon false, DefaultAllowClipboard true
+    (property default for old vaults; every new vault writes false),
     DefaultResolution 1920x1080, DefaultSmartSizing false, DeepSweep false, SweepScope OwnHostsOnly,
     WarnIfDriveNotEncrypted false.
-Errors: Wrap tag failure -> "Wrong password."; Data/JSON failure -> one sentence pointing at the .bak.
+Errors: Wrap tag failure -> WrongPasswordException ("Wrong password.", subclass of InvalidDataException);
+  Data/JSON failure -> plain InvalidDataException, one sentence pointing at the .bak. ONLY
+  WrongPasswordException counts as a failed unlock (throttle / self-destruct) on both platforms: a correct
+  password on a damaged vault must never move the counter (self-destruct would shred the .bak too).
 
 Save (VaultCrypto.Save / WriteBytesAtomic):
   - The whole mutate-seal-write runs under SaveLock with a private copy of the master key; an all-zero
@@ -289,9 +295,16 @@ Concurrency: SessionManager._gate (Monitor) covers unlock, Save, ChangePassword,
 Auto-lock: 1 s DispatcherTimer created ON THE UI THREAD. Activity = unlock, connect, shortcut creation,
   opening/saving Settings or the editor, pointer/key input in the window. IPC messages are NOT activity.
   Locking never closes RDP windows; the header shows "locks in mm:ss". LockMinutes 0 = never.
+  A connection in progress holds auto-lock off (SessionManager.BeginConnecting / EndConnecting around
+  RdpLauncher.LaunchAsync and MainWindow's launch + connection check); the idle clock restarts when it ends.
+  RdpProfile.Clone() deep-copies the encrypted password buffers, so a lock wiping the vault copy can never
+  blank a launch copy or an edit-rollback copy.
 Lock / exit: snapshot live cert pins, zero masterKey, drop payload, raise Locked, optional KillAll,
   Sweep or DeepSweep, ForgetHosts. Lock closes every window MainWindow owns and says unsaved changes were
-  discarded. Closing with live sessions asks first.
+  discarded. Closing with live sessions asks first; if the last session ended while that prompt was open,
+  "Close anyway" exits at once instead of waiting for a SessionEnded that will never come.
+  Recovery Code unlock shows any still-pending Recovery Code first, then the password-reset offer
+  (never both dialogs at once).
 Brute force: from the 5th failure each attempt waits min(60, 2^(n-4)) s (2, 4, 8 ... 60), counter in the
   vault file; the lock screen counts the cooldown down live and blocks input until it ends.
   Self-destruct: OFF by default, needs an existing Recovery Code and typed ERASE, MaxAttempts 5-500;
@@ -331,6 +344,9 @@ SECTION 7 — CONNECTING (WINDOWS RdpLauncher + SHARED PIPELINE)
 --------------------------------------------------------------------------------
 Pipeline (both platforms, each stage cancellable and skippable in the progress overlay):
   1. Active-session check (Windows): same host:port already in mstsc -> "Disconnect & Connect" or abort.
+     Disconnect & Connect waits (max 10 s) for the old session's exit cleanup (ActiveSessionInfo.
+     CleanupCompleted) before launching; that cleanup skips the CertHash capture/removal while another
+     live session uses the same address.
   2. Wake-on-LAN FIRST (wakes the machine), 3. port knock SECOND (opens the firewall as it boots).
   4. Reachability probe / launch.
 WOL (Windows): 102-byte magic packet sent concurrently from every active NIC, to subnet-directed
@@ -341,7 +357,8 @@ Knock (IcmpKnock.cs): ICMP echo with a 97-223-byte payload (never a multiple of 
   32/64) carrying the signature, or TCP SYN to KnockTcpPort (default 7777), plus an HTTP GET; 2500 ms
   deadline (cellular RRC wake-up takes 300-800 ms); a dropped / reset knock counts as SUCCESS (firewalls
   add-to-list then drop). Then KnockDelaySeconds (default 2) before connecting.
-.rdp file: UTF-8 no BOM at %TEMP%\rdpv_{Id}.rdp. full address host[:port] + server port; screen mode /
+.rdp file: UTF-8 no BOM at %TEMP%\rdpv_{Id}_{launchGuid}.rdp (unique per launch, so an older session's exit
+  cleanup can only delete its own file). full address host[:port] + server port; screen mode /
   desktopwidth / desktopheight / use multimon from profile + defaults (an explicit windowed resolution
   forces FullScreenOverride=Disabled); redirectclipboard from profile/default; printers / smart cards
   per profile; redirectdrives + drivestoredirect:s:* only if AllowDrives; username (password NEVER);
@@ -357,7 +374,9 @@ Session credential: CredWriteW GENERIC, TERMSRV/{Host} plus TERMSRV/{Host}:{Port
 Launch: Process.Start(System32\mstsc.exe "<temp .rdp>"); exit is awaited asynchronously; on exit: capture
   any new CertHash into the profile pin, delete temp .rdp, release credentials, sweep, SessionEnded.
   ProbeRdpConnectionAsync returns Connected / RemoteDesktopClosed / HostUnreachable (12 s TCP) and THROWS
-  on cancellation; RD Gateway and shortcut launches check mstsc process health instead of the socket.
+  on cancellation; RD Gateway and shortcut launches instead watch the mstsc process for 10 s
+  (RdpLauncher.WatchStartupAsync, MainWindow.StartupWatchSeconds) and show CONNECTION FAILED if it closes;
+  a shortcut launch minimises the vault at once but stays busy until the watch ends.
   Cancel closes the mstsc just opened and shows a neutral status (LaunchCancelled, not LaunchFailed).
 Cert pins while locked: captured pins wait in pending_certs.dat (DPAPI CurrentUser + entropy,
   endpoints stored only as SHA-256 digests, written atomically) and are applied after the next unlock;
@@ -421,10 +440,11 @@ Unlock & lock: password (UnlockThrottle, same curve as Windows), biometric, Reco
 Screen privacy: FLAG_SECURE on by default (blank recents thumbnail, no screenshots); opt-out in Settings.
 Clipboard: stored passwords NEVER touch the clipboard. Recovery Code copies are flagged IS_SENSITIVE
   (API 33+) and wiped on resume after expiry (ClearPrimaryClip).
-  Session clipboard redirection: CURRENT CODE follows RdpProfile.ResolveAllowClipboard (profile override
-  -> VaultSettings.DefaultAllowClipboard, default TRUE), i.e. ON by default. Earlier docs promised a
-  "Zero-Clipboard Policy" with redirection OFF by default on Android. UNRESOLVED: decide which is
-  intended before changing code or this text.
+  Session clipboard redirection follows RdpProfile.ResolveAllowClipboard (profile override ->
+  VaultSettings.DefaultAllowClipboard). EVERY NEW VAULT (Android first-run AND Windows CreateVaultFlowAsync)
+  writes DefaultAllowClipboard = false, i.e. OFF by default on both platforms. The property default stays
+  true only so vaults created by older Windows builds (no explicit value) keep what they had until the
+  user changes it in Settings. Both Settings screens show and edit the same vault-wide value.
 Passwords are never revealed: every password field is permanently masked (SetupPasswordToggle hides all
   eye toggles); no view / copy / share / log of a stored password anywhere. To change one, type a new
   one in the profile editor. WHY: every viewing surface is another leak path (shoulder, screenshot,
@@ -434,7 +454,9 @@ Vault UI (MainView): first-run wizard (create or restore a backup), lock screen,
   visible, "Advanced options" collapsed; one Save/Cancel at the top plus bottom Save/Cancel; unsaved-edit
   guard; WOL / knock panels expand when enabled), Settings, backup: Share (FileProvider
   com.rdpvault.app.fileprovider, cache-path "share" only, stale copies deleted), Save to file, Restore
-  (verifies the backup's own password, test-opens it and shows how many connections will be replaced).
+  (verifies the backup's own password, test-opens it and shows how many connections will be replaced;
+  from the LOCK SCREEN the phone vault cannot be counted, so the confirmation says it will replace the
+  locked vault of unknown size and suggests unlocking + Save to file first - it never shows "0").
   Switching to another computer during a session asks first (OverlayConfirmSwitchSession).
 Connect: builds RdpSessionConfig (RdpLauncher) and hands it over in memory (RdpSessionBridge; password as
   char[] wiped by ClearSecrets when the session is discarded, reused by Retry / auto-reconnect). WOL ->
@@ -451,9 +473,12 @@ FreeRDP session (NativeFreeRdp.cs / RdpSessionActivity.cs):
   - Password: copied from char[] into a native UTF-8 buffer, set as FreeRDP_Password, buffer zeroed and
     freed. No saved password -> OnAuthenticate asks via CredentialPrompt (2-minute timeout; typed
     password is session-only and cleared after a sign-in failure).
-  - Certificates: SHA-256 fingerprint pinned in RdpProfile.AndroidCertFingerprint; first use prompts,
+  - Certificates: SHA-256 fingerprint pinned in RdpProfile.AndroidCertFingerprint (target PC) and, behind
+    an RD Gateway, AndroidGatewayCertFingerprint (the gateway's TLS certificate, recognised by
+    FreeRdpSession.IsGatewayCertificate: callback host = gateway host). Each is compared with its own pin.
+    Pins trusted while locked are staged under the profile id (gateway: id + "|gw"). First use prompts,
     a changed fingerprint warns, unanswered for 2 min = rejected and explained; SuppressCertWarnings
-    accepts for the session.
+    accepts for the session. A gateway profile pinned by an older build may warn once after upgrade.
   - Rendering: OnBeginPaint clears the GDI invalid region; OnEndPaint raises FramebufferUpdated with the
     changed rectangle; the activity copies changed rows native-to-native into a reused direct ByteBuffer
     under _renderLock and repaints only that rectangle (TextureView.LockCanvas(dirty)). TextureView (not

@@ -60,6 +60,7 @@ public class RdpSessionConfig
     public bool AllowClipboard { get; set; } = false;
     public bool SuppressCertWarnings { get; set; } = false;
     public string? PinnedFingerprint { get; set; }
+    public string? PinnedGatewayFingerprint { get; set; }
     public string ProfileName { get; set; } = "Remote PC";
     public string? GatewayHost { get; set; }
     public int GatewayPort { get; set; } = 443;

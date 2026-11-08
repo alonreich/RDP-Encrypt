@@ -8,6 +8,14 @@ using Isopoh.Cryptography.Argon2;
 
 namespace RDPVault;
 
+// The password did not open the key wrap. Only this counts as a failed unlock attempt: a correct password
+// on a damaged vault throws InvalidDataException and must never feed the throttle / self-destruct.
+// (InvalidDataException is sealed, so this is a separate type; callers catch the two apart.)
+public sealed class WrongPasswordException : IOException
+{
+    public WrongPasswordException() : base("Wrong password.") { }
+}
+
 public static class VaultCrypto
 {
     private static readonly object SaveLock = new();
@@ -155,7 +163,7 @@ public static class VaultCrypto
         try
         {
             try { master = OpenBlob(passwordKey, file.Wrap); }
-            catch (CryptographicException) { throw new InvalidDataException("Wrong password."); }
+            catch (CryptographicException) { throw new WrongPasswordException(); }
 
             VaultPayload payload = OpenPayloadOrThrow(file, master);
             byte[] owned = master;
@@ -259,7 +267,9 @@ public static class VaultCrypto
         // All-or-nothing: if the write fails, the in-memory envelope and payload are put back exactly as
         // they were, so a later successful save can never persist a password, Recovery Code or seal list
         // the user was told had NOT been changed.
-        var before = (file.V, file.Kdf.Salt, file.Wrap, file.Recovery, file.RecoverySalt, file.Seals, file.Data,
+        // Kdf is captured by reference: a password change installs a NEW KdfParams object and never
+        // mutates the old one, so the rollback below restores salt AND cost parameters together.
+        var before = (file.V, file.Kdf, file.Wrap, file.Recovery, file.RecoverySalt, file.Seals, file.Data,
                       payload.PendingRecoveryCode);
         string? code = null;
         try
@@ -269,7 +279,12 @@ public static class VaultCrypto
             if (newPassword != null)
             {
                 file.Seals = newSeals ?? new List<SealEntry>();
-                file.Kdf.Salt = Convert.ToBase64String(RandomNumberGenerator.GetBytes(SaltBytes));
+                // Fresh salt AND the current cost parameters (64 MiB, t=3, 4 lanes): an older vault's own
+                // Kdf block (e.g. 256 MiB / t=5) lasts only until the next password change.
+                file.Kdf = new VaultFile.KdfParams
+                {
+                    Salt = Convert.ToBase64String(RandomNumberGenerator.GetBytes(SaltBytes))
+                };
                 byte[] passwordKey = DerivePasswordKey(newPassword, file.Kdf);
                 try { file.Wrap = SealToBlob(passwordKey, master); }
                 finally { CryptographicOperations.ZeroMemory(passwordKey); }
@@ -291,7 +306,7 @@ public static class VaultCrypto
         }
         catch
         {
-            (file.V, file.Kdf.Salt, file.Wrap, file.Recovery, file.RecoverySalt, file.Seals, file.Data,
+            (file.V, file.Kdf, file.Wrap, file.Recovery, file.RecoverySalt, file.Seals, file.Data,
              payload.PendingRecoveryCode) = before;
             throw;
         }

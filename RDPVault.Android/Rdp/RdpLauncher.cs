@@ -67,6 +67,7 @@ public static class RdpLauncher
             AllowClipboard = allowClipboard,
             SuppressCertWarnings = suppressCert,
             PinnedFingerprint = profile.AndroidCertFingerprint,
+            PinnedGatewayFingerprint = profile.AndroidGatewayCertFingerprint,
             ProfileName = profile.Name,
             Profile = profile,
             GatewayHost = gwHost,

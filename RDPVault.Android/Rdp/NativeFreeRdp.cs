@@ -309,7 +309,8 @@ public sealed class FreeRdpSession : IDisposable
     public event Action<FrameUpdate>? FramebufferUpdated;
     public event Action<string>? RemoteClipboardReceived;
     public event Action<uint>? PointerTypeChanged;
-    public event Action<string>? CertificateTrusted;
+    // (fingerprint, isGateway): which pin the user just trusted.
+    public event Action<string, bool>? CertificateTrusted;
 
     // Asked on the FreeRDP network thread: (host, fingerprint, pinnedFingerprintChanged) -> trust?
     // It may block while the user decides.
@@ -1146,7 +1147,7 @@ public sealed class FreeRdpSession : IDisposable
         string issuer,
         string fingerprint,
         bool hostMismatch)
-        => DecideCertificate(Config.Host, fingerprint);
+        => DecideCertificate(Config.Host, 0, fingerprint);
 
     private uint OnVerifyCertificateEx(
         IntPtr instance,
@@ -1157,17 +1158,28 @@ public sealed class FreeRdpSession : IDisposable
         string issuer,
         string fingerprint,
         uint flags)
-        => DecideCertificate(string.IsNullOrEmpty(host) ? Config.Host : host, fingerprint);
+        => DecideCertificate(string.IsNullOrEmpty(host) ? Config.Host : host, port, fingerprint);
+
+    // With an RD Gateway, FreeRDP verifies two certificates (the gateway's TLS leg and the target PC).
+    // Each has its own pin, so neither ever looks like a "changed" certificate of the other.
+    private bool IsGatewayCertificate(string host, int port)
+    {
+        string? gw = Config.GatewayHost?.Trim();
+        if (string.IsNullOrEmpty(gw) || !string.Equals(host, gw, StringComparison.OrdinalIgnoreCase)) return false;
+        bool sameAsTarget = string.Equals(host, Config.Host?.Trim(), StringComparison.OrdinalIgnoreCase);
+        return !sameAsTarget || port == Config.GatewayPort;
+    }
 
     // FreeRDP verdicts: 0 = reject, 1 = accept and remember, 2 = accept for this session.
-    private uint DecideCertificate(string host, string? fingerprint)
+    private uint DecideCertificate(string host, int port, string? fingerprint)
     {
         if (Config.SuppressCertWarnings) return 2;
 
         string seen = NormalizeFingerprint(fingerprint);
         if (seen.Length == 0) return 0;
 
-        string pinned = NormalizeFingerprint(Config.PinnedFingerprint);
+        bool isGateway = IsGatewayCertificate(host, port);
+        string pinned = NormalizeFingerprint(isGateway ? Config.PinnedGatewayFingerprint : Config.PinnedFingerprint);
         if (pinned.Length > 0 && string.Equals(pinned, seen, StringComparison.Ordinal)) return 2;
 
         var prompt = CertificatePrompt;
@@ -1178,8 +1190,9 @@ public sealed class FreeRdpSession : IDisposable
         catch { trusted = false; }
         if (!trusted) return 0;
 
-        Config.PinnedFingerprint = seen;
-        try { CertificateTrusted?.Invoke(seen); } catch { }
+        if (isGateway) Config.PinnedGatewayFingerprint = seen;
+        else Config.PinnedFingerprint = seen;
+        try { CertificateTrusted?.Invoke(seen, isGateway); } catch { }
         return 2;
     }
 

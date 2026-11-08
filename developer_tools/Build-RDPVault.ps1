@@ -312,8 +312,8 @@ try {
         Write-Host "Tag v$v pushed. Waiting for GitHub Actions to build, sign, verify and publish v$v..."
         if (Get-Command gh -ErrorAction SilentlyContinue) {
             $runId = $null
-            for ($w = 1; $w -le 20 -and -not $runId; $w++) {
-                Start-Sleep -Seconds 3
+            for ($w = 1; $w -le 40 -and -not $runId; $w++) {
+                Start-Sleep -Seconds 5
                 try {
                     $idLines = @(Invoke-Native gh run list --repo $Repo --event push --limit 10 --json databaseId,headBranch --jq "[.[] | select(.headBranch == `"v$v`")][0].databaseId // empty")
                     $candidate = ($idLines | Select-Object -Last 1)

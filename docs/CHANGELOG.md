@@ -18,6 +18,8 @@ Each version has two parts:
 
 ### Technical
 
+- Release watcher in `Build-RDPVault.ps1` polls up to 200 seconds for GitHub Actions to start the tag workflow.
+
 ## [2.1.1] - 2026-11-08
 
 ### What's new

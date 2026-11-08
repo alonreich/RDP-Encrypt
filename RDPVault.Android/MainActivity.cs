@@ -205,9 +205,12 @@ public class MainActivity : AvaloniaMainActivity<App>
         try { ResolveMainView()?.NotifyUserActivity(); } catch { }
     }
 
+    public bool IsInForeground { get; private set; }
+
     protected override void OnPause()
     {
         base.OnPause();
+        IsInForeground = false;
         _lastBackgroundedUtc = DateTime.UtcNow;
 
         try
@@ -232,6 +235,7 @@ public class MainActivity : AvaloniaMainActivity<App>
     protected override void OnResume()
     {
         base.OnResume();
+        IsInForeground = true;
         try
         {
             RequestedOrientation = ScreenOrientation.Unspecified;

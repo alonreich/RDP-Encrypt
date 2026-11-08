@@ -19,7 +19,8 @@
         <StackPanel Name="PnlSelection" Spacing="16" VerticalAlignment="Center">
             <TextBlock Text="STEP 1 OF 2: DEPLOYMENT MODE" FontSize="11" FontWeight="Bold" Foreground="#005FB8" HorizontalAlignment="Center" LetterSpacing="1"/>
             <TextBlock Text="WELCOME TO RDP VAULT" FontSize="22" FontWeight="Bold" HorizontalAlignment="Center" LetterSpacing="2"/>
-            <TextBlock Text="How would you like to run the application?" FontSize="14" Foreground="#8A8A93" HorizontalAlignment="Center" Margin="0,0,0,10"/>
+            <TextBlock Text="How would you like to run the application?" FontSize="14" Foreground="#8A8A93" HorizontalAlignment="Center"/>
+            <TextBlock Name="TxtVersionInfo" Text="" FontSize="12" Foreground="#A0C0E0" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="0,0,0,10"/>
             
             <Grid ColumnDefinitions="*,20,*">
                 <Button Grid.Column="0" Name="BtnInstall" Classes="Accent" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Click="BtnInstall_Click" AutomationProperties.Name="Install to this PC">
@@ -47,7 +48,7 @@
         <!-- PROGRESS PANEL -->
         <StackPanel Name="PnlProgress" Spacing="16" VerticalAlignment="Center" IsVisible="False">
             <TextBlock Text="STEP 2 OF 2: INSTALLATION PROGRESS" FontSize="11" FontWeight="Bold" Foreground="#005FB8" HorizontalAlignment="Center" LetterSpacing="1"/>
-            <TextBlock Text="INSTALLING RDP VAULT" FontSize="18" FontWeight="Bold" HorizontalAlignment="Center" LetterSpacing="1"/>
+            <TextBlock Name="TxtProgressTitle" Text="INSTALLING RDP VAULT" FontSize="18" FontWeight="Bold" HorizontalAlignment="Center" LetterSpacing="1"/>
             <Border Background="#121215" BorderBrush="#2E2E35" BorderThickness="1" CornerRadius="4" Height="190" Padding="10">
                 <ScrollViewer Name="ScrollLog">
                     <TextBlock Name="TxtLog" FontSize="12" FontFamily="Consolas" Foreground="#8A8A93" TextWrapping="Wrap"/>

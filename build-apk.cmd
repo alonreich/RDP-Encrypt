@@ -123,40 +123,13 @@ echo Single APK: %OUTPUT_DIR%\%OUTPUT_APK%
 echo Log file:   .\build-apk.log
 echo ###########################################################
 
-if "!DO_PUBLISH!"=="0" (
-  echo.
-  echo [PUBLISH] Skipped on request. Pass --publish to upload asset.
-  exit /b 0
-)
+if "!DO_PUBLISH!"=="0" exit /b 0
 
+rem An APK-only upload would create a release whose Windows and Android assets do not match, so this
+rem script never publishes. Releases contain both platforms and come ONLY from a vX.Y.Z tag (CI), which
+rem runs the test gate, signs and verifies everything through developer_tools\Publish-Release.ps1.
 echo.
-echo ###########################################################
-echo PUBLISHING ANDROID RELEASE TO GITHUB...
-echo ###########################################################
-where gh >nul 2>&1
-if errorlevel 1 (
-  echo [PUBLISH] STOPPED: GitHub CLI ^(gh^) is not installed.
-  exit /b 1
-)
-gh auth status >nul 2>&1
-if errorlevel 1 (
-  echo [PUBLISH] STOPPED: gh is not signed in.
-  exit /b 1
-)
-
-set "REPO=dev-user/RDP-Encrypt"
-for /f "usebackq delims=" %%D in (`powershell -NoProfile -Command "Get-Date -Format yyyy.MM.dd"`) do set "TAG=v%%D"
-
-echo [PUBLISH] Uploading %OUTPUT_DIR%\%OUTPUT_APK% to GitHub release !TAG!...
-powershell -NoProfile -ExecutionPolicy Bypass -File "%SCRIPT_DIR%developer_tools\UploadAsset.ps1" -Repo "!REPO!" -Tag "!TAG!" -FilePath "%OUTPUT_DIR%\%OUTPUT_APK%"
-if errorlevel 1 (
-  echo [PUBLISH] STOPPED: uploading release asset failed.
-  exit /b 1
-)
-
-echo.
-echo ###########################################################
-echo SUCCESS: Android APK !TAG! is published to GitHub.
-echo Download: https://github.com/!REPO!/releases/latest/download/%OUTPUT_APK%
-echo ###########################################################
-exit /b 0
+echo [PUBLISH] STOPPED: build-apk.cmd never publishes.
+echo           Releases are published only by CI from a vX.Y.Z tag (see project_structure.txt SECTION 14).
+echo           The APK at %OUTPUT_DIR%\%OUTPUT_APK% is built and usable.
+exit /b 2

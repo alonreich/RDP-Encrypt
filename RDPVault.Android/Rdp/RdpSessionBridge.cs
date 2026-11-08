@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 
 namespace RDPVault.Android.Rdp;
 
@@ -65,7 +65,6 @@ public class RdpSessionConfig
     public string? GatewayHost { get; set; }
     public int GatewayPort { get; set; } = 443;
 
-    // Called by RdpSessionActivity once the session is discarded (Retry / Reconnect reuse the password until then).
     public void ClearSecrets()
     {
         if (PasswordChars == null) return;

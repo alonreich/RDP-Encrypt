@@ -30,15 +30,15 @@ set "RC=%ERRORLEVEL%"
 if "%RC%"=="1" (
   echo.
   echo ###########################################################
-  echo  BUILD FAILED - nothing was published.
-  echo  The existing GitHub release was NOT touched.
+  echo  BUILD OR TESTS FAILED.
+  echo  build.cmd never publishes; no GitHub release was touched.
   echo ###########################################################
 )
 if "%RC%"=="2" (
   echo.
   echo ###########################################################
-  echo  BUILD OK - but the release was NOT updated.
-  echo  .\compiled\RDPVault.exe is good and usable.
+  echo  BUILD OK - nothing was published ^(--publish is not supported^).
+  echo  Releases come only from CI: push a vX.Y.Z tag.
   echo ###########################################################
 )
 
@@ -53,8 +53,11 @@ shift
 setlocal enabledelayedexpansion
 cd /d "."
 
-set "DO_PUBLISH=1"
-if /I "%~1"=="--no-publish" set "DO_PUBLISH=0"
+rem build.cmd builds and tests; it NEVER publishes. Releases are published only by CI from a vX.Y.Z tag
+rem (test gate, release environment, signed manifest; project_structure.txt SECTION 14).
+rem --no-publish is still accepted for old habits and changes nothing.
+set "WANTS_PUBLISH=0"
+if /I "%~1"=="--publish" set "WANTS_PUBLISH=1"
 
 set "PROJECT_FILE=RDPVault\RDPVault.csproj"
 set "PROJECT_EXE=RDPVault.exe"
@@ -68,13 +71,16 @@ set "DOTNET_LOG_ARGS=-consoleLoggerParameters:Summary"
 set "ANDROID_BUILD_SUCCESS=0"
 set "ANDROID_BUILD_ATTEMPTED=0"
 
-for /f "usebackq delims=" %%D in (`powershell -NoProfile -Command "Get-Date -Format yyyy.MM.dd"`) do set "BUILD_VERSION=%%D"
+rem The product version comes from version.txt (read by Directory.Build.props). This script never
+rem changes it: use developer_tools\Prepare-Release.ps1 -Version X.Y.Z to cut a release.
+set "BUILD_VERSION="
+for /f "usebackq delims=" %%D in ("%SCRIPT_DIR%version.txt") do if not defined BUILD_VERSION set "BUILD_VERSION=%%D"
+set "BUILD_VERSION=!BUILD_VERSION: =!"
 set "TAG=v!BUILD_VERSION!"
 
 echo ###########################################################
-echo SYNCHRONIZING PROJECT VERSIONS: !BUILD_VERSION! ^(tag !TAG!^)
+echo PRODUCT VERSION: !BUILD_VERSION! ^(release tag !TAG!^)
 echo ###########################################################
-echo !BUILD_VERSION!> "%SCRIPT_DIR%version.txt"
 
 echo.
 echo ###########################################################
@@ -91,6 +97,16 @@ echo BUILDING RDP Vault: Self-Contained SingleFile win-x64
 echo ###########################################################
 call :BUILD_SINGLEFILE
 if errorlevel 1 exit /b 1
+
+echo.
+echo ###########################################################
+echo RUNNING UNIT TESTS ^(same gate as CI^)
+echo ###########################################################
+dotnet test RDPVault.Tests\RDPVault.Tests.csproj -c Release %DOTNET_LOG_ARGS%
+if errorlevel 1 (
+  echo [ERROR] Unit tests failed.
+  exit /b 1
+)
 
 if exist "%LOCALAPPDATA%\RdpVaultBuildTools\android-sdk" (
   echo.
@@ -115,119 +131,12 @@ if "!ANDROID_BUILD_SUCCESS!"=="1" (
 echo Log file:   .\build.log  ^(first line: OK / WARN / FAIL verdict^)
 echo ###########################################################
 
-if "!DO_PUBLISH!"=="0" (
+if "!WANTS_PUBLISH!"=="1" (
   echo.
-  echo [PUBLISH] Skipped on request ^(--no-publish^).
-  exit /b 0
+  echo [PUBLISH] build.cmd does not publish. To release: Prepare-Release.ps1 -Version X.Y.Z, commit, push main,
+  echo           wait for CI, then push the tag vX.Y.Z. CI publishes after its tests and checks pass.
+  exit /b 2
 )
-
-echo.
-echo ###########################################################
-echo PUBLISHING RELEASE TO GITHUB...
-echo ###########################################################
-call :PUBLISH_RELEASE
-if errorlevel 1 exit /b 2
-
-exit /b 0
-
-:PUBLISH_RELEASE
-where gh >nul 2>&1
-if errorlevel 1 (
-  echo [PUBLISH] STOPPED: GitHub CLI ^(gh^) is not installed.
-  exit /b 1
-)
-gh auth status >nul 2>&1
-if errorlevel 1 (
-  echo [PUBLISH] STOPPED: gh is not signed in.
-  exit /b 1
-)
-
-set "DYNAMIC_REPO="
-for /f "usebackq delims=" %%R in (`gh repo view --json nameWithOwner --jq .nameWithOwner 2^>nul`) do set "DYNAMIC_REPO=%%R"
-if defined DYNAMIC_REPO (
-  set "REPO=!DYNAMIC_REPO!"
-) else (
-  set "REPO=dev-user/RDP-Encrypt"
-)
-echo [PUBLISH] 1/6 Target repository: !REPO!
-
-set "LOCALHASH="
-for /f "skip=1 delims=" %%H in ('certutil -hashfile "%OUTPUT_DIR%\%OUTPUT_EXE%" SHA256') do (
-  if not defined LOCALHASH set "LOCALHASH=%%H"
-)
-set "LOCALHASH=!LOCALHASH: =!"
-if not defined LOCALHASH (
-  echo [PUBLISH] STOPPED: could not fingerprint the freshly built exe.
-  exit /b 1
-)
-echo [PUBLISH] 2/6 Built exe fingerprint ready ^(!LOCALHASH!^).
-
-echo [PUBLISH] 3/6 Purging previous releases and remote/local git tags...
-set "REMOVED=0"
-for /f "usebackq delims=" %%T in (`gh release list --repo !REPO! --json tagName --jq ".[].tagName" 2^>nul`) do (
-  gh release delete %%T --repo !REPO! --cleanup-tag --yes >nul 2>&1 || gh release delete %%T --repo !REPO! --yes >nul 2>&1
-  set /a REMOVED+=1
-)
-git fetch --tags --prune --prune-tags >nul 2>&1
-for /f "usebackq delims=" %%L in (`git tag --list 2^>nul`) do (
-  git push origin --delete %%L >nul 2>&1
-  git tag -d %%L >nul 2>&1
-)
-
-set "SURVIVORS=0"
-for /f "usebackq delims=" %%S in (`gh release list --repo !REPO! --json tagName --jq ".[].tagName" 2^>nul`) do set /a SURVIVORS+=1
-if not "!SURVIVORS!"=="0" (
-  echo [PUBLISH] STOPPED: !SURVIVORS! previous release^(s^) could not be removed.
-  exit /b 1
-)
-echo [PUBLISH] Removed !REMOVED! previous release^(s^) and purged all tags.
-
-echo [PUBLISH] 4/6 Uploading %OUTPUT_DIR%\%OUTPUT_EXE% to GitHub release !TAG!...
-powershell -NoProfile -ExecutionPolicy Bypass -File "%SCRIPT_DIR%developer_tools\UploadAsset.ps1" -Repo "!REPO!" -Tag "!TAG!" -FilePath "%OUTPUT_DIR%\%OUTPUT_EXE%" -LocalHash "!LOCALHASH!"
-if errorlevel 1 (
-  echo [PUBLISH] STOPPED: uploading release asset failed.
-  exit /b 1
-)
-if "!ANDROID_BUILD_SUCCESS!"=="1" if exist "%OUTPUT_DIR%\RDPVault.apk" (
-  echo [PUBLISH] 5/6 Uploading %OUTPUT_DIR%\RDPVault.apk to GitHub release !TAG!...
-  powershell -NoProfile -ExecutionPolicy Bypass -File "%SCRIPT_DIR%developer_tools\UploadAsset.ps1" -Repo "!REPO!" -Tag "!TAG!" -FilePath "%OUTPUT_DIR%\RDPVault.apk"
-  if errorlevel 1 (
-    echo [PUBLISH] STOPPED: uploading Android APK failed.
-    exit /b 1
-  )
-)
-
-echo [PUBLISH] 6/6 Verifying published assets on GitHub...
-set "EXE_VERIFIED=0"
-set "APK_VERIFIED=0"
-for /f "usebackq delims=" %%A in (`gh release view !TAG! --repo !REPO! --json assets --jq ".assets[].name" 2^>nul`) do (
-  if /I "%%A"=="%OUTPUT_EXE%" set "EXE_VERIFIED=1"
-  if /I "%%A"=="RDPVault.apk" set "APK_VERIFIED=1"
-)
-if "!EXE_VERIFIED!"=="0" (
-  echo [PUBLISH] STOPPED: %OUTPUT_EXE% was not found on remote release !TAG!.
-  exit /b 1
-)
-if "!ANDROID_BUILD_SUCCESS!"=="1" if "!APK_VERIFIED!"=="0" (
-  echo [PUBLISH] STOPPED: RDPVault.apk was not found on remote release !TAG!.
-  exit /b 1
-)
-
-set "RELEASECOUNT=0"
-for /f "usebackq delims=" %%R in (`gh release list --repo !REPO! --json tagName --jq ".[].tagName" 2^>nul`) do set /a RELEASECOUNT+=1
-if not "!RELEASECOUNT!"=="1" (
-  echo [PUBLISH] WARNING: !RELEASECOUNT! releases exist; expected exactly one.
-)
-
-echo.
-echo ###########################################################
-echo SUCCESS: release !TAG! is live and verified on GitHub.
-echo Windows EXE: https://github.com/!REPO!/releases/latest/download/%OUTPUT_EXE%
-if "!ANDROID_BUILD_SUCCESS!"=="1" (
-  echo Android APK: https://github.com/!REPO!/releases/latest/download/RDPVault.apk
-)
-echo SHA256:      !LOCALHASH!
-echo ###########################################################
 exit /b 0
 
 :BUILD_SINGLEFILE

@@ -1,0 +1,141 @@
+# Changelog
+
+Every change that alters what the code does gets an entry here, in the same commit, under
+`## [Unreleased]`. See `project_structure.txt` SECTION 11 (rule 1a) and SECTION 14 for the full rules.
+
+Each version has two parts:
+
+- `### What's new` — plain English for people who use RDP Vault. No class names, no jargon. Say what
+  changed and why it matters to them. This text is shown inside the app and on the release page.
+- `### Technical` — what changed in the code, for developers.
+
+`developer_tools/Prepare-Release.ps1 -Version X.Y.Z` turns `Unreleased` into `## [X.Y.Z] - date` and bumps
+`version.txt`. The release workflow publishes exactly that section as the release notes.
+
+## [Unreleased]
+
+### What's new
+
+- RDP Vault now tells you when a newer version is out. It checks quietly once a day (you can turn this off
+  in Settings), and you can check by hand at any time from Settings.
+- On Windows, the installed app can download the update for you, check that the file is genuine, and then
+  restart into the new version. You choose when; nothing restarts on its own.
+- After an update, RDP Vault shows a short "What's new" summary once.
+- Windows and Android now share one version number, shown in Settings, so you always know which build you
+  have.
+- Installing over an existing copy is safer: RDP Vault asks before closing a running copy, keeps the old
+  version if the install is interrupted, and warns before installing an older version over a newer one.
+- Installing no longer asks for administrator permission. It never needed it, and approving it with a
+  different account could put RDP Vault into that account instead of yours.
+- Android: the update screen reminds you to install over the existing app and never uninstall first,
+  because uninstalling deletes the vault on the phone.
+- Android: connecting with the phone held upright no longer freezes the session screen.
+- Android: release builds are signed with a new key (the old key was exposed). Phones with an older copy
+  update in place as usual.
+- Many Windows and Android screen and session fixes from the November audits.
+- Updates are only installed when they carry the RDP Vault publisher's signature. Even someone who
+  took over the project's download page could not push a fake update to you.
+- Windows: if a new version fails to install or cannot start, RDP Vault puts the previous version back
+  and opens it, and tells you plainly what happened.
+- Windows: on shared PCs and Remote Desktop servers, updating no longer waits for, or tries to close,
+  RDP Vault windows that belong to other people.
+- Android: updates now download inside the app with a progress bar, are checked for the publisher's
+  signature, and then open Android's installer directly. You can pause and resume the download.
+- "What's new" now shows complete sentences, and after skipping versions you see the changes from every
+  version you missed, not only the newest one.
+- Windows: closing RDP Vault now waits (up to 10 seconds) for its final cleanup to finish, so the
+  traces of your connections are removed even when you close the app right away.
+- Windows: "Later" on a downloaded update now hides the update bar; "Check for updates now" brings it
+  back. A failed update check no longer hides an update that was already found.
+- Windows: "Install and restart" checks again for open Remote Desktop windows after you confirm, and no
+  new connection can start while the update is being installed.
+- Android: closing "What's new" no longer stops an update that is downloading in the background, and a
+  download that finishes while you are away waits for you instead of trying to open the installer unseen.
+
+### Technical
+
+- Single version source: `version.txt` feeds `Directory.Build.props` (`Version`, `AssemblyVersion`,
+  `FileVersion`, Android `ApplicationDisplayVersion`). Android `versionCode` = 30000000 + MAJOR*10000 +
+  MINOR*100 + PATCH, so it is derived from the source instead of the build clock. Programs and Features
+  `DisplayVersion` reads the assembly version.
+- New shared `AppVersion`, `ReleaseNotes` and `UpdateChecker` (linked into `RDPVault.Core`). The updater
+  only accepts `vMAJOR.MINOR.PATCH` tags (legacy date tags are ignored), only GitHub asset URLs of this
+  repository, and verifies the SHA-256 from `SHA256SUMS.txt`. Downloads resume, retry, detect stalls and
+  check free disk space first.
+- Windows: `UpdateCoordinator` with update bar on the main window, Updates section in Settings
+  (`CheckForUpdatesAutomatically`, `SkippedUpdateVersion`, `LastSeenVersion` stored in `VaultSettings`).
+  Installed copies download to `%TEMP%\RDPVault-update` and relaunch with `--upgrade --relaunch`; portable
+  copies open the release page.
+- Installer: copies to `RDPVault.exe.new`, compares hashes, then swaps with `File.Replace` (keeping `.old`
+  until success). Downgrade detection via `FileVersionInfo`. No more automatic UAC elevation for
+  setup/upgrade/uninstall, and no closing of running copies before the user agrees.
+- Android: update banner, update overlay and Updates card in Settings, preferences in `AppPrefs`.
+- Release pipeline rewritten: releases are published only from a `vX.Y.Z` tag that matches `version.txt`,
+  after the test suite passes; draft → upload → hash check → publish; `SHA256SUMS.txt` attached; notes
+  taken from this file; installers retained for the five newest releases per platform (older releases keep
+  their notes and tags). `build.cmd` no longer deletes releases or tags; `build-apk.cmd --publish` no
+  longer uploads (mismatched assets). Optional Authenticode signing in CI (`WINDOWS_SIGNING_CERT_BASE64` /
+  `WINDOWS_SIGNING_CERT_PASS`).
+- Signed update manifests: `SHA256SUMS.txt.sig` = ECDSA P-256/SHA-256 (IEEE P1363, base64) over
+  `"RDPVault release manifest v1\nversion: X.Y.Z\n" + SHA256SUMS.txt`. Public keys in
+  `RDPVault/UpdateSigningKeys.txt` (embedded resource `RDPVault.UpdateSigningKeys.txt`);
+  `UpdateChecker.FetchVerifiedHashAsync` refuses a missing/invalid signature or an empty key list.
+  `Publish-Release.ps1` signs with `UPDATE_SIGNING_KEY_PEM` and verifies against the same key file;
+  `developer_tools/New-UpdateSigningKey.ps1` creates the key outside the repository.
+- `Publish-Release.ps1` refuses to publish to a private repository, needs PowerShell 7, publishes only
+  `### What's new` on the release page, retries the `/releases/latest` confirmation, and with
+  `-SkipIfPublished` re-runs retention for an already complete release. New `-DryRun`, run by the new
+  `release-rehearsal` CI job on every push to main.
+- `build.cmd` never publishes any more (it runs the unit tests instead; `--publish` exits 2). CI from a
+  tag is the only publisher.
+- Fixed `ReleaseCommon.ps1` `Invoke-Native` / `Invoke-Gh`: as advanced functions they bound native flags
+  (`git -C`, `cat-file -e`, `gh api -X DELETE`) as PowerShell parameters, silently disabling the
+  tag-target check and breaking retention deletes. They now take `$args`.
+- Installer: `InstallFailedException(PreviousVersionIntact)`; any failure after the `File.Replace` swap
+  restores `.old`; `.old` is deleted only by `InstallerService.ConfirmHealthyStart()` from the installed
+  copy's `MainWindow`; `LaunchInstalledAndVerify` rolls back and starts the previous version if the new one
+  exits before confirming. `UpdateCoordinator.LaunchInstallerAsync` re-hashes the download and reports an
+  installer that exits within 2 s.
+- Process handling limited to the current Windows session (`SessionId` filter, `taskkill /FI "SESSION eq"`);
+  `Program.Main` no longer kills copies for `--setup` / `--upgrade` / `--uninstall`.
+- `ReleaseNotes.UserFacingItems` joins indented continuation lines of wrapped bullets;
+  `ReleaseNotes.SinceVersion` / `ForBundledUpgrade` build cumulative post-update notes.
+- Android: in-app `DownloadVerifiedAsync` into `CacheDir/update`, FileProvider `cache-path update/`,
+  `REQUEST_INSTALL_PACKAGES`, `ACTION_MANAGE_UNKNOWN_APP_SOURCES` when needed, then `ACTION_VIEW` to the
+  package installer. Free-space check uses the target directory on non-Windows.
+- Changelog gate compares the `## [Unreleased]` section between base and head, treats every
+  non-documentation file as code, and accepts `[no-changelog]` only when every commit carries it.
+  New `AGENTS.md` (+ `CLAUDE.md`, `.github/copilot-instructions.md` pointers).
+- Failed update checks retry after one hour instead of every screen change; a private repository is
+  reported as such instead of "no release".
+- New `RDPVault.Tests` (xUnit): version parsing and ordering, changelog extraction, update evaluation,
+  checksum parsing, vault crypto round-trip, V1/V2 format validation.
+- CI fails when code changes without a changelog entry.
+- Android: signing key rotated with APK Signature Scheme v3 proof-of-rotation (lineage enforced in CI).
+- Android: fixed infinite recursion between `ScheduleCollapseTimer()` and `ExpandTopBar()` (portrait ANR).
+- Removed unused native libraries (`libsqlcipher.so`, `libzstd-jni`).
+- QA audit fixes: gateway certificate pinning, wrong-password accounting, save gate, durable writes, DPAPI
+  pins, pipe limits.
+- `SessionManager.Dispose` waits up to 10 s for the exit `Sweep`/`DeepSweep` + `ForgetHosts` task;
+  previously `desktop.Shutdown()` ended the process before the background sweep ran.
+- `UpdateCoordinator.BannerVisible` honours `Dismiss()` in `ReadyToInstall`; a manual check clears the
+  dismissal; a failed check keeps `Stage.Available` when a newer `Release` is already known.
+- `MainWindow.InstallDownloadedUpdateAsync`: `RefuseUpdateWhileSessionsOpenAsync` before and after the
+  confirmation (live sessions or a connect in progress); `_installingUpdate` blocks
+  `ValidateAndLaunchProfileAsync` (pipe / shortcut launches) until shutdown.
+- Android `MainView.Updates`: `_updateOverlayShowsRelease` separates the What's-new mode of
+  `OverlayUpdate` from the release mode (Close only cancels a download in release mode;
+  `ApplyUpdateOverlayState` no-ops otherwise); the installer is opened only when
+  `MainActivity.IsInForeground`, unlocked and the update overlay is showing; otherwise a toast and a
+  "downloaded" banner.
+
+## [2026.10.31] - 2026-10-31
+
+Last release with date-based numbering (Windows 1.1.0, Android 2.0.0). Releases before this one were not
+recorded in a changelog; `git log` has the details.
+
+### What's new
+
+- Android connects with its own built-in remote desktop engine. No separate remote desktop app,
+  accessibility permission or USB debugging is needed any more.
+- Many fixes from the October quality audits on both Windows and Android.

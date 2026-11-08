@@ -12,7 +12,45 @@ It is one self-contained `.exe`. Nothing to install first, no .NET runtime requi
 - **[Download RDP Vault for Android (RDPVault.apk)](https://github.com/dev-user/RDP-Encrypt/releases/latest/download/RDPVault.apk)**  
   *Android mobile package with embedded native FreeRDP engine, hardware StrongBox Keystore security, virtual trackpad, and screen-flip continuity.*
 
-Both links always resolve to the newest release online.
+Both links always resolve to the newest release online. Every release also lists a `SHA256SUMS.txt`
+file; compare it with `Get-FileHash RDPVault.exe` (Windows) to make sure your download is genuine.
+What changed in each version is in [docs/CHANGELOG.md](docs/CHANGELOG.md) and on the
+[releases page](https://github.com/dev-user/RDP-Encrypt/releases).
+
+> **Android: never uninstall to update.** Open the new `RDPVault.apk` and tap **Update**. Uninstalling RDP
+> Vault deletes the vault stored on the phone. Make a backup first (**Settings → Vault Backup → Share
+> backup**) if you are unsure. The old v2026.10.31 APK cannot be installed over newer builds, because the
+> app's signing key was replaced.
+
+## Updates
+
+RDP Vault checks for a newer version once a day after you unlock it, and you can check at any time
+(**Windows:** Settings → Maintenance & Privacy → *Check for updates now*; **Android:** Settings → App
+Updates → *Check now*). The check only asks GitHub which release is newest; nothing about you or your
+vault is sent. Turn the automatic check off in the same place.
+
+When an update is available a small bar appears above your connections. Nothing happens until you choose:
+
+- **Windows, installed copy:** *Update now* downloads the new version in the background (you can keep
+  working or cancel; an interrupted download resumes), checks that it is signed by the RDP Vault
+  publisher and unchanged, and then offers *Install and restart*. RDP Vault restarts once and keeps your
+  vault and settings. While Remote Desktop windows are open it waits, so it can still clean up after them.
+  If the new version cannot start, the previous version is put back and opened automatically.
+- **Windows, portable copy:** the bar opens the download page; replace the `.exe` on your stick yourself.
+- **Android:** *Details* → *Download and install* downloads the update inside the app with a progress
+  bar, checks the publisher signature, and opens Android's installer. Tap **Update** there (the first
+  time, Android asks you to allow RDP Vault to install updates). Never uninstall first. If the download
+  finishes while you are in another app or the vault is locked, the banner says it is ready; tap
+  *Details* → *Install now*.
+- *Skip this version* stops reminders for that version only. *Later* hides the bar until next time
+  (also after the download finished); *Check for updates now* in Settings shows it again.
+
+An update that is not signed by the publisher is never installed automatically, even if it comes from
+the right GitHub page. After an update RDP Vault shows a short "What's new" summary once, covering every
+version you skipped since the one you had.
+
+Updates need the project's GitHub releases to be public; while the repository is private the check
+reports that it cannot see any release.
 
 ## What it does
 
@@ -34,7 +72,8 @@ Both links always resolve to the newest release online.
 
 Run the downloaded `RDPVault.exe`:
 
-- **Install to this PC** — copies itself to `%LocalAppData%\RDPVault`, creates Desktop and Start Menu shortcuts, registers the `.rdpvlink` file type, and adds an entry to Programs and Features.
+- **Install to this PC** — copies itself to `%LocalAppData%\RDPVault`, creates Desktop and Start Menu shortcuts, registers the `.rdpvlink` file type, and adds an entry to Programs and Features. It never asks for administrator rights.
+- **Installing over an existing copy** shows which version is installed and which one you are about to install, warns you before an older version replaces a newer one, and asks before closing an RDP Vault window that is still open. The new file is checked and swapped in only when complete; if anything fails, the previous version stays.
 - **Run portably** — keep the `.exe` and its `vault.rdpv` side by side on a USB stick. Nothing is written to the host PC outside the temporary files it cleans up itself. Standard portable execution never requires administrator rights.
 
 If a `vault.rdpv` already sits next to the `.exe`, it opens straight into that vault instead of offering to install.
@@ -154,17 +193,37 @@ whenever `%LOCALAPPDATA%\RdpVaultBuildTools\android-sdk` exists):
 call "%USERPROFILE%\.rdpvault-signing\signing-env.cmd"
 ```
 
-Build and replace GitHub release:
-```cmd
-build.cmd
-```
-
-Build only (clean and publish locally without touching GitHub releases):
+Build only (clean, build both platforms, touch nothing online):
 ```cmd
 build.cmd --no-publish
 ```
 
-The build outputs are `compiled\RDPVault.exe` (Windows desktop) and `compiled\RDPVault.apk` (Android mobile). The CI pipeline runs on every push to `main` (or `master`): it builds both artifacts and deletes and recreates that day's release `vYYYY.MM.DD` with both assets attached, so pushing `main` publishes a release.
+Run the tests:
+```cmd
+dotnet test RDPVault.Tests\RDPVault.Tests.csproj
+```
+
+The build outputs are `compiled\RDPVault.exe` (Windows desktop) and `compiled\RDPVault.apk` (Android mobile).
+
+### Versions and releases
+
+`version.txt` holds the one version number used by Windows and Android. Every code change adds a line to
+`docs/CHANGELOG.md` under `Unreleased` (CI rejects code changes without one). Pushes to `main` are built
+and tested but **never** published. To release:
+
+```cmd
+powershell -File developer_tools\Prepare-Release.ps1 -Version 2.1.0
+git commit -am "release: v2.1.0"
+git push origin main
+git tag v2.1.0
+git push origin v2.1.0
+```
+
+The tag push makes CI build and test both platforms, create a draft release, upload the files and
+`SHA256SUMS.txt`, download them again to compare hashes, and only then publish the release with the
+changelog section as its notes. Installers are kept for the five newest releases per platform; older
+releases keep their notes and tags. `build.cmd` (without `--no-publish`) runs the same publishing script
+from your PC as a fallback; it needs a clean, pushed `main`.
 
 ## Technical summary
 

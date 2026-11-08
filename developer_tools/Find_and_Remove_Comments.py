@@ -67,6 +67,7 @@ EXCLUDE_EXTS = [
     '.props', '.targets', '.keystore'
 ]
 
+RAW_OPEN_REGEX = re.compile(r'(\$*)("{3,})')
 CS_REGEX = re.compile(r'^(\s*)(?:(?:public|private|protected|internal|static|virtual|override|async|sealed|partial|abstract|readonly|record|unsafe|new)\s+)*(class|struct|interface|enum|delegate|void|int|string|bool|var|Task|auto)\s+([a-zA-Z0-9_<>]+)\s*[\(\{:]?.*$')
 
 def get_target_files(root_dir):
@@ -97,32 +98,38 @@ def analyze_comments(filepath):
     actions = {}
     in_block = False
     in_verbatim = False
+    in_raw = 0
 
     for i, line in enumerate(lines):
         nl = line[len(line.rstrip('\r\n')):]
         if not nl:
             nl = '\n'
         stripped = line.strip()
+        line = line[:len(line) - len(line[len(line.rstrip('\r\n')):])]
+
+        n = len(line)
+        idx = 0
+        new_line_parts = []
+        comments = []
+        strip_lead = False
 
         if in_block:
             end_idx = line.find('*/')
             if end_idx == -1:
                 actions[i] = {'action': 'DELETE', 'type': 'BLOCK COMMENT', 'line': i + 1, 'content': stripped}
                 continue
-            else:
-                in_block = False
-                after = line[end_idx + 2:]
-                if not after.strip():
-                    actions[i] = {'action': 'DELETE', 'type': 'BLOCK COMMENT', 'line': i + 1, 'content': stripped}
-                    continue
-                else:
-                    cmt_text = line[:end_idx + 2].strip()
-                    actions[i] = {'action': 'EDIT', 'type': 'BLOCK COMMENT', 'line': i + 1, 'content': f'Rem: {cmt_text}', 'new_content': after.lstrip() + nl}
-                    line = after
+            in_block = False
+            comments.append(('block', line[:end_idx + 2].strip()))
+            idx = end_idx + 2
+            strip_lead = True
 
-        n = len(line)
-        idx = 0
-        new_line_parts = []
+        if in_raw:
+            end_idx = line.find('"' * in_raw)
+            if end_idx == -1:
+                continue
+            new_line_parts.append(line[:end_idx + in_raw])
+            idx = end_idx + in_raw
+            in_raw = 0
 
         while idx < n:
             ch = line[idx]
@@ -142,6 +149,22 @@ def analyze_comments(filepath):
                 else:
                     new_line_parts.append(ch)
                     idx += 1
+                    continue
+
+            # Check raw string literal ("""...""" with optional $ prefixes)
+            if ch in ('$', '"'):
+                raw = RAW_OPEN_REGEX.match(line, idx)
+                if raw:
+                    quote_count = len(raw.group(2))
+                    new_line_parts.append(raw.group(0))
+                    idx = raw.end()
+                    close_idx = line.find('"' * quote_count, idx)
+                    if close_idx == -1:
+                        new_line_parts.append(line[idx:])
+                        in_raw = quote_count
+                        break
+                    new_line_parts.append(line[idx:close_idx + quote_count])
+                    idx = close_idx + quote_count
                     continue
 
             # Check verbatim string start (@" or $@" or @$")
@@ -204,44 +227,51 @@ def analyze_comments(filepath):
 
             # Check single line comment (// or ///)
             if ch == '/' and idx + 1 < n and line[idx + 1] == '/':
-                cmt = line[idx:]
-                before = ''.join(new_line_parts)
-                is_doc = cmt.strip().startswith('///')
-                cmt_type = 'DOC COMMENT' if is_doc else 'COMMENT'
-                if not before.strip():
-                    actions[i] = {'action': 'DELETE', 'type': cmt_type, 'line': i + 1, 'content': stripped}
-                else:
-                    actions[i] = {'action': 'EDIT', 'type': 'INLINE COMMENT', 'line': i + 1, 'content': f'Rem: {cmt.strip()}', 'new_content': before.rstrip() + nl}
+                cmt = line[idx:].strip()
+                comments.append(('doc' if cmt.startswith('///') else 'line', cmt))
                 break
 
-            # Check block comment (/* ... */)
+            # Check block comment (/* ... */). Scanning continues after it closes, so a
+            # second comment on the same line is also found.
             if ch == '/' and idx + 1 < n and line[idx + 1] == '*':
                 close_idx = line.find('*/', idx + 2)
-                before = ''.join(new_line_parts)
-                if close_idx != -1:
-                    cmt = line[idx:close_idx + 2]
-                    after = line[close_idx + 2:]
-                    if not before.strip() and not after.strip():
-                        actions[i] = {'action': 'DELETE', 'type': 'BLOCK COMMENT', 'line': i + 1, 'content': stripped}
-                        break
-                    else:
-                        spacing = ' ' if before and not before.endswith((' ', '\t', '{', '(')) and after and not after.startswith((' ', '\t', '}', ')')) else ''
-                        new_content = before.rstrip() + spacing + after.lstrip()
-                        if not new_content.endswith(nl):
-                            new_content = new_content.rstrip() + nl
-                        actions[i] = {'action': 'EDIT', 'type': 'INLINE BLOCK COMMENT', 'line': i + 1, 'content': f'Rem: {cmt.strip()}', 'new_content': new_content}
-                        break
-                else:
+                if close_idx == -1:
+                    comments.append(('block', line[idx:].strip()))
                     in_block = True
-                    cmt = line[idx:]
-                    if not before.strip():
-                        actions[i] = {'action': 'DELETE', 'type': 'BLOCK COMMENT', 'line': i + 1, 'content': stripped}
-                    else:
-                        actions[i] = {'action': 'EDIT', 'type': 'BLOCK COMMENT', 'line': i + 1, 'content': f'Rem: {cmt.strip()}', 'new_content': before.rstrip() + nl}
                     break
+                comments.append(('block', line[idx:close_idx + 2].strip()))
+                idx = close_idx + 2
+                while idx < n and line[idx] in ' \t':
+                    idx += 1
+                before = ''.join(new_line_parts)
+                if before.strip():
+                    before = before.rstrip()
+                    if idx < n and not before.endswith(('(', '{', '[')) and line[idx] not in ')}],;':
+                        before += ' '
+                new_line_parts = [before]
+                continue
 
             new_line_parts.append(ch)
             idx += 1
+
+        if not comments:
+            continue
+        kept = ''.join(new_line_parts)
+        if strip_lead:
+            kept = kept.lstrip()
+        kinds = [k for k, _ in comments]
+        if not kept.strip():
+            if all(k == 'doc' for k in kinds):
+                cmt_type = 'DOC COMMENT'
+            elif 'block' in kinds:
+                cmt_type = 'BLOCK COMMENT'
+            else:
+                cmt_type = 'COMMENT'
+            actions[i] = {'action': 'DELETE', 'type': cmt_type, 'line': i + 1, 'content': stripped}
+        else:
+            cmt_type = 'INLINE BLOCK COMMENT' if kinds == ['block'] * len(kinds) else 'INLINE COMMENT'
+            rem = ' | '.join(t for _, t in comments)
+            actions[i] = {'action': 'EDIT', 'type': cmt_type, 'line': i + 1, 'content': f'Rem: {rem}', 'new_content': kept.rstrip() + nl}
 
     # Check excessive empty lines (>= 3 consecutive empty lines)
     empty_count = 0

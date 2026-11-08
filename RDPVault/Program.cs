@@ -1,4 +1,4 @@
-using Avalonia;
+﻿using Avalonia;
 using System;
 using System.IO;
 using System.IO.Pipes;
@@ -29,8 +29,6 @@ internal static class Program
         }
     }
 
-    // Pipe names are machine-wide, unlike the Local\ mutex; the session id + exe-dir scope keeps each
-    // Windows session's installed and portable instances separate while allowing setup/upgrades to launch.
     internal static string ShowPipeName =>
         $"RDPVault_Show_{System.Diagnostics.Process.GetCurrentProcess().SessionId}_{InstanceScopeId}";
 
@@ -45,18 +43,6 @@ internal static class Program
                               string.Equals(a, "--upgrade", StringComparison.OrdinalIgnoreCase) ||
                               string.Equals(a, "--uninstall", StringComparison.OrdinalIgnoreCase));
 
-            if (isSetupOrMaintenance)
-            {
-                if (!InstallerService.IsAdministrator() &&
-                    !args.Any(a => string.Equals(a, "--no-elevate", StringComparison.OrdinalIgnoreCase)))
-                {
-                    if (InstallerService.TryElevate(args))
-                        return;
-                }
-
-                InstallerService.KillRunningInstances(excludeCurrent: true);
-            }
-
             _singleInstanceMutex = new Mutex(false, $@"Local\RDPVault_SingleInstance_{InstanceScopeId}");
             try
             {
@@ -69,20 +55,7 @@ internal static class Program
 
             if (!_ownsMutex)
             {
-                if (isSetupOrMaintenance)
-                {
-                    InstallerService.KillRunningInstances(excludeCurrent: true);
-                    try
-                    {
-                        _ownsMutex = _singleInstanceMutex.WaitOne(300, false);
-                    }
-                    catch (AbandonedMutexException)
-                    {
-                        _ownsMutex = true;
-                    }
-                }
-
-                if (!_ownsMutex)
+                if (!isSetupOrMaintenance)
                 {
                     string pipeMsg = FormatPipeMessage(args);
                     try

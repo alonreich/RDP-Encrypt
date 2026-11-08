@@ -159,6 +159,25 @@
             <TabItem Header="Maintenance &amp; Privacy">
                 <ScrollViewer Margin="8,12,8,0">
                     <StackPanel Spacing="16">
+                        <!-- Updates -->
+                        <StackPanel Spacing="6">
+                            <TextBlock Classes="h" Text="Updates"/>
+                            <TextBlock Name="TxtAppVersion" Classes="hint" Text=""/>
+                            <CheckBox Name="ChkAutoUpdate">
+                                <TextBlock Text="Check for updates automatically (once a day; only contacts github.com, sends nothing about you or your vault)"
+                                           TextWrapping="Wrap" Foreground="#EDEDED"/>
+                            </CheckBox>
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <Button Name="BtnCheckUpdates" Content="Check for updates now" Click="BtnCheckUpdates_Click"
+                                        AutomationProperties.Name="Check for updates now"/>
+                                <Button Name="BtnWhatsNewThis" Content="What's new in this version" Click="BtnWhatsNewThis_Click"
+                                        AutomationProperties.Name="What is new in this version"/>
+                            </StackPanel>
+                            <TextBlock Name="TxtUpdateStatus" AutomationProperties.LiveSetting="Polite" Classes="hint" Text=""/>
+                        </StackPanel>
+
+                        <Border Height="1" Background="#1A1A1E"/>
+
                         <!-- Trace cleaning -->
                         <StackPanel Spacing="6">
                             <TextBlock Classes="h" Text="Trace cleaning"/>

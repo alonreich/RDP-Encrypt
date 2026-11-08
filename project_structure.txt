@@ -2,15 +2,13 @@
 PROJECT_STRUCTURE.TXT  —  RDP VAULT
 SOURCE OF TRUTH FOR ANY AI AGENT (OR HUMAN) WORKING ON THIS PROJECT
 ================================================================================
-Last updated : 2026-11-07
-Release      : v2026.10.31 — Windows 1.1.0 (RDPVault.exe, 121,600,123 bytes,
-               SHA-256 2cc35ed62295c0d929f3b0be8b5804a44282617f5a7c54a94f3c6a927df00f48)
-               Android 2.0.0 / versionCode 3 (RDPVault.apk, 53,129,833 bytes,
-               SHA-256 d55133f9cb9af747fefad7e8d55419545c4500f12e618f857aceecc916dd58df,
-               signed by the ORIGINAL key only).
-Source       : Android versionName 2.0.1, versionCode yyMMddHH. Everything dated after
-               2026-10-31 (2026-11-06 UI/UX work, 2026-11-07 audit fixes, signing-key rotation)
-               is NOT in the release binaries above. See SECTION 12 for verification status.
+Last updated : 2026-11-08
+Version      : version.txt = 2.1.0 (ONE number for Windows and Android; SECTION 14). Not released yet.
+Published    : latest GitHub release is v2026.11.08 (date tag, published by the old CI on the push of
+               1499d5a; it already contains the 2026-11-06/07 work). Older: v2026.10.31 (Windows 1.1.0,
+               Android 2.0.0 / versionCode 3, signed by the ORIGINAL key only). Date-tagged releases are
+               legacy: the in-app update check ignores them, and the first vX.Y.Z release supersedes them.
+               Never hand-copy hashes here; every release carries SHA256SUMS.txt.
 
 This file describes CURRENT behaviour only. History lives in git (`git log`); SECTION 15 is a
 one-line-per-release index. If code and this file disagree, one of them is a bug (SECTION 11).
@@ -49,7 +47,7 @@ SDK pin    : global.json -> 9.0.300, rollForward latestFeature. WHY: a newer def
              the Android Release restore ask for win-x64 Mono runtime packs that do not exist (NU1102).
 
 Windows (RDPVault\RDPVault.csproj)
-  TFM net9.0-windows10.0.19041.0 (WinRT projections for Windows Hello). WinExe, Version 1.1.0.
+  TFM net9.0-windows10.0.19041.0 (WinRT projections for Windows Hello). WinExe. Version from version.txt via Directory.Build.props.
   Packages: Avalonia, Avalonia.Desktop, Avalonia.Themes.Fluent, Avalonia.Fonts.Inter (11.3.22),
             SkiaSharp 3.119.4, Isopoh.Cryptography.Argon2 2.0.0.
   Publish : PublishSingleFile, SelfContained, PublishReadyToRun=false, PublishTrimmed=false,
@@ -60,11 +58,13 @@ Windows (RDPVault\RDPVault.csproj)
         DllNotFoundException. NEVER delete that folder while the app runs (SECTION 6).
     WHY no AOT/trim: ShellLink.cs COM interop (IShellLinkW/IPersistFile), WinRT projections and
         managed Argon2 break under AOT/trimming. The app is NOT NativeAOT.
-  app.manifest: asInvoker (no UAC on launch); install/uninstall re-launch elevated with RunAs.
+  app.manifest: asInvoker. Nothing ever elevates: install / upgrade / uninstall are per-user
+    (%LOCALAPPDATA%, HKCU). WHY: elevating with a different admin account (over-the-shoulder UAC) put the
+    install into THAT account's profile and registry.
   Windows APIs: AesGcm; KeyCredentialManager (Hello); advapi32 CredWriteW/CredDeleteW/CredEnumerateW/
     CredFree; crypt32 CryptProtectData (LocalDataProtection.cs); Registry (mstsc history, UserAssist,
     file association, uninstall entry); IShellLink COM; System.IO.Pipes + mutex
-    Local\RDPVault_SingleInstance; manage-bde (BitLocker read-out); UdpClient (Wake-on-LAN).
+    Local\RDPVault_SingleInstance_<InstanceScopeId>; manage-bde (BitLocker read-out); UdpClient (Wake-on-LAN).
 
 Shared core (RDPVault.Core\RDPVault.Core.csproj, net9.0)
   Links (does not copy) from RDPVault\: AppPaths, Crypto, Models, RecoveryKeyGenerator,
@@ -74,8 +74,10 @@ Shared core (RDPVault.Core\RDPVault.Core.csproj, net9.0)
 Android (RDPVault.Android\RDPVault.Android.csproj)
   TFM net9.0-android (SDK default platform, built against API 34/35), SupportedOSPlatformVersion 28
   (Android 9). WHY 28: StrongBox, Class 3 BiometricPrompt and ClipboardManager.ClearPrimaryClip.
-  ApplicationId com.rdpvault.app. versionName 2.0.1; versionCode = yyMMddHH (UTC) unless
-  -p:RdpVaultVersionCode=N (must rise every build or Android refuses the update).
+  ApplicationId com.rdpvault.app. versionName = version.txt; versionCode = 30000000 + MAJOR*10000 +
+  MINOR*100 + PATCH (derived from the source, never from the clock, so rebuilding old source can never
+  out-rank a newer release; the 30000000 base is above every earlier code: 3 and yyMMddHH builds).
+  -p:RdpVaultVersionCode=N exists for local experiments only; CI checks the APK's code and name.
   ABIs: arm64-v8a, x86_64. AllowUnsafeBlocks=true (native-to-native frame copy).
   Packages: Avalonia, Avalonia.Android, Avalonia.Themes.Fluent, Avalonia.Fonts.Inter (11.3.22),
             SkiaSharp 3.119.4, Xamarin.AndroidX.Biometric 1.1.0.33.
@@ -96,17 +98,17 @@ Android (RDPVault.Android\RDPVault.Android.csproj)
     (a control APK with them included behaved identically on a device).
 
 Build commands (Windows dev machine; prerequisites: .NET 9 SDK, Android workload
-`dotnet workload install android`, Android SDK/JDK under %LOCALAPPDATA%\RdpVaultBuildTools, gh signed
-in for publishing):
+`dotnet workload install android`, Android SDK/JDK under %LOCALAPPDATA%\RdpVaultBuildTools):
   PREREQUISITE for any Release Android build, including build.cmd:
       call "%USERPROFILE%\.rdpvault-signing\signing-env.cmd"
-  build.cmd               clean, publish Windows, build the APK when
-                          %LOCALAPPDATA%\RdpVaultBuildTools\android-sdk exists, then REPLACE the
-                          GitHub release.
-  build.cmd --no-publish  same, touches no release.
-  build-apk.cmd           APK only -> compiled\RDPVault.apk;  --publish uploads it.
+  build.cmd               clean, publish Windows, run the unit tests, build the APK when
+                          %LOCALAPPDATA%\RdpVaultBuildTools\android-sdk exists. NEVER publishes: releases
+                          come only from CI (tag push), behind the test gate, the "release" environment
+                          and the signed manifest. --publish stops with exit 2; --no-publish is a no-op.
+  build-apk.cmd           APK only -> compiled\RDPVault.apk (never publishes; --publish stops with exit 2).
+  dotnet test RDPVault.Tests\RDPVault.Tests.csproj   unit tests (also the CI release gate).
   dev_build.cmd           local Windows build, no Git/GitHub.
-  Exit codes: 0 built (and published), 1 build failed (release untouched), 2 built but release step stopped.
+  Exit codes: 0 built and tested, 1 build or tests failed, 2 built but --publish was asked for (refused).
   Outputs: compiled\RDPVault.exe, compiled\RDPVault.apk (compiled\ is git-ignored).
 
 Android release signing (v3 key rotation; set up 2026-11-07)
@@ -129,31 +131,59 @@ Android release signing (v3 key rotation; set up 2026-11-07)
     key or lineage. build.cmd / build-apk.cmd stop early if signing-env.cmd was not called.
   - No keystore, password or alias is ever committed (*.keystore / *.jks are git-ignored).
 
-CI (.github\workflows\build-and-release.yml)
-  - Runs on EVERY push to main/master and on manual dispatch. Pushing main = publishing.
-  - Builds both assets, then deletes and recreates release vYYYY.MM.DD (UTC date) with RDPVault.exe
-    and RDPVault.apk, replacing whatever build.cmd uploaded that day.
+Update manifest signing (both platforms; set up 2026-11-08)
+  - Every release carries SHA256SUMS.txt.sig: ECDSA P-256 / SHA-256, IEEE P1363 (r||s), base64, over the
+    bytes "RDPVault release manifest v1\nversion: X.Y.Z\n" + SHA256SUMS.txt. The version is signed so an
+    old genuine manifest cannot be replayed under a newer tag.
+  - Public keys: RDPVault\UpdateSigningKeys.txt (embedded as RDPVault.UpdateSigningKeys.txt in the Windows
+    exe and RDPVault.Core). Publish-Release.ps1 verifies its own signature against the same file, so a key
+    mismatch fails the release instead of shipping updates nobody can install.
+  - Private key: %USERPROFILE%\.rdpvault-signing\rdpvault-update-signing.pem (created by
+    developer_tools\New-UpdateSigningKey.ps1, never printed; back it up offline) and the GitHub secret
+    UPDATE_SIGNING_KEY_PEM (put it in the "release" environment). Rotation: add the new public key, ship a
+    release signed with the old key, then switch keys and drop the old line in a later release.
+  - The apps refuse a release with no .sig, a bad signature, or no embedded key; the GitHub account alone
+    cannot push an installable update. Authenticode (optional, below) is only for SmartScreen.
+
+CI (.github\workflows\build-and-release.yml) — details in SECTION 14
+  - Push to main / pull request: changelog gate, unit tests, both builds. Publishes NOTHING. A push to
+    main also runs release-rehearsal (Publish-Release.ps1 -DryRun on the real build outputs).
+  - Push of tag vX.Y.Z (== version.txt, commit on main): same jobs, then publish-release (environment
+    "release"): private-repo guard -> sign manifest -> draft -> upload -> download-back hash check ->
+    publish -> five-per-platform retention.
   - Secrets: ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASS, ANDROID_KEY_ALIAS,
     ANDROID_NEXT_KEYSTORE_BASE64, ANDROID_NEXT_KEYSTORE_PASS, ANDROID_NEXT_KEY_ALIAS,
-    ANDROID_SIGNING_LINEAGE_BASE64. Any missing secret fails the job (never an ephemeral key). The job
-    verifies the APK contains the rotation lineage before releasing.
+    ANDROID_SIGNING_LINEAGE_BASE64 (any missing one fails the job; never an ephemeral key). Optional:
+    WINDOWS_SIGNING_CERT_BASE64 + WINDOWS_SIGNING_CERT_PASS (Authenticode; without them the job warns
+    that RDPVault.exe is unsigned). The job verifies the APK lineage, versionCode and versionName.
 
 --------------------------------------------------------------------------------
 SECTION 3 — REPOSITORY MAP
 --------------------------------------------------------------------------------
 RDP_Encrypt\
 ├── project_structure.txt        this file          README.md            end-user manual
+├── AGENTS.md  CLAUDE.md  .github\copilot-instructions.md   agent rules (changelog duty; point here)
 ├── ANDROID_ARCHITECTURE.md      Android design      THIRD_PARTY_LICENSES.md  FreeRDP/OpenSSL/FFmpeg/MIT notices
 ├── build.cmd  build-apk.cmd  dev_build.cmd  installer.cmd  uninstaller.cmd
-├── global.json (SDK pin)   version.txt (release stamp 2026.10.31)   .gitattributes (adb\ via Git LFS)
+├── global.json (SDK pin)   version.txt (product version, SECTION 14)   .gitattributes (adb\ via Git LFS)
+├── Directory.Build.props        version.txt -> Version/AssemblyVersion/FileVersion for every project
+├── docs\CHANGELOG.md            change history; "Unreleased" + one section per release (SECTION 14)
 ├── .github\workflows\build-and-release.yml
 ├── adb\                         Android platform tools (adb.exe + DLLs, Git LFS)
 ├── developer_tools\             Find_and_Remove_Comments.py (comment stripper / checker),
 │                                Pull_Code_files.py (stages <=10 files for AI chat),
 │                                assemble-apk.cmd, SetConsoleFont.ps1,
-│                                UploadAsset.ps1 (SChannel curl GitHub asset upload)
+│                                ReleaseCommon.ps1, Prepare-Release.ps1 (cut changelog + version),
+│                                Publish-Release.ps1 (safe publish / -DryRun rehearsal),
+│                                Prune-ReleaseAssets.ps1 (five-per-platform retention),
+│                                Test-ChangelogUpdated.ps1 (CI gate), New-UpdateSigningKey.ps1
+│                                (creates the update-manifest key; private half stays outside the repo),
+│                                UploadAsset.ps1 (LEGACY, no longer called by any script)
 ├── AvaloniaPort\                LEGACY prototype — not built, not shipped
-├── RDPVault.Core\RDPVault.Core.csproj   (links the shared files listed in SECTION 2)
+├── RDPVault.Core\RDPVault.Core.csproj   (links the shared files listed in SECTION 2 + AppVersion,
+│                                         ReleaseNotes, UpdateChecker; embeds docs\CHANGELOG.md)
+├── RDPVault.Tests\                xUnit tests on RDPVault.Core (version, changelog, update check,
+│                                 vault crypto round-trip, format validation)
 ├── RDPVault.Android\
 │   ├── AndroidManifest.xml      permissions, configChanges, RdpSessionActivity, FileProvider
 │   ├── MainActivity.cs          AvaloniaActivity host: lifecycle, auto-lock, FLAG_SECURE, keep-awake,
@@ -195,11 +225,15 @@ RDP_Encrypt\
     │                            cert pinning, live-session tracking, connection probe
     ├── ShortcutGenerator.cs, ShellLink.cs   .lnk creation (--launch <profileId>)
     ├── SessionManager.cs        vault state, unlock/lock, timers, single-instance pipe server
-    ├── InstallerService.cs      install / uninstall / file association / elevation
+    ├── InstallerService.cs      install / uninstall / file association; staged .new + File.Replace
+    │                            swap with .old rollback, installed-version detection
+    ├── AppVersion.cs, ReleaseNotes.cs, UpdateChecker.cs   shared (linked into Core): version parsing,
+    │                            changelog extraction, GitHub update check + verified resumable download
+    ├── UpdateCoordinator.cs     Windows update state machine (check, download, install-and-restart)
     ├── Program.cs               entry point, mutex + pipe client, portable cold start
     ├── Dialogs.cs               code-built dialogs
     └── App, MainWindow, ProfileEditorWindow, SettingsWindow, SetupWindow, UninstallWindow (.axaml/.cs)
-Generated / git-ignored: compiled\, publish\, bin\, obj\, *.log. There is NO test project.
+Generated / git-ignored: compiled\, publish\, bin\, obj\, *.log, TestResults\.
 
 --------------------------------------------------------------------------------
 SECTION 4 — CRYPTOGRAPHY & VAULT FORMAT (EXACT — DO NOT WEAKEN)
@@ -274,7 +308,40 @@ SECTION 5 — WINDOWS RUNTIME FLOWS
 --------------------------------------------------------------------------------
 Startup (App.OnFrameworkInitializationCompleted is the ONE decision point): --uninstall -> UninstallWindow;
   running from %LOCALAPPDATA%\RDPVault OR vault.rdpv beside the exe -> MainWindow; else SetupWindow.
-  Portable first runs never elevate and never kill other instances.
+  Portable first runs never elevate and never kill other instances. --setup / --upgrade never elevate
+  and never close a running copy before SetupWindow asks ("RDP Vault is still open"); --uninstall closes
+  running copies (it must remove the exe).
+Install / upgrade (SetupWindow + InstallerService): shows installed vs this file's version; older file
+  -> "Replace a newer version?" danger confirmation; same -> "Reinstall". Copy to RDPVault.exe.new,
+  SHA-256 compare with the source, File.Replace onto RDPVault.exe keeping RDPVault.exe.old, verify FileVersion.
+  ANY failure after the swap (registry, verification) moves .old back (InstallFailedException says whether
+  the previous version is intact; the log never claims it was kept when it was not). .old is deleted only
+  by the installed copy reaching MainWindow (InstallerService.ConfirmHealthyStart). Starting the installed
+  copy (Finish / --relaunch) goes through LaunchInstalledAndVerify: wait up to 30 s for .old to disappear;
+  if the new copy exits first, restore .old, re-register its DisplayVersion and start it. Running copies
+  are counted / closed only in the CURRENT Windows session (SessionId filter; taskkill SESSION eq), and
+  Program.Main never closes copies for --setup / --upgrade / --uninstall (it runs without the mutex).
+  --upgrade starts at once; --relaunch waits up to 15 s for the old window to exit and starts the
+  installed copy when done (used by the in-app updater).
+Updates (UpdateCoordinator, MainWindow UpdateBar, Settings > Maintenance & Privacy > Updates):
+  automatic check after unlock and then at most once per 24 h while running, only if
+  VaultSettings.CheckForUpdatesAutomatically (default on; the last-check time is NOT persisted so the vault
+  is not rewritten daily). GET api.github.com/repos/dev-user/RDP-Encrypt/releases/latest, 20 s timeout;
+  only vMAJOR.MINOR.PATCH tags newer than the running version and with RDPVault.exe count; asset URLs must
+  be this repository's release downloads. Bar: What's new / Update now / Skip this version / Later.
+  Installed copy: download to %TEMP%\RDPVault-update (resume via Range, 4 retries, 30 s stall timeout,
+  free-space check; SHA256SUMS.txt.sig must verify against the embedded publisher keys (SECTION 2) before
+  the SHA-256 from SHA256SUMS.txt is trusted; missing/invalid signature or checksum -> refuse), then
+  "Install and restart" (refused while RDP sessions are live, because RDP Vault cleans up after each
+  session) re-hashes the file, starts it with --upgrade --relaunch, waits 2 s to make sure it did not exit
+  at once (otherwise: error, the running copy stays open) and exits. The live-session / connect-in-progress
+  check runs again after the confirmation, and no new launch (pipe / shortcut included) is accepted while
+  the update installs. Portable copy: opens the release page.
+  Skip stores SkippedUpdateVersion (a manual check clears it). Later hides the bar for that version in every
+  stage except Downloading (a manual check shows it again); a failed check keeps an already-found update
+  on offer. After an upgrade the first unlock shows the
+  bundled "What's new" once for EVERY version after LastSeenVersion up to the current one
+  (ReleaseNotes.SinceVersion; skipped for vaults with no profiles).
 First run: "Create a new vault" -> Dialogs.CreateVaultAsync (confirmation, 10-char minimum, strength),
   then the Recovery Code screen, which cannot be dismissed until acknowledged. The unlock box NEVER
   creates a vault.
@@ -300,7 +367,8 @@ Auto-lock: 1 s DispatcherTimer created ON THE UI THREAD. Activity = unlock, conn
   RdpProfile.Clone() deep-copies the encrypted password buffers, so a lock wiping the vault copy can never
   blank a launch copy or an edit-rollback copy.
 Lock / exit: snapshot live cert pins, zero masterKey, drop payload, raise Locked, optional KillAll,
-  Sweep or DeepSweep, ForgetHosts. Lock closes every window MainWindow owns and says unsaved changes were
+  Sweep or DeepSweep, ForgetHosts (on exit, SessionManager.Dispose waits up to 10 s for that sweep so the
+  process does not end before it runs). Lock closes every window MainWindow owns and says unsaved changes were
   discarded. Closing with live sessions asks first; if the last session ended while that prompt was open,
   "Close anyway" exits at once instead of waiting for a SessionEnded that will never come.
   Recovery Code unlock shows any still-pending Recovery Code first, then the password-reset offer
@@ -309,7 +377,7 @@ Brute force: from the 5th failure each attempt waits min(60, 2^(n-4)) s (2, 4, 8
   vault file; the lock screen counts the cooldown down live and blocks input until it ends.
   Self-destruct: OFF by default, needs an existing Recovery Code and typed ERASE, MaxAttempts 5-500;
   fires by overwriting vault, .bak and .tmp with random bytes, then deleting them.
-Single instance: mutex Local\RDPVault_SingleInstance; pipe RDPVault_Show_<sessionId>_<InstanceScopeId>
+Single instance: mutex Local\RDPVault_SingleInstance_<InstanceScopeId>; pipe RDPVault_Show_<sessionId>_<InstanceScopeId>
   (CurrentUserOnly; session + exe-dir scope keeps installed and portable copies apart). A second instance
   sends "SHOW" or "LAUNCH:<profileId>" and exits. Server: at most 4 instances, 1 KiB message, 2 s read
   deadline, cancelled on Dispose; LAUNCH accepts only an exact 32-hex profile id and at most one per 2 s.
@@ -419,7 +487,22 @@ Storage: vault.rdpv in Context.FilesDir (destroyed on uninstall -> an amber "exi
   strip until exported). allowBackup=false + data_extraction_rules.xml (domain spelled `sharedpref`)
   block cloud / device-transfer backup. AppPrefs holds only non-secret state (screenshot opt-out,
   pre-flight toggle, backup bookkeeping, gesture guide seen, toolbar offset, auto-keyboard, pending
-  certificate pins).
+  certificate pins, update-check toggle / last check / skipped version / last seen version).
+Updates (Views\MainView.Updates.cs): when the unlocked list is shown, at most one check per 24 h
+  (persisted in AppPrefs) if "Check for updates automatically" is on (Settings > App Updates, default on).
+  Same UpdateChecker rules as Windows with RDPVault.apk. BannerUpdate -> OverlayUpdate (notes, Download
+  and install, Share a backup first, Skip this version, Later) with the warning to install over the app
+  and never uninstall first. "Download and install" uses UpdateChecker.DownloadVerifiedAsync into
+  CacheDir/update (progress bar, Cancel = pause/resume, publisher signature + SHA-256; the download keeps
+  running if the vault locks, and closing the same overlay in its "What's new" mode never cancels it),
+  then hands the APK to the system installer only while the app is in the foreground, unlocked and the
+  update overlay is open (otherwise a toast + "downloaded, tap Details" banner), via the FileProvider
+  (cache-path update/) and ACTION_VIEW; if
+  CanRequestPackageInstalls() is false it opens ACTION_MANAGE_UNKNOWN_APP_SOURCES first
+  (REQUEST_INSTALL_PACKAGES). Android's installer still asks, enforces the signing lineage and refuses
+  lower versionCodes. Old downloads (<= running version) are deleted on start. After an upgrade the
+  first unlocked list shows the bundled "What's new" for every version after the last seen one
+  (skipped for vaults with no profiles).
 Hardware seal (AndroidHardwareKeyStore): AES-256-GCM key in Keystore / StrongBox with
   SetUserAuthenticationRequired(true), validity -1 (every use, strong biometric only),
   SetInvalidatedByBiometricEnrollment(true), randomized encryption. EVERY seal / unseal goes through
@@ -535,6 +618,15 @@ SECTION 11 — RULES FOR CHANGES & REGRESSIONS TO NEVER REINTRODUCE
 --------------------------------------------------------------------------------
 Rules:
   1. Update THIS FILE and README.md in the same change set as any behaviour change.
+  1a. EVERY agent or human that changes code adds an entry to docs\CHANGELOG.md under "## [Unreleased]" in
+     the same commit: a plain-English line under "### What's new" when users notice the change (what
+     changed and why it matters, no class names) and a line under "### Technical" for developers. CI fails
+     a push or PR that changes code without changing the "## [Unreleased]" section (editing a released
+     section does not count; every file outside docs/, *.md, project_structure.txt, LICENSE and git
+     config is code). [no-changelog] opts out only when EVERY commit of the push / PR carries it (pure
+     formatting only). Never edit a released section except to fix a typo. AGENTS.md (auto-loaded by
+     coding agents; CLAUDE.md and .github\copilot-instructions.md point to it) repeats this rule.
+  1b. Never hand-edit version.txt or the release sections; developer_tools\Prepare-Release.ps1 does both.
   2. No secret on disk outside vault.rdpv. Sanctioned exceptions: the session credential (SECTION 7) and
      pending_certs.dat (DPAPI, no host names).
   3. File names / paths only through AppPaths.
@@ -580,6 +672,20 @@ Regressions:
     the binary.
   - Any signing key, keystore or password in the repository or on a command line; a release APK without
     the rotation lineage; Release signing fallbacks.
+  - Deleting or replacing a published release or any tag from a script; publishing from a push to main;
+    a version taken from the clock; a release whose notes are not from docs\CHANGELOG.md; uploading
+    without SHA256SUMS.txt and a download-back hash check; pruning before the new release is verified.
+  - UAC elevation for install / upgrade / uninstall; closing running copies before the user agrees;
+    overwriting RDPVault.exe in place instead of the .new -> File.Replace swap.
+  - An updater that installs or restarts without the user choosing it, accepts a non-newer version, or
+    runs a file whose SHA-256 was not verified, or trusts a SHA256SUMS.txt whose publisher signature
+    (SHA256SUMS.txt.sig) did not verify against RDPVault\UpdateSigningKeys.txt.
+  - Deleting RDPVault.exe.old before the new installed copy reached its main window; an install error
+    message that claims the previous version was kept when it was not.
+  - Counting, waiting for or killing RDP Vault processes of other Windows sessions; closing running copies
+    in Program.Main before a window asked.
+  - Publishing from build.cmd or any developer machine; publishing to a private repository; a release
+    page that shows the "### Technical" section; parsing only the first line of a wrapped changelog bullet.
 
 --------------------------------------------------------------------------------
 SECTION 12 — KNOWN GAPS & VERIFICATION STATUS
@@ -601,8 +707,13 @@ Build-verified only: Windows/Android UI work of 2026-11-06 and the 2026-11-07 Wi
   gate, durable writes, DPAPI pins, pipe limits). Still need: TalkBack / Narrator, IME insets on API
   28-35, partial LockCanvas on real GPUs, freerdp_reconnect against a live host, mstsc probe timing,
   200% DPI, two instances on one vault.
-Backlog: no test project (priority: crypto round-trip incl. recovery + TPM seal, V1->V2 migration, .rdp
-  generation, TraceCleaner scoping, RecoveryCode round-trip); manage-bde output is localised (non-English
+Release pipeline / updater (2026-11-08): unit-tested (signature, wrapped notes, cumulative notes) and
+  built locally; Publish-Release.ps1 -DryRun rehearsed against the real repository and signing key. The
+  tag-triggered publish, the Windows install-and-restart / rollback and the Android in-app install have
+  NOT yet run end to end. BLOCKER: the GitHub repository is PRIVATE; Publish-Release.ps1 refuses to
+  publish until it is public, because no installed copy could see the release.
+Backlog: tests still missing for TPM seal, V1->V2 migration of a real V1 file, .rdp generation and
+  TraceCleaner scoping (RDPVault.Tests covers crypto round-trip, recovery code, version/update logic); manage-bde output is localised (non-English
   Windows reports "unknown"); USB detection is 2 s directory polling; gateway credentials not injected;
   English only; profile passwords live in .NET strings while unlocked; the shredder cannot guarantee
   erasure on SSD / CoW volumes.
@@ -614,7 +725,7 @@ Cipher / KDF     : AES-256-GCM (12B nonce, 16B tag) / Argon2id v1.3 64 MiB t=3 p
 Recovery         : 52-char Crockford Base32, Argon2id-wrapped master key
 Quick unlock     : Windows TPM signature -> Argon2id -> GCM seal; Android Keystore + Class 3 biometric
 Vault file       : vault.rdpv JSON V=2; write-through tmp + Move; rolling .bak
-Single instance  : mutex Local\RDPVault_SingleInstance + pipe RDPVault_Show_<session>_<scope>
+Single instance  : mutex Local\RDPVault_SingleInstance_<scope> + pipe RDPVault_Show_<session>_<scope>
 Auto-lock        : Windows 60 min default (0 = never); Android new vaults 1 min + lock on background
 Brute force      : delay from 5th failure, 2..60 s; self-destruct OFF by default
 Cert warnings    : ON by default (mstsc level 2 + pin / Android fingerprint prompt + pin)
@@ -622,16 +733,48 @@ Connect order    : WOL -> knock -> probe -> launch
 Session cred     : CredWriteW TERMSRV/{host}[:port], Persist=SESSION
 Outputs          : compiled\RDPVault.exe (~115 MB, uncompressed for <600 ms start),
                    compiled\RDPVault.apk (~50 MiB, FreeRDP 2 embedded)
-Release          : one GitHub release per day tag vYYYY.MM.DD; every push to main republishes it
+Version          : version.txt MAJOR.MINOR.PATCH -> all projects; Android code 30000000+M*10000+m*100+p
+Release          : tag vX.Y.Z on main -> CI publishes; installers kept for the 5 newest per platform
 
 --------------------------------------------------------------------------------
 SECTION 14 — RELEASE & DISTRIBUTION
 --------------------------------------------------------------------------------
-Exactly two release assets, version-agnostic URLs:
+Assets per release: RDPVault.exe, RDPVault.apk, SHA256SUMS.txt, SHA256SUMS.txt.sig (SECTION 2). The
+  repository must be PUBLIC for any of this to reach users. Version-agnostic URLs:
   https://github.com/dev-user/RDP-Encrypt/releases/latest/download/RDPVault.exe
   https://github.com/dev-user/RDP-Encrypt/releases/latest/download/RDPVault.apk
-Published by build.cmd :PUBLISH_RELEASE (replaces the release, verifies asset SHA-256 after upload) and by
-CI on every push to main/master (SECTION 2). A failed build never touches the existing release.
+Versioning: version.txt holds the product version (Windows and Android share it). Tag = "v" + version.txt.
+  Directory.Build.props feeds it to every project; the build fails on a malformed value.
+Changelog: docs\CHANGELOG.md, Keep-a-Changelog style. "## [Unreleased]" collects entries (SECTION 11 rule
+  1a). Each version: "### What's new" (users; shown in the app and as the release page notes) and
+  "### Technical" (developers; only in the file, linked from the release page). Bullets may wrap; indented
+  continuation lines belong to the bullet. The file is embedded in the app (RDPVault.CHANGELOG.md) for
+  the post-update dialog, which shows every version since the last one the user saw.
+Cutting a release:
+  1. powershell -File developer_tools\Prepare-Release.ps1 -Version X.Y.Z
+     (moves Unreleased to "## [X.Y.Z] - date", writes version.txt, refuses empty notes / lower versions)
+  2. commit, push main, wait for CI to pass (including release-rehearsal)
+  3. git tag vX.Y.Z && git push origin vX.Y.Z  -> approve the "release" environment deployment
+CI publish-release (developer_tools\Publish-Release.ps1, PowerShell 7; the ONLY publisher, one run at a
+  time via concurrency group publish-release):
+  checks tag == version.txt, commit on main, notes present, repository PUBLIC, version higher than every
+  published release, a published tag is never replaced -> SHA256SUMS.txt -> sign it (UPDATE_SIGNING_KEY_PEM)
+  and verify against RDPVault\UpdateSigningKeys.txt -> DRAFT release (invisible to users and the updater)
+  -> upload with retries -> download each asset back and compare SHA-256 -> publish + mark latest ->
+  confirm /releases/latest (retries) -> retention. Any failure before "publish" deletes the draft and leaves
+  the previous release live. Re-running a run whose release is already complete only re-runs retention
+  (-SkipIfPublished). -DryRun (release-rehearsal on every push to main) does everything except going
+  online and turns release-only blockers into warnings.
+  ReleaseCommon.ps1 Invoke-Native / Invoke-Gh take $args (no param block) so native flags like -C, -e and
+  -X are never bound as PowerShell parameters.
+Retention (Prune-ReleaseAssets.ps1): installers of the 5 newest published releases are kept PER PLATFORM
+  (exe and apk counted separately). Older releases lose only RDPVault.exe / RDPVault.apk; their notes,
+  tag and SHA256SUMS.txt stay and a "installers removed" line is appended. Runs only after the new
+  release is verified (-ExpectNewest). Dry run: Prune-ReleaseAssets.ps1 -Repo <owner/name> -DryRun.
+Release notes = the version's "### What's new" + Android install warning (never uninstall first) +
+  checksum table + signature note + commit + link to the full changelog (technical details).
+Legacy: v2026.10.31 and v2026.11.08 are date tags. They are ignored by the update check, sort below every
+  vX.Y.Z release, and lose their installers through normal retention.
 
 --------------------------------------------------------------------------------
 SECTION 15 — RELEASE LOG (details: git log)
@@ -641,8 +784,11 @@ SECTION 15 — RELEASE LOG (details: git log)
 1.2.0 (09-2026) Android: binding biometrics, real auto-lock, FLAG_SECURE, backup share, pre-flight probe
                (external RDP app + accessibility auto-type, both since removed).
 2.0.0 (10-2026) Android embeds FreeRDP 2; external hand-off, auto-type and ADB requirements removed.
-v2026.10.31    current release (header hashes).
-post-release   2026-11-06 session / UI audits I-IV; 2026-11-07 architectural audit, signing-key
+v2026.10.31    date-tagged release (Windows 1.1.0 / Android 2.0.0).
+v2026.11.08    date-tagged release published by the old CI on push (contains the post-10-31 work).
+2.1.0 (next)   one version number, in-app updates, safe installer swap, tag-only verified releases,
+               changelog + What's new, five-per-platform retention, unit tests. See docs\CHANGELOG.md.
+earlier        2026-11-06 session / UI audits I-IV; 2026-11-07 architectural audit, signing-key
                rotation + history purge, removal of unused native libraries, documentation consolidation.
 
 --------------------------------------------------------------------------------

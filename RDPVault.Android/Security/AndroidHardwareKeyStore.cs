@@ -56,8 +56,6 @@ public static class AndroidHardwareKeyStore
 
             builder.SetUserAuthenticationValidityDurationSeconds(-1);
 
-            // Required (project_structure.txt SECTION 18): enrolling a new fingerprint or face must destroy
-            // the seal instead of silently extending vault access to it.
             builder.SetInvalidatedByBiometricEnrollment(true);
         }
 
@@ -103,8 +101,6 @@ public static class AndroidHardwareKeyStore
         }
     }
 
-    // Keys created by builds before the fix were not invalidated by new fingerprint enrolments.
-    // Such a key still works, so it is upgraded (re-sealed) after the next successful unlock.
     public static bool IsLegacyNonInvalidatingKey(string keyId)
     {
         try

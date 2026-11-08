@@ -60,8 +60,6 @@ public readonly record struct ConnectionEndpoint(string Host, int Port)
             host = host[..colon];
         }
 
-        // A port typed after the address ("server:3390") wins over the default 3389 in the Port
-        // field; two different explicit ports are a mistake the user has to resolve.
         int finalPort;
         if (embedded > 0)
         {

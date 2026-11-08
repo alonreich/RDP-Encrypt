@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -27,8 +27,6 @@ public sealed class ActiveSessionInfo
     public string? TempRdpPath { get; }
     public DateTime StartedAt { get; }
 
-    // Completes once the exit handler has finished (pin capture, temp-file delete, credential release,
-    // sweep). A relaunch of the same profile waits for it so old cleanup never hits the new session.
     private readonly TaskCompletionSource _cleanup = new(TaskCreationOptions.RunContinuationsAsynchronously);
     public Task CleanupCompleted => _cleanup.Task;
     internal void MarkCleanupCompleted() => _cleanup.TrySetResult();
@@ -77,11 +75,8 @@ public static class RdpLauncher
     public static event Action<string>? SessionEnded;
     public static event Action<string>? SessionStarted;
     public static event Action<string>? LaunchFailed;
-    // Raised instead of LaunchFailed when the user cancelled: a choice, not an error.
     public static event Action<string>? LaunchCancelled;
 
-    // Technical text (exception message) behind the last plain-language LaunchFailed reason.
-    // Shown only as secondary "Details" in the failure panel, never as the headline.
     public static string? LastFailureDetails { get; private set; }
 
     private static void Fail(string plainMessage, Exception? ex = null)
@@ -113,7 +108,6 @@ public static class RdpLauncher
         }
     }
 
-    // Closes the session's mstsc and waits (bounded) until its exit cleanup has finished.
     public static async Task DisconnectSessionAndWaitAsync(ActiveSessionInfo session, TimeSpan timeout)
     {
         DisconnectSession(session);
@@ -376,7 +370,6 @@ public static class RdpLauncher
         Action<LaunchProgressUpdate>? progress,
         System.Threading.CancellationToken ct = default)
     {
-        // Auto-lock stays off for the whole WOL / knock / launch pipeline (it would cancel it mid-way).
         SessionManager.Current.BeginConnecting();
         try
         {
@@ -540,7 +533,6 @@ public static class RdpLauncher
             IsIndeterminate = true
         });
 
-        // Unique per launch: an older session to the same profile deletes only its own file on exit.
         string tempRdp = Path.Combine(Path.GetTempPath(), $"rdpv_{p.Id}_{Guid.NewGuid():N}.rdp");
         try
         {
@@ -659,7 +651,6 @@ public static class RdpLauncher
             SweepReport report = new();
             try
             {
-                // A newer session to the same address owns the registry CertHash now: leave it alone.
                 if (!OtherLiveSessionUsesAddress(sessionInfo)) CaptureCertPin(p);
                 TryDelete(tempRdp);
                 foreach (var (t, l) in credLeases) SessionCredentialCoordinator.Release(t, l);
@@ -689,8 +680,6 @@ public static class RdpLauncher
 
     public enum ProbeResult { Connected, RemoteDesktopClosed, HostUnreachable }
 
-    // Waits until the host accepts TCP on the RDP port while mstsc is still running.
-    // Throws OperationCanceledException when ct is cancelled (the caller decides what cancel means).
     public static async Task<ProbeResult> ProbeRdpConnectionAsync(string host, int port, Process proc, System.Threading.CancellationToken ct)
     {
         var deadline = DateTime.UtcNow.AddSeconds(12);
@@ -727,8 +716,6 @@ public static class RdpLauncher
         return proc.HasExited ? ProbeResult.RemoteDesktopClosed : ProbeResult.HostUnreachable;
     }
 
-    // RD Gateway and shortcut launches cannot probe the target socket, so they watch the mstsc process
-    // for a short window instead. True when it closed within the window. Throws on cancellation.
     public static async Task<bool> WatchStartupAsync(Process proc, TimeSpan window, System.Threading.CancellationToken ct)
     {
         var deadline = DateTime.UtcNow + window;
@@ -781,7 +768,6 @@ public static class RdpLauncher
 
         bool followsDefaults = string.IsNullOrWhiteSpace(p.ResolutionPreset) ||
                                string.Equals(p.ResolutionPreset, "InheritGlobal", StringComparison.OrdinalIgnoreCase);
-
 
 
         var (width, height, matchDevice) = p.ResolveResolution(settings);
@@ -893,7 +879,6 @@ public static class RdpLauncher
         catch {}
     }
 
-    // ExpectedEndpointDigest is LocalDataProtection.EndpointDigest(host:port): the file never names a host.
     public record PendingCertPinUpdate(string ProfileId, string ExpectedEndpointDigest, string CertThumbprint, DateTime TimestampUtc);
     private static readonly List<PendingCertPinUpdate> PendingCertUpdates = new();
     private static readonly object CertUpdatesLock = new();
@@ -938,7 +923,6 @@ public static class RdpLauncher
                 byte[]? plain = LocalDataProtection.Unprotect(enc);
                 if (plain == null)
                 {
-                    // Written by an older version with the weak derived key, or not ours: discard it.
                     TryDelete(AppPaths.PendingCertsPath);
                     return;
                 }

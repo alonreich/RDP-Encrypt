@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Threading.Tasks;
 using Avalonia.Controls;
@@ -17,8 +17,6 @@ public static class Dialogs
     private static readonly IBrush Border = new SolidColorBrush(Color.Parse("#2E2E35"));
     private static readonly IBrush Text = new SolidColorBrush(Color.Parse("#EDEDED"));
     private static readonly IBrush Dim = new SolidColorBrush(Color.Parse("#8A8A93"));
-    // #B80000 is the danger BUTTON fill; as text on the dark background it only reaches ~2.8:1,
-    // so error and danger TEXT uses this lighter red (~7:1 on #0E0E10).
     private static readonly IBrush DangerText = new SolidColorBrush(Color.Parse("#FF6B6B"));
     private static readonly IBrush Ok = new SolidColorBrush(Color.Parse("#2FBF71"));
     private static readonly IBrush Warn = new SolidColorBrush(Color.Parse("#E8A030"));
@@ -66,7 +64,6 @@ public static class Dialogs
         return root;
     }
 
-    // Error / status lines are announced by Narrator when their text changes.
     private static TextBlock Live(TextBlock block, bool assertive)
     {
         Avalonia.Automation.AutomationProperties.SetLiveSetting(block,
@@ -84,8 +81,6 @@ public static class Dialogs
             TextWrapping = TextWrapping.Wrap
         };
 
-    // Colours, hover and pressed states come from the shared Button styles in App.axaml.
-    // Setting Background locally here would make the Fluent hover template drop the accent/danger fill.
     private static Button Btn(string text, bool accent = false, bool danger = false)
     {
         var b = new Button { Content = text, Padding = new Avalonia.Thickness(16, 8) };
@@ -110,7 +105,6 @@ public static class Dialogs
         return box;
     }
 
-    // A persistent caption above the box, so the field stays identifiable after the watermark disappears.
     private static StackPanel Labeled(string caption, TextBox box)
     {
         Avalonia.Automation.AutomationProperties.SetName(box, caption);
@@ -130,7 +124,6 @@ public static class Dialogs
         var cancel = Btn("Cancel");
         var typed = Field($"Type {typeToConfirm} to confirm");
 
-        // Destructive dialogs never make the destructive button the Enter default: Enter = Cancel.
         confirm.IsDefault = typeToConfirm == null && !danger;
         cancel.IsCancel = true;
         cancel.IsDefault = danger && typeToConfirm == null;
@@ -281,7 +274,6 @@ public static class Dialogs
         done.IsEnabled = !mustAcknowledge;
 
         bool acknowledged = !mustAcknowledge;
-        // Once the vault locks (auto-lock while this is open) the code must not stay on screen.
         w.Closing += (_, e) => { if (!acknowledged && SessionManager.Current.IsUnlocked) e.Cancel = true; };
 
         var codeBox = new TextBox

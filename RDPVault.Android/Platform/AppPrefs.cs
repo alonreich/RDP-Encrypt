@@ -19,6 +19,10 @@ public static class AppPrefs
     public const string KeySessionToolbarOffset = "session_toolbar_offset";
     public const string KeySessionToolbarOffsetY = "session_toolbar_offset_y";
     public const string KeyPendingCertPins = "pending_cert_pins";
+    public const string KeyAutoUpdateCheck = "auto_update_check";
+    public const string KeyLastUpdateCheckUtcTicks = "last_update_check_utc_ticks";
+    public const string KeySkippedUpdateVersion = "skipped_update_version";
+    public const string KeyLastSeenVersion = "last_seen_version";
 
     private static readonly object _certLock = new();
 

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using Android.Content;
 using RDPVault;
 using RDPVault.Android.Activities;
@@ -95,8 +95,6 @@ public static class RdpLauncher
         }
     }
 
-    // "Match Phone Screen": the phone's full physical resolution, landscape, rounded to a multiple of 4
-    // (some RDP servers reject odd desktop widths).
     private static (int Width, int Height) DeviceLandscapeSize(Context context, int fallbackWidth, int fallbackHeight)
     {
         try

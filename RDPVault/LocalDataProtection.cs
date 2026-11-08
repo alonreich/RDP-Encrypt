@@ -1,14 +1,10 @@
-using System;
+﻿using System;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 
 namespace RDPVault;
 
-// Windows DPAPI (CurrentUser scope) for small local state that must live outside vault.rdpv while the
-// vault is locked (pending certificate pins). The key is derived by Windows from the user's logon
-// secret, so the file cannot be read by other accounts or offline from a copied disk. It replaces the
-// old AES key that was derived from MachineName/UserDomainName/UserName, which anyone could recompute.
 internal static class LocalDataProtection
 {
     private static readonly byte[] Entropy = Encoding.UTF8.GetBytes("RDPVault.PendingCertPins.v2");
@@ -37,7 +33,6 @@ internal static class LocalDataProtection
         => Transform(plaintext, protect: true)
            ?? throw new CryptographicException("Windows could not protect the local data (DPAPI).");
 
-    // Null when the blob is not a DPAPI blob for this user (including files written by older versions).
     public static byte[]? Unprotect(byte[] cipher) => Transform(cipher, protect: false);
 
     private static byte[]? Transform(byte[] input, bool protect)
@@ -71,7 +66,6 @@ internal static class LocalDataProtection
         }
     }
 
-    // One-way digest of a host:port endpoint, so the pending-pin file never names a host even if decrypted.
     public static string EndpointDigest(string endpoint)
         => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(endpoint.Trim().ToLowerInvariant())));
 }

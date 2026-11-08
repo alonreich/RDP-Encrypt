@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Pipes;
@@ -26,10 +26,6 @@ public sealed class SessionManager : IDisposable
 
     public bool UnlockedViaRecovery { get; private set; }
 
-    // Guards File / Master / Payload. Every save, password change and seal edit runs under it, and
-    // Lock / Dispose take it before zeroing the master key and clearing the payload, so a key wipe can
-    // never land in the middle of a background save (which would persist a zeroed key or blanked
-    // passwords). Monitor is re-entrant, so nested saves on the same thread are fine.
     private readonly object _gate = new();
 
     private DispatcherTimer? _lockTimer;
@@ -466,8 +462,6 @@ public sealed class SessionManager : IDisposable
 
     public void Touch() => _lastActivity = DateTime.UtcNow;
 
-    // A connection in progress (WOL wait, knock, launch, connection check) holds auto-lock off, as on
-    // Android: locking would cancel the attempt the user just started. The idle clock restarts when it ends.
     private int _connectsInFlight;
 
     public void BeginConnecting()
@@ -484,7 +478,6 @@ public sealed class SessionManager : IDisposable
 
     public bool IsConnecting => Volatile.Read(ref _connectsInFlight) > 0;
 
-    // 0 (or less) = never auto-lock; the Android app writes 0 for its "Never" choice.
     public bool AutoLockDisabled => Payload != null && Payload.Settings.LockMinutes <= 0;
 
     public TimeSpan IdleRemaining()
@@ -500,8 +493,6 @@ public sealed class SessionManager : IDisposable
         if (IsConnecting) { Touch(); return; }
         if (IdleRemaining() != TimeSpan.Zero) return;
 
-        // Never block the UI thread behind a save (a password change holds the gate through Argon2);
-        // the 1 s timer simply retries once it is released.
         if (!Monitor.TryEnter(_gate)) return;
         try { if (IsUnlocked) LockCore(killSessions: false); }
         finally { Monitor.Exit(_gate); }
@@ -560,7 +551,6 @@ public sealed class SessionManager : IDisposable
 
     private HelloEnrollResult SealHelloLocked(string keyId, byte[] signature)
     {
-        // Re-checked under the gate: the vault may have locked while the Hello prompt was open.
         if (File == null || Master == null || Payload == null) return HelloEnrollResult.NotSupported;
         {
             var seal = VaultCrypto.SealTpm(Master, keyId, signature, File);
@@ -589,10 +579,6 @@ public sealed class SessionManager : IDisposable
     }
 
 
-    // Single-instance IPC: a second RDPVault.exe forwards "SHOW" or "LAUNCH:<profileId>" and exits.
-    // Bounded on every axis so a local client cannot pin handles, memory or threads: few instances,
-    // a 1 KiB message cap, a 2 s read deadline, and cancellation on exit. IPC never counts as user
-    // activity (it must not hold the auto-lock off) and can only launch by exact profile id.
     private const int MaxPipeInstances = 4;
     private const int MaxPipeMessageBytes = 1024;
     private static readonly TimeSpan PipeReadTimeout = TimeSpan.FromSeconds(2);
@@ -625,7 +611,6 @@ public sealed class SessionManager : IDisposable
             }
             catch
             {
-                // All instances busy (IOException) or a transient pipe error: back off and retry.
                 try { if (!_exiting) await Task.Delay(200, _pipeCts.Token); }
                 catch (OperationCanceledException) { break; }
             }
@@ -702,7 +687,6 @@ public sealed class SessionManager : IDisposable
         }
     }
 
-    // Profile ids are 32 hex digits (Guid "N"); a dashed Guid is accepted too. Anything else is rejected.
     private static string NormalizeProfileId(string value)
     {
         string v = value.Trim().Trim('"', '\'').Replace("-", "");
@@ -736,10 +720,14 @@ public sealed class SessionManager : IDisposable
             _usbTimer?.Stop();
         });
 
-        _ = Task.Run(() =>
+        var cleanup = Task.Run(() =>
         {
             if (deep) TraceCleaner.DeepSweep(); else TraceCleaner.Sweep();
             TraceCleaner.ForgetHosts();
         });
+
+        try { cleanup.Wait(ExitCleanupTimeout); } catch { }
     }
+
+    private static readonly TimeSpan ExitCleanupTimeout = TimeSpan.FromSeconds(10);
 }

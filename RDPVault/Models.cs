@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Security.Cryptography;
 using System.Text;
@@ -98,10 +98,8 @@ public class RdpProfile
 
     public string CertThumbprint { get; set; } = "";
 
-    // FreeRDP (Android) fingerprint; kept apart from the Windows mstsc CertHash, which uses a different hash.
     public string AndroidCertFingerprint { get; set; } = "";
 
-    // FreeRDP (Android) fingerprint of the RD Gateway's own certificate; cleared when the gateway changes.
     public string AndroidGatewayCertFingerprint { get; set; } = "";
 
     public bool EnableWol { get; set; } = false;
@@ -176,7 +174,6 @@ public class RdpProfile
         string clean = preset.Trim().ToLowerInvariant();
         var (w, h, native) = clean switch
         {
-            // Callers that know the screen (Android) replace this with the real device size.
             "device" or "match device" or "native" => (1920, 1080, true),
             "1920x1080" or "1080p" => (1920, 1080, false),
             "1280x720" or "720p" => (1280, 720, false),
@@ -196,8 +193,6 @@ public class RdpProfile
         return (w, h, native);
     }
 
-    // The encrypted password buffers are copied, not shared: ClearSensitiveMemory zeroes them in place,
-    // and a lock wiping the vault copy must never blank the password of a clone (launch copy, rollback).
     public RdpProfile Clone()
     {
         var copy = (RdpProfile)MemberwiseClone();
@@ -250,6 +245,12 @@ public class VaultSettings
     public SweepScope SweepScope { get; set; } = SweepScope.OwnHostsOnly;
 
     public bool WarnIfDriveNotEncrypted { get; set; } = false;
+
+    public bool CheckForUpdatesAutomatically { get; set; } = true;
+
+    public string SkippedUpdateVersion { get; set; } = "";
+
+    public string LastSeenVersion { get; set; } = "";
 
     public VaultSettings Clone() => (VaultSettings)MemberwiseClone();
 }

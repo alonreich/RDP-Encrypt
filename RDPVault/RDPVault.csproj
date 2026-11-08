@@ -32,13 +32,15 @@
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
 
     <ApplicationIcon>Assets\icon.ico</ApplicationIcon>
-    <Version>1.1.0</Version>
-    <AssemblyVersion>1.1.0.0</AssemblyVersion>
-    <FileVersion>1.1.0.0</FileVersion>
+    <!-- Version / AssemblyVersion / FileVersion come from ..\Directory.Build.props (version.txt). -->
   </PropertyGroup>
 
   <ItemGroup>
     <AvaloniaResource Include="Assets\**" />
+    <!-- Bundled so the app can show "What's new" for its own version without going online. -->
+    <EmbeddedResource Include="..\docs\CHANGELOG.md" LogicalName="RDPVault.CHANGELOG.md" Link="CHANGELOG.md" />
+    <!-- Publisher keys that update manifests (SHA256SUMS.txt.sig) must be signed with. -->
+    <EmbeddedResource Include="UpdateSigningKeys.txt" LogicalName="RDPVault.UpdateSigningKeys.txt" />
   </ItemGroup>
 
   <ItemGroup>

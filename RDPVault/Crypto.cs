@@ -8,9 +8,6 @@ using Isopoh.Cryptography.Argon2;
 
 namespace RDPVault;
 
-// The password did not open the key wrap. Only this counts as a failed unlock attempt: a correct password
-// on a damaged vault throws InvalidDataException and must never feed the throttle / self-destruct.
-// (InvalidDataException is sealed, so this is a separate type; callers catch the two apart.)
 public sealed class WrongPasswordException : IOException
 {
     public WrongPasswordException() : base("Wrong password.") { }
@@ -236,14 +233,8 @@ public static class VaultCrypto
                             bool regenerateRecovery = false, Action<string>? recoveryCodeOut = null,
                             bool retainRecoveryUntilAcknowledged = false)
     {
-        // The whole mutate-seal-write cycle runs under SaveLock (re-entered by WriteAtomic), so two saves
-        // can never interleave their envelope edits, and SaveEnvelopeOnly can never serialize a
-        // half-updated envelope (new salt, old wrap) that no password would open.
         lock (SaveLock)
         {
-            // Seal with a private copy of the master key: a Lock()/Dispose() on another thread zeroes the
-            // caller's array in place, and sealing with that would persist an all-zero key and destroy
-            // the vault. An all-zero copy means the vault was locked before the copy was taken.
             byte[] key = (byte[])master.Clone();
             try
             {
@@ -264,11 +255,6 @@ public static class VaultCrypto
                                  string? newPassword, List<SealEntry>? newSeals, bool regenerateRecovery,
                                  Action<string>? recoveryCodeOut, bool retainRecoveryUntilAcknowledged)
     {
-        // All-or-nothing: if the write fails, the in-memory envelope and payload are put back exactly as
-        // they were, so a later successful save can never persist a password, Recovery Code or seal list
-        // the user was told had NOT been changed.
-        // Kdf is captured by reference: a password change installs a NEW KdfParams object and never
-        // mutates the old one, so the rollback below restores salt AND cost parameters together.
         var before = (file.V, file.Kdf, file.Wrap, file.Recovery, file.RecoverySalt, file.Seals, file.Data,
                       payload.PendingRecoveryCode);
         string? code = null;
@@ -279,8 +265,6 @@ public static class VaultCrypto
             if (newPassword != null)
             {
                 file.Seals = newSeals ?? new List<SealEntry>();
-                // Fresh salt AND the current cost parameters (64 MiB, t=3, 4 lanes): an older vault's own
-                // Kdf block (e.g. 256 MiB / t=5) lasts only until the next password change.
                 file.Kdf = new VaultFile.KdfParams
                 {
                     Salt = Convert.ToBase64String(RandomNumberGenerator.GetBytes(SaltBytes))
@@ -311,7 +295,6 @@ public static class VaultCrypto
             throw;
         }
 
-        // Only a code that is actually on disk is ever handed out.
         if (code != null) recoveryCodeOut?.Invoke(code);
     }
 
@@ -333,9 +316,6 @@ public static class VaultCrypto
         }
     }
 
-    // Crash-safe replace of the vault file: the new bytes go to a temp file that is flushed through to
-    // the disk BEFORE it is renamed over the original, so a power loss or process kill leaves either the
-    // complete old file or the complete new file, never a truncated one.
     public static void WriteBytesAtomic(byte[] bytes, string vaultPath, bool keepBackup)
     {
         lock (SaveLock)

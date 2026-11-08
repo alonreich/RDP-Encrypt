@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Linq;
 using System.Net;
 using System.Net.Sockets;
@@ -37,7 +37,6 @@ public partial class ProfileEditorWindow : Window
         Opened += (_, _) => _initialState = CaptureState();
     }
 
-    // Snapshot of every editable value, used to detect unsaved edits on Cancel / Esc / window close.
     private string CaptureState() => string.Join("\u001f", new object?[]
     {
         TxtName.Text, TxtHost.Text, TxtPort.Text, TxtUsername.Text, TxtPassword.Text, TxtNotes.Text, TxtGateway.Text,
@@ -49,7 +48,6 @@ public partial class ProfileEditorWindow : Window
 
     protected override void OnClosing(WindowClosingEventArgs e)
     {
-        // A vault lock force-closes this window (MainWindow.OnLocked); never block that.
         if (!_allowClose && SessionManager.Current.IsUnlocked && CaptureState() != _initialState)
         {
             e.Cancel = true;
@@ -142,7 +140,6 @@ public partial class ProfileEditorWindow : Window
         TxtKnockTcpPort.Text = Profile.KnockTcpPort > 0 ? Profile.KnockTcpPort.ToString() : "7777";
         TxtKnockDelay.Text = Profile.KnockDelaySeconds >= 0 ? Profile.KnockDelaySeconds.ToString() : "2";
 
-        // New profiles keep starting on the recommended 1080p mode; "Use Settings defaults" is a choice.
         bool followsDefaults = !_isNewProfile &&
                                Profile.FullScreenOverride == TriStateOverride.InheritGlobal &&
                                Profile.MultiMonOverride == TriStateOverride.InheritGlobal &&
@@ -374,7 +371,6 @@ public partial class ProfileEditorWindow : Window
             TxtError.IsVisible = true;
             if (_invalidField != null)
             {
-                // Fields inside the collapsed Advanced section are invisible; open it before focusing.
                 if (_invalidField.FindAncestorOfType<Expander>() == ExpAdvanced) ExpAdvanced.IsExpanded = true;
                 var field = _invalidField;
                 Avalonia.Threading.Dispatcher.UIThread.Post(() =>
@@ -439,7 +435,6 @@ public partial class ProfileEditorWindow : Window
         }
         else if (dispIdx == 4 && _hasPreservedPresetItem)
         {
-            // Keep existing cross-platform preset and dimensions intact.
         }
         else
         {

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -11,7 +11,6 @@ using RDPVault.Android.Platform;
 
 namespace RDPVault.Android.Rdp;
 
-// One paint: the changed rectangle and the full framebuffer it belongs to.
 public readonly record struct FrameUpdate(int X, int Y, int Width, int Height,
     int FullWidth, int FullHeight, IntPtr Buffer, int Stride);
 
@@ -42,7 +41,7 @@ public static class NativeFreeRdp
 
             try
             {
-                IntPtr libClient = dlopen("libfreerdp-client2.so", 2 /* RTLD_NOW */);
+                IntPtr libClient = dlopen("libfreerdp-client2.so", 2);
                 if (libClient != IntPtr.Zero)
                 {
                     IntPtr entrySym = dlsym(libClient, "freerdp_channels_load_static_addin_entry");
@@ -304,29 +303,19 @@ public sealed class FreeRdpSession : IDisposable
     public event Action? Connected;
     public event Action<string>? ConnectionFailed;
     public event Action? Disconnected;
-    // Raised on the FreeRDP thread with the changed rectangle (X, Y, Width, Height) of the full
-    // FullWidth x FullHeight framebuffer at Buffer (Stride bytes per row).
     public event Action<FrameUpdate>? FramebufferUpdated;
     public event Action<string>? RemoteClipboardReceived;
     public event Action<uint>? PointerTypeChanged;
-    // (fingerprint, isGateway): which pin the user just trusted.
     public event Action<string, bool>? CertificateTrusted;
 
-    // Asked on the FreeRDP network thread: (host, fingerprint, pinnedFingerprintChanged) -> trust?
-    // It may block while the user decides.
     public Func<string, string, bool, bool>? CertificatePrompt { get; set; }
 
-    // Asked on the FreeRDP network thread when the profile has no saved password: shown user name ->
-    // (user, password) or null when the user cancels. It may block while the user types.
     public Func<string, (string User, char[] Password)?>? CredentialPrompt { get; set; }
-    // True when the last connect stopped because the user cancelled the sign-in prompt.
     public bool CredentialsCancelled { get; private set; }
 
     public RdpSessionConfig Config { get; }
     public bool IsConnected { get; private set; }
-    // FreeRDP last-error code of the failed connect (0 when unknown), for user-facing guidance.
     public uint LastErrorCode { get; private set; }
-    // MS-RDPBCGR ERRINFO_* code that ended a running session (0 = network drop or unknown).
     public uint ErrorInfo { get; private set; }
     public event Action<int, int>? Reconnecting;
     public event Action? Reconnected;
@@ -444,13 +433,10 @@ public sealed class FreeRdpSession : IDisposable
 
                 if (_stopRequested || _isDisposed) break;
 
-                // Why the session ended: ErrorInfo is set when the server ended it on purpose
-                // (sign-out, another user, idle timeout, admin); 0 means the network dropped.
                 try { ErrorInfo = NativeFreeRdp.freerdp_error_info(_instance); } catch { ErrorInfo = 0; }
                 try { LastErrorCode = NativeFreeRdp.freerdp_get_last_error(_context); } catch { }
                 if (ErrorInfo != 0) break;
 
-                // A session that drops again right after reconnecting counts against the retry budget.
                 quickDrops = Environment.TickCount64 - upSince < 30000 ? quickDrops + 1 : 1;
                 if (quickDrops > MaxReconnectAttempts) break;
                 if (!TryAutoReconnect()) break;
@@ -465,12 +451,8 @@ public sealed class FreeRdpSession : IDisposable
         }
         finally
         {
-            // The password stays in Config so Retry / Reconnect can reuse it; the owning
-            // activity wipes it (RdpSessionConfig.ClearSecrets) when the session is discarded.
             IsConnected = false;
             CleanupNative();
-            // A failure was already reported; a second "disconnected" event would close the
-            // failure dialog before the user can read it or press Retry.
             if (!failureReported) Disconnected?.Invoke();
         }
     }
@@ -863,7 +845,6 @@ public sealed class FreeRdpSession : IDisposable
             if (suppressCert) args.Add("/cert:ignore");
             if (!string.IsNullOrEmpty(gatewayAuthority)) args.Add($"/g:{gatewayAuthority}");
             args.Add("/sound:sys:opensles");
-            // Lets the server hand out an auto-reconnect cookie; FreeRdpSession.TryAutoReconnect uses it.
             args.Add("+auto-reconnect");
             args.Add($"/auto-reconnect-max-retries:{FreeRdpSession.MaxReconnectAttempts}");
 
@@ -1014,9 +995,6 @@ public sealed class FreeRdpSession : IDisposable
     {
         try
         {
-            // No saved password (it is optional per profile): ask for it instead of sending an empty one,
-            // which always failed as "Sign-in failed". The answer lives only in memory (Config.PasswordChars,
-            // wiped by ClearSecrets) so Retry / auto-reconnect reuse it; it is never written to the vault.
             if ((Config.PasswordChars == null || Config.PasswordChars.Length == 0) && CredentialPrompt != null)
             {
                 string shownUser = string.IsNullOrEmpty(Config.Domain) ? Config.Username : Config.Domain + "\\" + Config.Username;
@@ -1044,7 +1022,6 @@ public sealed class FreeRdpSession : IDisposable
             }
             if (Config.PasswordChars != null && Config.PasswordChars.Length > 0)
             {
-                // FreeRDP takes ownership of the returned buffer and frees it via C free().
                 password = AllocUtf8FromChars(Config.PasswordChars, out _);
             }
         }
@@ -1090,8 +1067,6 @@ public sealed class FreeRdpSession : IDisposable
                 IntPtr fpPointerSystem = Marshal.GetFunctionPointerForDelegate(_pointerSystem);
                 bool hooked = false;
 
-                // In FreeRDP 2.0 (64-bit), update->pointer is at offset 176 (index 22).
-                // struct rdp_pointer_update has context at offset 0, PointerPosition at 72, PointerSystem at 80.
                 for (int i = 20; i <= 26; i++)
                 {
                     IntPtr cand = Marshal.ReadIntPtr(update, i * IntPtr.Size);
@@ -1160,8 +1135,6 @@ public sealed class FreeRdpSession : IDisposable
         uint flags)
         => DecideCertificate(string.IsNullOrEmpty(host) ? Config.Host : host, port, fingerprint);
 
-    // With an RD Gateway, FreeRDP verifies two certificates (the gateway's TLS leg and the target PC).
-    // Each has its own pin, so neither ever looks like a "changed" certificate of the other.
     private bool IsGatewayCertificate(string host, int port)
     {
         string? gw = Config.GatewayHost?.Trim();
@@ -1170,7 +1143,6 @@ public sealed class FreeRdpSession : IDisposable
         return !sameAsTarget || port == Config.GatewayPort;
     }
 
-    // FreeRDP verdicts: 0 = reject, 1 = accept and remember, 2 = accept for this session.
     private uint DecideCertificate(string host, int port, string? fingerprint)
     {
         if (Config.SuppressCertWarnings) return 2;
@@ -1201,16 +1173,12 @@ public sealed class FreeRdpSession : IDisposable
             ? ""
             : new string(fingerprint.Where(Uri.IsHexDigit).Select(char.ToUpperInvariant).ToArray());
 
-    // FreeRDP 2 LP64 layout, verified against the bundled libfreerdp2.so (gdi_free / gdi_resize_ex /
-    // gdi_InvalidateRegion): rdpGdi.primary @40, gdiBitmap.hdc @288, GDI_DC.hwnd @48,
-    // GDI_WND { count @0, ninvalid @4, invalid @8 }, GDI_RGN { x @4, y @8, w @12, h @16, null @20 }.
     private const int GdiPrimaryOffset = 40;
     private const int GdiBitmapHdcOffset = 288;
     private const int GdiDcHwndOffset = 48;
     private const int GdiWndNinvalidOffset = 4;
     private const int GdiWndInvalidOffset = 8;
 
-    // Region FreeRDP marked as changed since BeginPaint, or IntPtr.Zero if unavailable.
     private static IntPtr GetInvalidRegion(IntPtr gdi, out IntPtr hwnd)
     {
         hwnd = IntPtr.Zero;
@@ -1224,8 +1192,6 @@ public sealed class FreeRdpSession : IDisposable
         return Marshal.ReadIntPtr(hwnd, GdiWndInvalidOffset);
     }
 
-    // Clears the changed region (as aFreeRDP's android_begin_paint does). Without this the region only
-    // grew, so every paint copied and redrew the whole desktop and the rectangle list kept growing.
     private bool OnBeginPaint(IntPtr context)
     {
         if (_isDisposed || context == IntPtr.Zero) return true;
@@ -1268,7 +1234,7 @@ public sealed class FreeRdpSession : IDisposable
                     IntPtr invalid = GetInvalidRegion(gdi, out _);
                     if (invalid != IntPtr.Zero)
                     {
-                        if (Marshal.ReadInt32(invalid, 20) != 0) return true; // nothing changed
+                        if (Marshal.ReadInt32(invalid, 20) != 0) return true;
                         int rx = Marshal.ReadInt32(invalid, 4);
                         int ry = Marshal.ReadInt32(invalid, 8);
                         int rw = Marshal.ReadInt32(invalid, 12);
@@ -1365,8 +1331,6 @@ public sealed class FreeRdpSession : IDisposable
 
     public const int MaxReconnectAttempts = 5;
 
-    // Network drop: retry the same session (same settings, credentials and framebuffer) a few times
-    // before reporting it as closed. Raises Reconnecting before each attempt and Reconnected on success.
     private bool TryAutoReconnect()
     {
         IsConnected = false;

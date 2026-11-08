@@ -1,4 +1,4 @@
-using Avalonia.Controls;
+﻿using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Input;
 using Avalonia.Threading;
@@ -12,12 +12,12 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _uiTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     private bool _busy;
     private bool _closing;
+    private bool _installingUpdate;
     private System.Threading.CancellationTokenSource? _connectCts;
     private RdpProfile? _failedProfile;
     private bool _failedFromShortcut;
     private bool _showingRecoveryDialog;
     private bool _inCooldown;
-    // How long a gateway / shortcut launch watches mstsc for an early exit (no target socket to probe).
     private const int StartupWatchSeconds = 10;
 
     private static readonly Avalonia.Media.IBrush StatusBrush = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#D0E2FF"));
@@ -50,7 +50,6 @@ public partial class MainWindow : Window
 
         TxtSearch.TextChanged += (_, _) => RefreshProfiles();
 
-        // Enter or double-click on a selected profile card connects (card buttons handle their own clicks).
         LstProfiles.DoubleTapped += (_, e) =>
         {
             if (e.Source is Avalonia.Visual v && Avalonia.VisualTree.VisualExtensions.FindAncestorOfType<Button>(v, includeSelf: true) != null) return;
@@ -73,7 +72,15 @@ public partial class MainWindow : Window
         {
             UpdateIdleReadout();
             UpdateCooldown();
+            if (SessionManager.Current.IsUnlocked) UpdateCoordinator.MaybeCheckAutomatically();
         };
+
+        UpdateCoordinator.Changed += RefreshUpdateBar;
+        if (AppPaths.IsInstalledRuntime)
+        {
+            InstallerService.ConfirmHealthyStart();
+            UpdateCoordinator.CleanupFinishedDownloads();
+        }
         _uiTimer.Start();
 
         UpdateUIState();
@@ -146,6 +153,180 @@ public partial class MainWindow : Window
             RefreshProfiles();
             ShowWarning(null);
         }
+        RefreshUpdateBar();
+    }
+
+    private void RefreshUpdateBar()
+    {
+        bool show = SessionManager.Current.IsUnlocked && UpdateCoordinator.BannerVisible;
+        UpdateBar.IsVisible = show;
+        if (!show) return;
+
+        var release = UpdateCoordinator.Release;
+        string version = release?.Version.ToString() ?? "";
+        BtnUpdateNotes.IsVisible = release != null;
+        ProgUpdate.IsVisible = false;
+        BtnUpdateSkip.IsVisible = false;
+        BtnUpdateDismiss.IsVisible = true;
+
+        switch (UpdateCoordinator.Stage)
+        {
+            case UpdateStage.Downloading:
+            {
+                var p = UpdateCoordinator.Progress;
+                ProgUpdate.IsVisible = true;
+                if (p == null || p.Total <= 0)
+                {
+                    ProgUpdate.IsIndeterminate = true;
+                    TxtUpdate.Text = $"Downloading RDP Vault {version}... You can keep working.";
+                }
+                else if (p.Verifying)
+                {
+                    ProgUpdate.IsIndeterminate = true;
+                    TxtUpdate.Text = $"Checking that the RDP Vault {version} download is genuine...";
+                }
+                else
+                {
+                    ProgUpdate.IsIndeterminate = false;
+                    double pct = Math.Clamp(p.Received * 100.0 / p.Total, 0, 100);
+                    ProgUpdate.Value = pct;
+                    TxtUpdate.Text = $"Downloading RDP Vault {version}: {pct:0}% ({p.Received / 1048576.0:0.0} of {p.Total / 1048576.0:0.0} MB). You can keep working.";
+                }
+                BtnUpdatePrimary.Content = "Cancel download";
+                BtnUpdateDismiss.IsVisible = false;
+                break;
+            }
+            case UpdateStage.ReadyToInstall:
+                TxtUpdate.Text = $"RDP Vault {version} is downloaded and verified. Install it when it suits you; RDP Vault restarts once.";
+                BtnUpdatePrimary.Content = "Install and restart";
+                break;
+            default:
+                string extra = UpdateCoordinator.Message.StartsWith("Download", StringComparison.Ordinal)
+                    ? " " + UpdateCoordinator.Message
+                    : "";
+                TxtUpdate.Text = UpdateCoordinator.CanInstallInPlace
+                    ? $"RDP Vault {version} is available (you have {AppVersion.Current}).{extra}"
+                    : $"RDP Vault {version} is available (you have {AppVersion.Current}). This portable copy is updated by downloading the new file.{extra}";
+                BtnUpdatePrimary.Content = UpdateCoordinator.CanInstallInPlace ? "Update now" : "Open download page";
+                BtnUpdateSkip.IsVisible = true;
+                break;
+        }
+    }
+
+    private async void BtnUpdateNotes_Click(object? sender, RoutedEventArgs e)
+    {
+        var release = UpdateCoordinator.Release;
+        if (release == null) return;
+        string when = release.PublishedAt is { } d ? $"Released {d.LocalDateTime:d}.\n\n" : "";
+        await Dialogs.MessageAsync(this, $"What's new in RDP Vault {release.Version}", when + release.UserNotes);
+    }
+
+    private async void BtnUpdatePrimary_Click(object? sender, RoutedEventArgs e)
+    {
+        SessionManager.Current.Touch();
+        switch (UpdateCoordinator.Stage)
+        {
+            case UpdateStage.Downloading:
+                UpdateCoordinator.CancelDownload();
+                return;
+            case UpdateStage.ReadyToInstall:
+                await InstallDownloadedUpdateAsync();
+                return;
+            default:
+                if (UpdateCoordinator.CanInstallInPlace) await UpdateCoordinator.DownloadAsync();
+                else UpdateCoordinator.OpenReleasePage();
+                return;
+        }
+    }
+
+    private async Task InstallDownloadedUpdateAsync()
+    {
+        var release = UpdateCoordinator.Release;
+        if (release == null || _installingUpdate) return;
+        if (await RefuseUpdateWhileSessionsOpenAsync()) return;
+
+        _installingUpdate = true;
+        try
+        {
+            bool go = await Dialogs.ConfirmAsync(this, $"Install RDP Vault {release.Version}?",
+                $"RDP Vault will close, install version {release.Version} and open again. This takes a few seconds.\n\n" +
+                "Your vault, profiles and settings are kept. You will need to unlock the vault again.",
+                confirmText: "Install and restart");
+            if (!go) return;
+            if (await RefuseUpdateWhileSessionsOpenAsync()) return;
+
+            SetStatus($"Starting the RDP Vault {release.Version} installer...");
+            string? error = await UpdateCoordinator.LaunchInstallerAsync();
+            if (error != null)
+            {
+                SetStatus("The update did not start.");
+                await Dialogs.MessageAsync(this, "The update could not start", error, isError: true);
+                return;
+            }
+            _closing = true;
+        }
+        finally
+        {
+            if (!_closing) _installingUpdate = false;
+        }
+
+        _uiTimer.Stop();
+        SessionManager.Current.Dispose();
+        if (Avalonia.Application.Current?.ApplicationLifetime is Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime desktop)
+            desktop.Shutdown();
+        else
+            Environment.Exit(0);
+    }
+
+    private async Task<bool> RefuseUpdateWhileSessionsOpenAsync()
+    {
+        bool connecting = SessionManager.Current.IsConnecting || OverlayLaunch.IsVisible;
+        if (!RdpLauncher.AnyLive() && !connecting) return false;
+
+        int live = RdpLauncher.LiveCount();
+        string what = live > 0
+            ? $"{live} Remote Desktop window{(live != 1 ? "s are" : " is")} still open."
+            : "A connection is being started.";
+        await Dialogs.MessageAsync(this, "Finish your remote sessions first",
+            $"{what} RDP Vault cleans up after each session when it ends, so it cannot restart for the update right now.\n\n" +
+            "Close those windows, then choose \"Install and restart\" again. The downloaded update is kept.");
+        return true;
+    }
+
+    private async void BtnUpdateSkip_Click(object? sender, RoutedEventArgs e)
+    {
+        var release = UpdateCoordinator.Release;
+        if (release == null) return;
+        bool go = await Dialogs.ConfirmAsync(this, $"Skip version {release.Version}?",
+            "RDP Vault will not remind you about this version again. You are still told about the next one, and you " +
+            "can install this one any time from Settings > Maintenance & Privacy > Check for updates now.",
+            confirmText: "Skip this version");
+        if (!go) return;
+        UpdateCoordinator.Skip();
+    }
+
+    private void BtnUpdateDismiss_Click(object? sender, RoutedEventArgs e) => UpdateCoordinator.Dismiss();
+
+    private async Task ShowWhatsNewIfUpgradedAsync()
+    {
+        var mgr = SessionManager.Current;
+        var settings = mgr.Payload?.Settings;
+        if (settings == null) return;
+        string current = AppVersion.Current.ToString();
+        if (string.Equals(settings.LastSeenVersion, current, StringComparison.Ordinal)) return;
+
+        bool existingUser = (mgr.Payload?.Profiles.Count ?? 0) > 0;
+        string previous = settings.LastSeenVersion;
+        settings.LastSeenVersion = current;
+        if (!mgr.TrySave(out _))
+        {
+            settings.LastSeenVersion = previous;
+            return;
+        }
+        if (!existingUser) return;
+
+        await Dialogs.MessageAsync(this, $"What's new in RDP Vault {current}",
+            ReleaseNotes.ForBundledUpgrade(previous, AppVersion.Current));
     }
 
     private void ConnectSelectedProfile()
@@ -223,8 +404,6 @@ public partial class MainWindow : Window
 
     private void OnLocked() => Dispatcher.UIThread.Post(() =>
     {
-        // Editors, Settings and dialogs hold decrypted vault data; they must not outlive the lock,
-        // and the user must be told that whatever was open in them was not saved.
         _connectCts?.Cancel();
         HideLaunchOverlay();
         _busy = false;
@@ -247,8 +426,16 @@ public partial class MainWindow : Window
     {
         UpdateUIState();
         SetStatus("Vault unlocked.");
-        _ = ShowPendingRecoveryCodeIfAnyAsync();
+        _ = AfterUnlockAsync();
     });
+
+    private async Task AfterUnlockAsync()
+    {
+        await ShowPendingRecoveryCodeIfAnyAsync();
+        if (!SessionManager.Current.IsUnlocked) return;
+        await ShowWhatsNewIfUpgradedAsync();
+        UpdateCoordinator.MaybeCheckAutomatically();
+    }
 
     private async Task ShowPendingRecoveryCodeIfAnyAsync()
     {
@@ -337,9 +524,6 @@ public partial class MainWindow : Window
         string recoveryCode;
         try
         {
-            // New vaults deny clipboard redirection by default on BOTH platforms (Android writes the same);
-            // the VaultSettings property default stays true only so older vaults without the field keep
-            // the behaviour they had. The user turns it on in Settings or per profile.
             var payload = new VaultPayload();
             payload.Settings.DefaultAllowClipboard = false;
             recoveryCode = await Task.Run(() => { try { return SessionManager.Current.CreateNew(password, payload); } catch { _showingRecoveryDialog = false; throw; } });
@@ -372,8 +556,6 @@ public partial class MainWindow : Window
         if (string.IsNullOrWhiteSpace(code)) return;
 
         SetBusy(true, "Checking your Recovery Code...");
-        // Owns the recovery dialogs for this whole flow: OnUnlocked must not open the pending-code
-        // dialog on top of the password-reset flow below; it is shown here, first, instead.
         _showingRecoveryDialog = true;
         try
         {
@@ -512,8 +694,6 @@ public partial class MainWindow : Window
         }
     }
 
-    // While the failed-attempt cooldown runs, the lock screen counts down live and blocks password /
-    // Recovery Code entry; it re-enables them by itself when the wait is over.
     private void UpdateCooldown(bool force = false)
     {
         var mgr = SessionManager.Current;
@@ -528,7 +708,6 @@ public partial class MainWindow : Window
             TxtPassword.IsEnabled = false;
             BtnUnlock.IsEnabled = false;
             BtnRecovery.IsEnabled = false;
-            // Announce once; the per-second updates that follow are not read out every tick.
             Avalonia.Automation.AutomationProperties.SetLiveSetting(TxtLockError,
                 starting ? Avalonia.Automation.AutomationLiveSetting.Assertive : Avalonia.Automation.AutomationLiveSetting.Off);
             ShowLockError($"Too many failed attempts. You can try again in {(int)Math.Ceiling(left.TotalSeconds)} s.");
@@ -652,15 +831,19 @@ public partial class MainWindow : Window
 
     private async Task ValidateAndLaunchProfileAsync(RdpProfile p, bool fromShortcut = false)
     {
+        if (_installingUpdate)
+        {
+            SetStatus("An update is being installed, so no new connection was started. Connect again after RDP Vault restarts.", isError: true);
+            return;
+        }
         if (_busy)
         {
             if (fromShortcut)
             {
-                // A previous launch may still be in its startup watch (StartupWatchSeconds).
                 for (int i = 0; i < (StartupWatchSeconds + 5) * 10 && _busy; i++)
                     await Task.Delay(100);
             }
-            if (_busy) return;
+            if (_busy || _installingUpdate) return;
         }
         SessionManager.Current.Touch();
 
@@ -684,7 +867,6 @@ public partial class MainWindow : Window
             }
 
             SetStatus($"Disconnecting existing session to {hostDisplay}...");
-            // Wait for the old session's exit cleanup, so it cannot delete the new session's pin or files.
             _busy = true;
             try { await RdpLauncher.DisconnectSessionAndWaitAsync(active, TimeSpan.FromSeconds(10)); }
             finally { _busy = false; }
@@ -762,7 +944,6 @@ public partial class MainWindow : Window
         string? probeFailure = null;
         string? details = null;
         ActiveSessionInfo? currentSession = null;
-        // Covers launch AND the connection check / startup watch below: auto-lock must not cancel either.
         SessionManager.Current.BeginConnecting();
         try
         {
@@ -772,7 +953,6 @@ public partial class MainWindow : Window
             {
                 if (fromShortcut)
                 {
-                    // Out of mstsc's way at once; _busy stays set until the startup watch has finished.
                     Dispatcher.UIThread.Post(() =>
                     {
                         OverlayLaunch.IsVisible = false;
@@ -790,8 +970,6 @@ public partial class MainWindow : Window
                 {
                     if (!string.IsNullOrWhiteSpace(p.GatewayHost) || fromShortcut)
                     {
-                        // Internal host behind RD Gateway or shortcut launch: only the process can be checked,
-                        // so watch it for a few seconds instead of reading HasExited once right after start.
                         OnProgress(new LaunchProgressUpdate
                         {
                             Step = "Checking connection",
@@ -831,7 +1009,6 @@ public partial class MainWindow : Window
         catch (OperationCanceledException)
         {
             cancelled = true;
-            // Cancel during the connection check stops the attempt: close the window that was just opened.
             if (currentSession != null) RdpLauncher.DisconnectSession(currentSession);
         }
         catch (Exception ex)
@@ -851,7 +1028,6 @@ public partial class MainWindow : Window
         cancelled |= ct.IsCancellationRequested;
         if (!SessionManager.Current.IsUnlocked) { HideLaunchOverlay(); return; }
 
-        // Cancelling is the user's own choice: close quietly with a neutral status.
         if (cancelled)
         {
             HideLaunchOverlay();
@@ -860,7 +1036,6 @@ public partial class MainWindow : Window
             return;
         }
 
-        // Any other failure keeps the overlay up with the reason, Retry and Close.
         string? reason = launched ? probeFailure : (failure ?? "The connection could not be started.");
         if (reason != null)
         {
@@ -907,7 +1082,6 @@ public partial class MainWindow : Window
         Avalonia.Automation.AutomationProperties.SetName(BtnCancelLaunch, "Close");
         OverlayLaunch.IsVisible = true;
         MainPanel.IsEnabled = false;
-        // A Remote Desktop window (or the shortcut launch) may have pushed the vault behind it.
         BringToForeground();
         BtnRetryLaunch.Focus();
     }
@@ -1012,8 +1186,6 @@ public partial class MainWindow : Window
         SessionManager.Current.Lock(killSessions: false);
         RdpLauncher.SessionEnded -= CheckExitOnAllSessionsEnded;
         RdpLauncher.SessionEnded += CheckExitOnAllSessionsEnded;
-        // The last session may have ended while the prompt was open: no SessionEnded will follow, so
-        // check now (after subscribing, so an ending session in between is not missed either).
         CheckExitOnAllSessionsEnded("");
     }
 

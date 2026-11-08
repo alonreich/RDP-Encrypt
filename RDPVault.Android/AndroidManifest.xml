@@ -23,6 +23,11 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.VIBRATE" />
 
+    <!-- In-app updates: hand the downloaded, signature-checked APK to the system installer.
+         Android still asks the user to confirm, and only installs it over this app when it is
+         signed with the same (rotated) key lineage. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
     <application
         android:label="RDP Vault"
         android:icon="@mipmap/icon"
@@ -33,8 +38,8 @@
         android:theme="@style/MainTheme">
 
         <!-- Scoped FileProvider used ONLY to hand an already-encrypted vault backup
-             (or a recovery-code text file) to the Android share sheet. Nothing else
-             in the app sandbox is exposed. -->
+             (or a recovery-code text file) to the Android share sheet, and a verified
+             update APK to the system installer. Nothing else in the app sandbox is exposed. -->
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="com.rdpvault.app.fileprovider"

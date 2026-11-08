@@ -22,5 +22,15 @@
     <Compile Include="..\RDPVault\VaultValidation.cs" Link="VaultValidation.cs" />
     <Compile Include="..\RDPVault\UnlockThrottle.cs" Link="UnlockThrottle.cs" />
     <Compile Include="..\RDPVault\SecurityEnforcer.cs" Link="SecurityEnforcer.cs" />
+    <Compile Include="..\RDPVault\AppVersion.cs" Link="AppVersion.cs" />
+    <Compile Include="..\RDPVault\ReleaseNotes.cs" Link="ReleaseNotes.cs" />
+    <Compile Include="..\RDPVault\UpdateChecker.cs" Link="UpdateChecker.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Bundled so the app can show "What's new" for its own version without going online. -->
+    <EmbeddedResource Include="..\docs\CHANGELOG.md" LogicalName="RDPVault.CHANGELOG.md" Link="CHANGELOG.md" />
+    <!-- Publisher keys that update manifests (SHA256SUMS.txt.sig) must be signed with. -->
+    <EmbeddedResource Include="..\RDPVault\UpdateSigningKeys.txt" LogicalName="RDPVault.UpdateSigningKeys.txt" Link="UpdateSigningKeys.txt" />
   </ItemGroup>
 </Project>

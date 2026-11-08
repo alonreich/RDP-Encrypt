@@ -52,6 +52,8 @@ rdpvault_fails.json
 *.rdpvlink
 *.keystore
 *.jks
+# Update-manifest signing key (developer_tools/New-UpdateSigningKey.ps1 keeps it outside the repo anyway).
+*.pem
 
 # OS noise -------------------------------------------------------------------
 Thumbs.db

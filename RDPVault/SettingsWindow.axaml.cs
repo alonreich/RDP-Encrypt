@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Threading.Tasks;
 using Avalonia.Controls;
@@ -38,7 +38,12 @@ public partial class SettingsWindow : Window
             ChkDefaultFullScreen.IsChecked = settings.DefaultFullScreen;
             ChkDefaultMultiMon.IsChecked = settings.DefaultUseMultiMon;
             ChkDefaultAllowClipboard.IsChecked = settings.DefaultAllowClipboard;
+            ChkAutoUpdate.IsChecked = settings.CheckForUpdatesAutomatically;
         }
+
+        string commit = string.IsNullOrEmpty(AppVersion.CurrentCommit) ? "" : $", build {AppVersion.CurrentCommit}";
+        TxtAppVersion.Text = $"You have RDP Vault {AppVersion.Current}{commit} ({(AppPaths.IsInstalledRuntime ? "installed copy" : "portable copy")}).";
+        ShowUpdateStatus();
 
         ChkSelfDestruct.IsChecked = policy.SelfDestructEnabled;
         TxtSelfDestructAttempts.Text = policy.MaxAttempts.ToString();
@@ -54,18 +59,50 @@ public partial class SettingsWindow : Window
     }
 
 
-    // Snapshot of every value that Save writes (Hello / password / Recovery Code apply immediately and are not included).
     private string CaptureState() => string.Join("\u001f", new object?[]
     {
         TxtLockMinutes.Text, ChkKillSessions.IsChecked, ChkDeepSweep.IsChecked, ChkWarnBitLocker.IsChecked,
         CmbSweepScope.SelectedIndex, ChkSuppressCertWarnings.IsChecked, ChkDefaultFullScreen.IsChecked,
         ChkDefaultMultiMon.IsChecked, ChkDefaultAllowClipboard.IsChecked, ChkSelfDestruct.IsChecked,
-        TxtSelfDestructAttempts.Text, TxtSelfDestructWindow.Text
+        TxtSelfDestructAttempts.Text, TxtSelfDestructWindow.Text, ChkAutoUpdate.IsChecked
     });
+
+    private void ShowUpdateStatus()
+    {
+        string last = UpdateCoordinator.LastCheckedLocal is { } t ? $" Last checked {t:t}." : "";
+        TxtUpdateStatus.Text = UpdateCoordinator.Stage switch
+        {
+            UpdateStage.Checking => "Checking for updates...",
+            UpdateStage.Downloading => "An update is downloading. Progress is shown on the main window.",
+            UpdateStage.ReadyToInstall => "An update is downloaded. Install it from the bar on the main window.",
+            UpdateStage.Available => UpdateCoordinator.Message + " Use the bar on the main window to update." + last,
+            _ => string.IsNullOrEmpty(UpdateCoordinator.Message) ? "" : UpdateCoordinator.Message + last
+        };
+    }
+
+    private async void BtnCheckUpdates_Click(object? sender, RoutedEventArgs e)
+    {
+        BtnCheckUpdates.IsEnabled = false;
+        TxtUpdateStatus.Text = "Checking for updates...";
+        try
+        {
+            await UpdateCoordinator.CheckAsync(manual: true);
+        }
+        finally
+        {
+            BtnCheckUpdates.IsEnabled = true;
+            ShowUpdateStatus();
+        }
+    }
+
+    private async void BtnWhatsNewThis_Click(object? sender, RoutedEventArgs e)
+    {
+        await Dialogs.MessageAsync(this, $"What's new in RDP Vault {AppVersion.Current}",
+            ReleaseNotes.ForBundledVersion(AppVersion.Current) + "\n\nFull history: " + UpdateChecker.ReleasesPage);
+    }
 
     protected override void OnClosing(WindowClosingEventArgs e)
     {
-        // A vault lock force-closes this window (MainWindow.OnLocked); never block that.
         if (!_allowClose && SessionManager.Current.IsUnlocked && CaptureState() != _initialState)
         {
             e.Cancel = true;
@@ -319,6 +356,7 @@ public partial class SettingsWindow : Window
         settings.DefaultFullScreen = ChkDefaultFullScreen.IsChecked == true;
         settings.DefaultUseMultiMon = ChkDefaultMultiMon.IsChecked == true;
         settings.DefaultAllowClipboard = ChkDefaultAllowClipboard.IsChecked == true;
+        settings.CheckForUpdatesAutomatically = ChkAutoUpdate.IsChecked == true;
 
         file.Policy.SelfDestructEnabled = armed;
         file.Policy.MaxAttempts = attempts;
@@ -326,8 +364,6 @@ public partial class SettingsWindow : Window
 
         if (!SessionManager.Current.TrySave(out string? error))
         {
-            // Put everything back: otherwise the next successful save (or a failed-unlock counter
-            // update) would quietly write the settings and self-destruct policy reported as unsaved.
             payload.Settings = previousSettings;
             file.Policy = previousPolicy;
             await Dialogs.MessageAsync(this, "Settings were not saved",

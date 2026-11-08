@@ -296,8 +296,19 @@
                 </Grid>
             </Border>
 
+            <StackPanel Grid.Row="2">
+            <!-- Update available strip (opens OverlayUpdate; never installs anything by itself) -->
+            <Border Name="BannerUpdate" Background="#0C1A2A" BorderBrush="#1F4A7A" BorderThickness="1" CornerRadius="6" Padding="10,6" Margin="0,0,0,8" IsVisible="False">
+                <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+                    <TextBlock Grid.Column="0" Text="⬆ " FontSize="12" Foreground="#A0D8FF" VerticalAlignment="Center"/>
+                    <TextBlock Grid.Column="1" Name="TxtBannerUpdate" Text="A new version is available" FontSize="12" Foreground="#D0E8FF" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                    <Button Grid.Column="2" Name="BtnBannerUpdateDetails" Content="Details" Background="#1F4A7A" Foreground="#FFFFFF" CornerRadius="4" MinHeight="48" AutomationProperties.Name="Show update details" Padding="10,4" Margin="8,0,0,0" FontSize="12"/>
+                    <Button Grid.Column="3" Name="BtnBannerUpdateDismiss" Content="✕" Background="Transparent" Foreground="#9A9AA3" MinHeight="48" MinWidth="48" Padding="8,4" AutomationProperties.Name="Remind me later about the update" FontSize="12"/>
+                </Grid>
+            </Border>
+
             <!-- Compact Backup Reminder Strip -->
-            <Border Grid.Row="2" Name="BannerBackupReminder" Background="#241C0C" BorderBrush="#5A431A" BorderThickness="1" CornerRadius="6" Padding="10,6" Margin="0,0,0,8" IsVisible="False">
+            <Border Name="BannerBackupReminder" Background="#241C0C" BorderBrush="#5A431A" BorderThickness="1" CornerRadius="6" Padding="10,6" Margin="0,0,0,8" IsVisible="False">
                 <Grid ColumnDefinitions="Auto,*,Auto,Auto">
                     <TextBlock Grid.Column="0" Text="⚠ " FontSize="12" Foreground="#E8A030" VerticalAlignment="Center"/>
                     <TextBlock Grid.Column="1" Text="Vault backup recommended (export encrypted backup)" FontSize="12" Foreground="#FFE9C2" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
@@ -305,6 +316,7 @@
                     <Button Grid.Column="3" Name="BtnDismissBackupReminder" Content="✕" Background="Transparent" Foreground="#9A9AA3" MinHeight="48" MinWidth="48" Padding="8,4" AutomationProperties.Name="Dismiss backup reminder" FontSize="12"/>
                 </Grid>
             </Border>
+            </StackPanel>
 
             <!-- Search / Filter Bar -->
             <Grid Grid.Row="3" ColumnDefinitions="*,Auto" Margin="0,0,0,12">
@@ -602,6 +614,22 @@
                         </StackPanel>
                     </Border>
 
+                    <!-- App Updates Card -->
+                    <Border Background="#141417" CornerRadius="8" BorderBrush="#2E2E35" BorderThickness="1" Padding="16">
+                        <StackPanel Spacing="10">
+                            <TextBlock Text="APP UPDATES" FontSize="12" FontWeight="Bold" Foreground="#9A9AA3" LetterSpacing="1"/>
+                            <TextBlock Name="TxtSettingsAppVersion" Text="" FontSize="13" Foreground="#EDEDED" TextWrapping="Wrap"/>
+                            <CheckBox Name="ChkSettingsAutoUpdate" Content="Check for updates automatically (once a day, only contacts github.com)" Foreground="#EDEDED" IsChecked="True"/>
+                            <Grid ColumnDefinitions="*,10,*">
+                                <Button Grid.Column="0" Name="BtnSettingsCheckUpdates" Content="Check now" Background="#005FB8" Foreground="White"
+                                        CornerRadius="6" HorizontalAlignment="Stretch" FontSize="13"/>
+                                <Button Grid.Column="2" Name="BtnSettingsWhatsNew" Content="What's new" Background="#2E2E35" Foreground="#EDEDED"
+                                        CornerRadius="6" HorizontalAlignment="Stretch" FontSize="13"/>
+                            </Grid>
+                            <TextBlock Name="TxtSettingsUpdateStatus" Text="" FontSize="12" Foreground="#8A8A93" TextWrapping="Wrap" IsVisible="False"/>
+                        </StackPanel>
+                    </Border>
+
                     <!-- Vault Backup & File Transfer Card -->
                     <Border Background="#141417" CornerRadius="8" BorderBrush="#2E2E35" BorderThickness="1" Padding="16">
                         <StackPanel Spacing="10">
@@ -828,6 +856,41 @@
                             <Button Grid.Column="2" Name="BtnSubmitVerifyBackupPass" Content="Verify &amp; Proceed" Background="#005FB8" Foreground="White"
                                     CornerRadius="6" HorizontalAlignment="Stretch" FontWeight="SemiBold"/>
                         </Grid>
+                    </StackPanel>
+                </Border>
+            </ScrollViewer>
+        </Border>
+
+        <!-- Update details / What's new overlay -->
+        <Border Name="OverlayUpdate" Background="#E00A0A0C" IsVisible="False" ZIndex="250">
+            <ScrollViewer MaxHeight="600" HorizontalScrollBarVisibility="Disabled" VerticalAlignment="Center" HorizontalAlignment="Center">
+                <Border Background="#141417" BorderBrush="#1F4A7A" BorderThickness="1" CornerRadius="8"
+                        Margin="20" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="460" Padding="20">
+                    <StackPanel Spacing="14">
+                        <TextBlock Name="TxtUpdateOverlayTitle" Text="What's new" FontSize="18" FontWeight="Bold" Foreground="#FFFFFF" TextWrapping="Wrap"/>
+                        <TextBlock Name="TxtUpdateOverlaySubtitle" Text="" FontSize="12" Foreground="#9A9AA3" TextWrapping="Wrap"/>
+                        <TextBlock Name="TxtUpdateOverlayNotes" Text="" FontSize="13" Foreground="#EDEDED" TextWrapping="Wrap"/>
+                        <Border Name="PnlUpdateOverlayWarning" Background="#2A1F0A" BorderBrush="#5A431A" BorderThickness="1" CornerRadius="6" Padding="12">
+                            <TextBlock Text="Install the download over this app (tap Update when Android asks). Never uninstall RDP Vault first: uninstalling deletes the vault on this phone. If unsure, share a backup first (Settings, Vault Backup)."
+                                       FontSize="13" Foreground="#E8A030" TextWrapping="Wrap"/>
+                        </Border>
+                        <StackPanel Name="PnlUpdateOverlayProgress" Spacing="6" IsVisible="False">
+                            <ProgressBar Name="ProgUpdateOverlay" Minimum="0" Maximum="100" Height="6" Foreground="#005FB8" Background="#2E2E35"/>
+                            <TextBlock Name="TxtUpdateOverlayProgress" Text="" FontSize="12" Foreground="#9A9AA3" TextWrapping="Wrap"/>
+                        </StackPanel>
+                        <StackPanel Spacing="8">
+                            <Button Name="BtnUpdateOverlayDownload" Content="Download and install" Background="#005FB8" Foreground="White"
+                                    CornerRadius="6" HorizontalAlignment="Stretch" FontWeight="SemiBold" FontSize="13"
+                                    AutomationProperties.Name="Download the update, check it and open the installer"/>
+                            <Button Name="BtnUpdateOverlayBackup" Content="Share a backup first" Background="#2E2E35" Foreground="#EDEDED"
+                                    CornerRadius="6" HorizontalAlignment="Stretch" FontSize="13"/>
+                            <Grid ColumnDefinitions="*,10,*">
+                                <Button Grid.Column="0" Name="BtnUpdateOverlaySkip" Content="Skip this version" Background="#2E2E35" Foreground="#9A9AA3"
+                                        CornerRadius="6" HorizontalAlignment="Stretch" FontSize="13"/>
+                                <Button Grid.Column="2" Name="BtnUpdateOverlayClose" Content="Later" Background="#2E2E35" Foreground="#EDEDED"
+                                        CornerRadius="6" HorizontalAlignment="Stretch" FontSize="13"/>
+                            </Grid>
+                        </StackPanel>
                     </StackPanel>
                 </Border>
             </ScrollViewer>

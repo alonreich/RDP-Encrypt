@@ -1,0 +1,8 @@
+# Public keys (ECDSA P-256, SubjectPublicKeyInfo, base64) trusted to sign release manifests
+# (SHA256SUMS.txt.sig). Embedded in the Windows and Android apps; Publish-Release.ps1 checks its own
+# signature against this list before anything is uploaded.
+# One key per line; lines starting with # are comments. To rotate: add the new key, ship a release signed
+# with the OLD key, then sign with the new key and remove the old line in a later release.
+# Created with developer_tools/New-UpdateSigningKey.ps1 (the private key never enters the repository).
+# added 2026-11-08
+MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEglpvb0b6rRx/7+lWugXgTSQZ5oOriA0+1K2JfbHuZnM12k5asIzMAWLntolToHemHWCk9QSapVKGyUB1f2ff4Q==

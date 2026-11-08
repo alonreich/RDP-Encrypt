@@ -9,12 +9,14 @@
     <!-- RdpSessionActivity copies changed framebuffer rows native-to-native (no managed copy). -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ApplicationId>com.rdpvault.app</ApplicationId>
-    <!-- versionCode must rise with every build or Android refuses to install it over the copy already
-         on the phone. yyMMddHH (UTC) always increases and stays below the 2100000000 limit.
-         Pass -p:RdpVaultVersionCode=N to pin it. -->
-    <RdpVaultVersionCode Condition="'$(RdpVaultVersionCode)' == ''">$([System.DateTime]::UtcNow.ToString('yyMMddHH'))</RdpVaultVersionCode>
+    <!-- versionName and versionCode both derive from version.txt (..\Directory.Build.props), so the same
+         source always yields the same numbers and older source can never out-rank newer source.
+         versionCode = 30000000 + MAJOR*10000 + MINOR*100 + PATCH. The 30000000 base keeps every release
+         above all earlier codes (v2026.10.31 shipped 3; interim builds used yyMMddHH, at most 2611xxxx).
+         -p:RdpVaultVersionCode=N exists only for local experiments; CI never passes it. -->
+    <RdpVaultVersionCode Condition="'$(RdpVaultVersionCode)' == ''">$([MSBuild]::Add(30000000, $([MSBuild]::Add($([MSBuild]::Multiply($(RdpVaultVersionMajor), 10000)), $([MSBuild]::Add($([MSBuild]::Multiply($(RdpVaultVersionMinor), 100)), $(RdpVaultVersionPatch)))))))</RdpVaultVersionCode>
     <ApplicationVersion>$(RdpVaultVersionCode)</ApplicationVersion>
-    <ApplicationDisplayVersion>2.0.1</ApplicationDisplayVersion>
+    <ApplicationDisplayVersion>$(RdpVaultVersion)</ApplicationDisplayVersion>
     <!-- Sign with every scheme. A v3-only APK is valid on API 28+, but some OEM installers and
          file managers silently refuse it. -->
     <AndroidApkSignerAdditionalArguments>--v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true</AndroidApkSignerAdditionalArguments>

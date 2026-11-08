@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -37,9 +37,6 @@ public partial class MainView : UserControl
     private VaultPayload? _payload;
     private byte[]? _masterKey;
 
-    // Argon2id saves (password change, recovery reset/regenerate) run on the thread pool. While one is in
-    // flight, LockVault detaches the key and payload instead of wiping them, and the wipe happens once the
-    // save finishes; wiping mid-save would persist blanked passwords. All three fields are UI-thread only.
     private int _vaultSavesInFlight;
     private readonly List<(byte[]? Key, VaultPayload? Payload)> _deferredWipes = new();
     private int _lockGeneration;
@@ -295,8 +292,6 @@ public partial class MainView : UserControl
         BtnEndSessionStopTracking.Click += (_, _) =>
         {
             OverlayEndSession.IsVisible = false;
-            // Tell the (backgrounded) session screen this is intentional, so it closes instead of
-            // showing "Connection Closed ... Reconnect" in Recents.
             var session = RdpSessionBridge.ActiveSession;
             try { RDPVault.Android.Activities.RdpSessionActivity.CurrentInstance?.MarkExplicitDisconnect(session); } catch { }
             session?.Disconnect();
@@ -305,6 +300,7 @@ public partial class MainView : UserControl
         BtnEndSessionCancel.Click += (_, _) => OverlayEndSession.IsVisible = false;
 
         BtnBackupNow.Click += async (_, _) => await ShareVaultBackupAsync();
+        InitializeUpdates();
         BtnDismissBackupReminder.Click += (_, _) =>
         {
             AppPrefs.DismissBackupReminder();
@@ -539,8 +535,6 @@ public partial class MainView : UserControl
 
     private void SetupPasswordToggle(TextBox tb, Button btn)
     {
-        // Policy (project_structure.txt SECTION 33.B.2): password fields stay permanently masked.
-        // The reveal buttons are kept in the layout only so existing references compile; they are never shown.
         btn.IsVisible = false;
         btn.Click += (_, _) =>
         {
@@ -678,8 +672,6 @@ public partial class MainView : UserControl
         return false;
     }
 
-    // The user confirmed the Recovery Code is saved: stop showing it on every unlock.
-    // If the save fails the code is shown again at the next unlock, which is the safe direction.
     private void FinishRecoveryAcknowledgement()
     {
         _activeRecoveryCode = "";
@@ -1141,8 +1133,6 @@ public partial class MainView : UserControl
         }
         catch (Exception ex)
         {
-            // Only a password that failed to open the key wrap counts. A correct password on a damaged
-            // vault must not move the throttle or self-destruct counter (that would erase the .bak too).
             if (file != null && ex is WrongPasswordException)
             {
                 try
@@ -1159,7 +1149,6 @@ public partial class MainView : UserControl
             }
             TxtLockError.Text = "Unlock failed: " + (ex is WrongPasswordException
                 ? "Incorrect master password."
-                // file != null: the header parsed and Open got past the key wrap, so the password was right.
                 : ex is InvalidDataException && file != null
                     ? ex.Message + " Your password was accepted; this attempt was not counted as a failure."
                     : ex.Message);
@@ -1218,8 +1207,6 @@ public partial class MainView : UserControl
 
         string machineId = VaultCrypto.CurrentMachineId();
 
-        // The old key is deleted only after the new seal is safely saved, so a cancelled prompt
-        // or a failed save never leaves the phone without fingerprint unlock.
         var old = _vaultFile.Seals?.FirstOrDefault(s => s.MachineId == machineId);
         string? oldKeyId = string.IsNullOrEmpty(old?.KeyId) ? null : old!.KeyId;
 
@@ -1367,7 +1354,6 @@ public partial class MainView : UserControl
 
             if (generation != _lockGeneration)
             {
-                // Locked while saving: the new password is on disk and the code stays pending in the vault.
                 CryptographicOperations.ZeroMemory(masterKey);
                 payload.ClearSensitiveMemory();
                 return;
@@ -1447,6 +1433,8 @@ public partial class MainView : UserControl
         OverlayPromptPasswordForRecovery.IsVisible = false;
         OverlayEndSession.IsVisible = false;
         OverlayRepairBiometrics.IsVisible = false;
+        OverlayUpdate.IsVisible = false;
+        BannerUpdate.IsVisible = false;
 
         TxtPassword.Text = "";
         TxtFirstRunPass.Text = "";
@@ -1484,8 +1472,6 @@ public partial class MainView : UserControl
     }
 
 
-    // Reads a user-picked file but stops at VaultValidation.MaxFileBytes, so a huge or endless stream
-    // cannot exhaust memory. Returns null when the file is larger than that.
     private static async Task<byte[]?> ReadBoundedAsync(Stream stream)
     {
         int limit = VaultValidation.MaxFileBytes;
@@ -1512,8 +1498,6 @@ public partial class MainView : UserControl
         if (key != null) CryptographicOperations.ZeroMemory(key);
     }
 
-    // Runs a KDF-heavy VaultCrypto.Save off the UI thread (Argon2id 64 MiB / t=3 freezes the UI for
-    // seconds on mid-range phones and risks an ANR). Continuations resume on the UI thread.
     private async Task RunVaultSaveAsync(Action save)
     {
         _vaultSavesInFlight++;
@@ -1570,8 +1554,6 @@ public partial class MainView : UserControl
         catch { }
     }
 
-    // Certificate fingerprints the user trusted while the vault was locked; saved at the next unlock.
-    // Keyed by profile id; an RD Gateway's own certificate uses the profile id + GatewayPinSuffix.
     private static readonly Dictionary<string, string> PendingCertPins = new();
     private const string GatewayPinSuffix = "|gw";
 
@@ -1643,6 +1625,7 @@ public partial class MainView : UserControl
     {
         bool hasProfiles = (_payload?.Profiles?.Count ?? 0) > 0;
         BannerBackupReminder.IsVisible = PanelUnlocked.IsVisible && hasProfiles && AppPrefs.ShouldNagAboutBackup();
+        OnUnlockedSurfaceShownForUpdates();
     }
 
     private void RefreshProfilesList()
@@ -1774,8 +1757,6 @@ public partial class MainView : UserControl
         rootStack.Children.Add(actionsRow);
         border.Child = rootStack;
 
-        // A completed tap on the card body connects. Tapped is not raised when the touch turns into a
-        // list scroll (PointerPressed fired on touch-down and connected while the user scrolled).
         border.Tapped += async (_, e) =>
         {
             if (e.Handled) return;
@@ -2188,13 +2169,11 @@ public partial class MainView : UserControl
             editIndex = _payload.Profiles.IndexOf(_editingProfile);
             if (!string.Equals(_editingProfile.Host, host, StringComparison.OrdinalIgnoreCase) || _editingProfile.Port != port)
             {
-                // A different computer: certificates trusted for the old address no longer apply.
                 _editingProfile.CertThumbprint = "";
                 _editingProfile.AndroidCertFingerprint = "";
             }
             if (!string.Equals(_editingProfile.GatewayHost ?? "", gateway, StringComparison.OrdinalIgnoreCase))
             {
-                // A different RD Gateway: its certificate pin no longer applies.
                 _editingProfile.AndroidGatewayCertFingerprint = "";
             }
             _editingProfile.Name = name;
@@ -2300,12 +2279,11 @@ public partial class MainView : UserControl
 
             ChkSettingsSuppressCert.IsChecked = _payload?.Settings?.SuppressCertWarnings ?? false;
             ChkSettingsAllowScreenshots.IsChecked = AppPrefs.GetBool(AppPrefs.KeyAllowScreenshots, false);
+            PopulateUpdateSettings();
             ChkSettingsPreflight.IsChecked = AppPrefs.GetBool(AppPrefs.KeyPreflightEnabled, true);
             ChkSettingsLockOnBackground.IsChecked = _payload?.Settings?.LockImmediatelyOnBackground ?? true;
 
             int lockMinutes = _payload?.Settings?.LockMinutes ?? 1;
-            // A value set on Windows (1-1440) that this list does not offer is kept as its own entry,
-            // so changing any other Android setting never rewrites it.
             while (CmbSettingsAutoLock.Items.Count > AutoLockStandardItemCount)
                 CmbSettingsAutoLock.Items.RemoveAt(CmbSettingsAutoLock.Items.Count - 1);
             _unlistedLockMinutes = null;
@@ -2431,7 +2409,6 @@ public partial class MainView : UserControl
         _payload.Settings.DefaultHeight = h;
 
         _payload.Settings.DefaultAllowClipboard = ChkSettingsAllowClipboard.IsChecked == true;
-        // DefaultUseMultiMon is a Windows-only option; Android has no control for it and must keep it.
         _payload.Settings.DefaultSmartSizing = ChkSettingsPreserveNative.IsChecked != true;
         _payload.Settings.SuppressCertWarnings = ChkSettingsSuppressCert.IsChecked == true;
 
@@ -2609,11 +2586,9 @@ public partial class MainView : UserControl
                 newPassword: newPass, newSeals: new List<SealEntry>(), regenerateRecovery: true,
                 recoveryCodeOut: c => freshCode = c, retainRecoveryUntilAcknowledged: true));
 
-            // Only now that the new password is on disk do the old fingerprint keys become useless.
             foreach (string keyId in oldKeyIds) AndroidHardwareKeyStore.DeleteHardwareKey(keyId);
 
             AppPrefs.MarkVaultChanged();
-            // Locked while saving: the new Recovery Code stays pending inside the vault for the next unlock.
             if (generation != _lockGeneration) return;
 
             TxtSettingsCurrentPass.Text = "";
@@ -2911,7 +2886,6 @@ public partial class MainView : UserControl
         }
         catch (Exception ex)
         {
-            // Plain language for the panel; the exception goes to the log only.
             AppLog.Warn("Launch failed: " + ex.GetType().Name + ": " + ex.Message);
             failureMessage = "The connection could not be started. Check the connection settings, then tap Retry.";
         }
@@ -2933,8 +2907,6 @@ public partial class MainView : UserControl
         }
     }
 
-    // Keeps the launch overlay up as a "Connection failed" panel until the user picks Retry or Close
-    // (it used to auto-close after 3 seconds with no way to retry).
     private async Task<bool> ShowLaunchFailureAsync(string reason)
     {
         var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -3607,7 +3579,6 @@ public partial class MainView : UserControl
             }
             else if (File.Exists(VaultPath))
             {
-                // Locked: the phone's vault cannot be opened, so its connections cannot be counted. Never show 0.
                 TxtConfirmRestoreMessage.Text = found +
                     "Restoring will REPLACE the vault currently on this phone - every connection and setting in it - with the backup. " +
                     "That vault is locked, so RDP Vault cannot tell how many connections it holds. " +
@@ -3640,7 +3611,6 @@ public partial class MainView : UserControl
             {
                 if (File.Exists(VaultPath))
                     File.Copy(VaultPath, VaultPath + AppPaths.BeforeRestoreSuffix, overwrite: true);
-                // Crash-safe replace (temp file flushed to disk, then renamed); also refreshes the .bak copy.
                 VaultCrypto.WriteBytesAtomic(restoreBytes, VaultPath, keepBackup: true);
             });
             _stagedRestoreBytes = null;

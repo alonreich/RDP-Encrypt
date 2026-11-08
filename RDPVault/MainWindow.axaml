@@ -107,8 +107,30 @@
             <TextBox Grid.Row="1" Name="TxtSearch" Watermark="Search profiles (name, host, username)..." Margin="0,0,0,10"
                      AutomationProperties.Name="Search profiles by name, host, or username"/>
 
+            <StackPanel Grid.Row="2">
+            <!-- Update strip: available / downloading / ready to install. Never modal, never restarts on its own. -->
+            <Border Name="UpdateBar" IsVisible="False" Background="#0C1A2A" BorderBrush="#1F4A7A"
+                    BorderThickness="1" CornerRadius="4" Padding="12,6" Margin="0,0,0,10">
+                <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto">
+                    <TextBlock Grid.Column="0" Name="TxtUpdate" AutomationProperties.LiveSetting="Polite" Foreground="#A0D8FF"
+                               FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" Margin="8,0,0,0">
+                        <Button Name="BtnUpdateNotes" Content="What's new" Click="BtnUpdateNotes_Click"
+                                AutomationProperties.Name="Show what is new in the update"/>
+                        <Button Name="BtnUpdatePrimary" Content="Update now" Classes="Accent" Click="BtnUpdatePrimary_Click"
+                                AutomationProperties.Name="Download and install the update"/>
+                        <Button Name="BtnUpdateSkip" Content="Skip this version" Click="BtnUpdateSkip_Click"
+                                AutomationProperties.Name="Skip this version"/>
+                        <Button Name="BtnUpdateDismiss" Content="Later" Click="BtnUpdateDismiss_Click"
+                                AutomationProperties.Name="Remind me later"/>
+                    </StackPanel>
+                    <ProgressBar Grid.Row="1" Grid.ColumnSpan="2" Name="ProgUpdate" IsVisible="False" Height="4"
+                                 Margin="0,6,0,0" Minimum="0" Maximum="100" Foreground="#005FB8"/>
+                </Grid>
+            </Border>
+
             <!-- Dismissible notification strip -->
-            <Border Grid.Row="2" Name="WarnBar" IsVisible="False" Background="#2A1F0A" BorderBrush="#5A431A"
+            <Border Name="WarnBar" IsVisible="False" Background="#2A1F0A" BorderBrush="#5A431A"
                     BorderThickness="1" CornerRadius="4" Padding="12,6" Margin="0,0,0,10">
                 <Grid ColumnDefinitions="*,Auto">
                     <TextBlock Grid.Column="0" Name="TxtWarn" Foreground="#E8A030" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center"/>
@@ -116,6 +138,7 @@
                             Click="BtnDismissWarn_Click" AutomationProperties.Name="Dismiss warning"/>
                 </Grid>
             </Border>
+            </StackPanel>
 
             <!-- Profiles List: unnested ListBox enables native UI virtualization -->
             <Grid Grid.Row="3">

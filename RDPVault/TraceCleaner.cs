@@ -65,9 +65,6 @@ public static class TraceCleaner
 
     private static bool AnyHost(IEnumerable<string> hosts, string text) => hosts.Any(h => ContainsHost(text, h));
 
-    // A whole-host match: "pc1" matches "pc1", "pc1:3389" and "TERMSRV/pc1", but not "pc10",
-    // "pc1.contoso.local" or the "SRV" inside "TERMSRV". Plain substring matching used to wipe
-    // history and saved credentials of unrelated computers.
     internal static bool ContainsHost(string text, string host)
     {
         if (string.IsNullOrEmpty(text) || string.IsNullOrWhiteSpace(host)) return false;
@@ -117,8 +114,6 @@ public static class TraceCleaner
         JumpLists(targetHosts);
         RecentItems(targetHosts);
         TempLaunchers();
-        // Saved Remote Desktop credentials belong to the user; they are removed only with the
-        // opt-in Deep sweep (the vault's own session credentials are released by RdpLauncher).
         if (DeepSweepEnabled) DeleteSavedRdpCredentials(targetHosts);
         return new SweepReport { ItemsCleaned = _itemsCleaned, ItemsLocked = _itemsLocked };
     }
@@ -355,7 +350,6 @@ public static class TraceCleaner
                     string? target = Marshal.PtrToStringUni(c.TargetName);
                     if (target == null) continue;
                     if (!target.StartsWith("TERMSRV/", StringComparison.OrdinalIgnoreCase)) continue;
-                    // Only the part after "TERMSRV/" names a computer.
                     string server = target.Substring("TERMSRV/".Length);
                     if (AnyHost(liveHosts, server)) continue;
                     if (!Everything && !MentionsTargetHost(server, explicitHosts)) continue;

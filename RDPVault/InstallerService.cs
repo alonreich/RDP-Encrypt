@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -39,72 +39,67 @@ public static class InstallerService
         }
     }
 
-    public static bool TryElevate(string[]? args = null)
+    private static List<Process> OwnSessionInstances(bool excludeCurrent)
     {
-        if (IsAdministrator()) return false;
+        int currentPid = Environment.ProcessId;
+        int session;
+        try { session = Process.GetCurrentProcess().SessionId; } catch { session = -1; }
+        var mine = new List<Process>();
+        Process[] all;
+        try { all = Process.GetProcessesByName("RDPVault"); }
+        catch { return mine; }
+        foreach (var p in all)
+        {
+            bool keep;
+            try { keep = (!excludeCurrent || p.Id != currentPid) && (session < 0 || p.SessionId == session); }
+            catch { keep = false; }
+            if (keep) mine.Add(p);
+            else { try { p.Dispose(); } catch { } }
+        }
+        return mine;
+    }
 
-        args ??= Environment.GetCommandLineArgs().Skip(1).ToArray();
-        if (args.Any(a => string.Equals(a, "--no-elevate", StringComparison.OrdinalIgnoreCase)))
-            return false;
+    public static int RunningInstanceCount(bool excludeCurrent = true)
+    {
+        var list = OwnSessionInstances(excludeCurrent);
+        foreach (var p in list) { try { p.Dispose(); } catch { } }
+        return list.Count;
+    }
 
+    public static bool WaitForOtherInstancesToExit(TimeSpan timeout)
+    {
+        var deadline = DateTime.UtcNow + timeout;
+        while (DateTime.UtcNow < deadline)
+        {
+            if (RunningInstanceCount(excludeCurrent: true) == 0) return true;
+            Thread.Sleep(200);
+        }
+        return RunningInstanceCount(excludeCurrent: true) == 0;
+    }
+
+    public static AppVersion? InstalledVersion()
+    {
         try
         {
-            string? currentExe = Environment.ProcessPath;
-            if (string.IsNullOrEmpty(currentExe) || !File.Exists(currentExe))
-                return false;
-
-            var argList = args.Where(a => !string.Equals(a, "--no-elevate", StringComparison.OrdinalIgnoreCase)).ToList();
-            if (!argList.Any(a => string.Equals(a, "--elevated", StringComparison.OrdinalIgnoreCase)))
-                argList.Add("--elevated");
-
-            string arguments = string.Join(" ", argList.Select(a => a.Contains(' ') ? $"\"{a}\"" : a));
-
-            var psi = new ProcessStartInfo
-            {
-                FileName = currentExe,
-                Arguments = arguments,
-                UseShellExecute = true,
-                Verb = "runas",
-                WorkingDirectory = Environment.CurrentDirectory
-            };
-
-            var proc = Process.Start(psi);
-            if (proc != null)
-            {
-                Environment.Exit(0);
-                return true;
-            }
-        }
-        catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223)
-        {
-            return false;
+            if (!File.Exists(InstalledExe)) return null;
+            var info = FileVersionInfo.GetVersionInfo(InstalledExe);
+            return new AppVersion(info.FileMajorPart, info.FileMinorPart, info.FileBuildPart);
         }
         catch
         {
-            return false;
+            return null;
         }
-
-        return false;
     }
 
     public static void KillRunningInstances(bool excludeCurrent = true, Action<string>? log = null)
     {
         int currentPid = Environment.ProcessId;
-        Process[] processes;
-        try
-        {
-            processes = Process.GetProcessesByName("RDPVault");
-        }
-        catch
-        {
-            return;
-        }
-
-        var targets = processes.Where(p => !excludeCurrent || p.Id != currentPid).ToList();
+        var targets = OwnSessionInstances(excludeCurrent);
         if (targets.Count == 0) return;
 
         bool needTaskKillFallback = false;
-        bool accessDenied = false;
+        int session = -1;
+        try { session = Process.GetCurrentProcess().SessionId; } catch { }
 
         foreach (var p in targets)
         {
@@ -112,11 +107,6 @@ public static class InstallerService
             {
                 log?.Invoke($"Closing running copy (PID {p.Id})...");
                 p.Kill(entireProcessTree: true);
-            }
-            catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 5)
-            {
-                accessDenied = true;
-                needTaskKillFallback = true;
             }
             catch
             {
@@ -128,19 +118,14 @@ public static class InstallerService
             }
         }
 
-        if (accessDenied && !IsAdministrator())
-        {
-            if (TryElevate()) return;
-        }
-
-        if (needTaskKillFallback)
+        if (needTaskKillFallback && session >= 0)
         {
             try
             {
                 using var proc = Process.Start(new ProcessStartInfo
                 {
                     FileName = "taskkill.exe",
-                    Arguments = $"/F /FI \"PID ne {currentPid}\" /IM RDPVault.exe /T",
+                    Arguments = $"/F /FI \"PID ne {currentPid}\" /FI \"SESSION eq {session}\" /IM RDPVault.exe /T",
                     CreateNoWindow = true,
                     UseShellExecute = false,
                     WindowStyle = ProcessWindowStyle.Hidden
@@ -152,93 +137,257 @@ public static class InstallerService
 
         for (int i = 0; i < 16; i++)
         {
-            try
-            {
-                var remaining = Process.GetProcessesByName("RDPVault")
-                    .Where(p => !excludeCurrent || p.Id != currentPid).ToArray();
-                bool anyLeft = remaining.Length > 0;
-                foreach (var r in remaining) { try { r.Dispose(); } catch { } }
-                if (!anyLeft) break;
-            }
-            catch { break; }
+            if (RunningInstanceCount(excludeCurrent) == 0) break;
             Thread.Sleep(25);
         }
     }
 
-
     public static void InstallWithProgress(Action<string> log)
     {
         string currentExe = Environment.ProcessPath ?? "";
-        if (string.IsNullOrEmpty(currentExe)) throw new Exception("Could not resolve the current executable path.");
+        if (string.IsNullOrEmpty(currentExe))
+            throw new InstallFailedException("Could not resolve the current executable path.", previousVersionIntact: true);
 
-        log($"Creating installation directory: {InstallDir}");
-        Directory.CreateDirectory(InstallDir);
-
-        log("Checking for running copies and releasing process locks...");
-        KillRunningInstances(excludeCurrent: true, log);
-
-        if (!currentExe.Equals(InstalledExe, StringComparison.OrdinalIgnoreCase))
+        bool swapped = false;
+        try
         {
-            log($"Copying program files to: {InstalledExe}");
-            const int maxRetries = 5;
-            for (int attempt = 1; attempt <= maxRetries; attempt++)
-            {
-                try
-                {
-                    File.Copy(currentExe, InstalledExe, true);
-                    break;
-                }
-                catch (UnauthorizedAccessException) when (!IsAdministrator())
-                {
-                    log("Elevation required to overwrite existing installation. Requesting UAC...");
-                    if (!TryElevate(new[] { "--setup" }))
-                        throw new OperationCanceledException("Administrator permission was declined; could not overwrite the existing installation.");
-                    return;
-                }
-                catch (IOException ex)
-                {
-                    if (attempt == maxRetries)
-                        throw new Exception($"Failed to copy executable to {InstalledExe} after {maxRetries} attempts: {ex.Message}", ex);
+            log($"Creating installation directory: {InstallDir}");
+            Directory.CreateDirectory(InstallDir);
 
-                    log($"File is locked, retrying copy ({attempt}/{maxRetries})...");
-                    KillRunningInstances(excludeCurrent: true, log);
-                    Thread.Sleep(200 * attempt);
+            log("Checking for running copies and releasing process locks...");
+            KillRunningInstances(excludeCurrent: true, log);
+
+            if (!currentExe.Equals(InstalledExe, StringComparison.OrdinalIgnoreCase))
+            {
+                ReplaceInstalledExe(currentExe, log);
+                swapped = true;
+            }
+
+            log("Registering the uninstaller with Programs and Features...");
+            WriteUninstallEntry(AppVersion.Current.ToString());
+
+            log("Registering the .rdpvlink file type...");
+            try { RegisterFileAssociation(InstalledExe); }
+            catch (Exception ex) { log($"  (skipped: {ex.Message})"); }
+
+            log("Creating the Desktop shortcut...");
+            TryShortcut(log, Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "RDP Vault.lnk"));
+
+            log("Creating the Start Menu shortcut...");
+            string startMenuDir = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.Programs), "RDP Vault");
+            Directory.CreateDirectory(startMenuDir);
+            TryShortcut(log, Path.Combine(startMenuDir, "RDP Vault.lnk"));
+
+            log("Verifying the installation...");
+            if (!File.Exists(InstalledExe)) throw new Exception("Post-install check failed: the executable is missing.");
+            var installed = InstalledVersion();
+            if (installed != null && installed.Value != AppVersion.Current)
+                throw new Exception($"Post-install check failed: the installed copy reports version {installed.Value}, expected {AppVersion.Current}.");
+            log($"Done. RDP Vault {AppVersion.Current} is installed.");
+        }
+        catch (InstallFailedException)
+        {
+            throw;
+        }
+        catch (Exception ex) when (swapped)
+        {
+            log("Installation failed after the program file was replaced. Putting the previous version back...");
+            bool restored = RollBackToPreviousVersion(log);
+            throw new InstallFailedException(ex.Message, restored);
+        }
+        catch (Exception ex)
+        {
+            throw new InstallFailedException(ex.Message, previousVersionIntact: true);
+        }
+    }
+
+    private static void WriteUninstallEntry(string displayVersion)
+    {
+        using RegistryKey key = Registry.CurrentUser.CreateSubKey(UninstallKeyPath);
+        key.SetValue("DisplayName", "RDP Vault (Encrypted Connection Manager)");
+        key.SetValue("DisplayIcon", InstalledExe);
+        key.SetValue("InstallLocation", InstallDir);
+        key.SetValue("UninstallString", $"\"{InstalledExe}\" --uninstall");
+        key.SetValue("QuietUninstallString", $"\"{InstalledExe}\" --uninstall --quiet");
+        key.SetValue("DisplayVersion", displayVersion);
+        key.SetValue("Publisher", "RDPVault Open Source");
+        key.SetValue("EstimatedSize", new FileInfo(InstalledExe).Length / 1024, RegistryValueKind.DWord);
+        key.SetValue("NoModify", 1, RegistryValueKind.DWord);
+        key.SetValue("NoRepair", 1, RegistryValueKind.DWord);
+    }
+
+    public static bool HasPendingRollback => File.Exists(InstalledExe + OldSuffix);
+
+    public static void ConfirmHealthyStart()
+    {
+        try { File.Delete(InstalledExe + OldSuffix); } catch { }
+    }
+
+    public static bool RollBackToPreviousVersion(Action<string> log)
+    {
+        string backup = InstalledExe + OldSuffix;
+        if (!File.Exists(backup))
+        {
+            log("No previous version is available to put back.");
+            return false;
+        }
+        for (int attempt = 1; attempt <= 10; attempt++)
+        {
+            try
+            {
+                File.Move(backup, InstalledExe, overwrite: true);
+                try { File.Delete(InstalledExe + NewSuffix); } catch { }
+                var restored = InstalledVersion();
+                try { WriteUninstallEntry(restored?.ToString() ?? ""); } catch { }
+                log($"Restored the previous version{(restored is { } v ? " " + v : "")}.");
+                return true;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                if (attempt == 10)
+                {
+                    log($"Could not put the previous version back: {ex.Message} It is kept as {backup}.");
+                    return false;
                 }
+                Thread.Sleep(300);
             }
         }
+        return false;
+    }
 
-        log("Registering the uninstaller with Programs and Features...");
-        using (RegistryKey key = Registry.CurrentUser.CreateSubKey(UninstallKeyPath))
+    public enum LaunchOutcome
+    {
+        Started,
+        RolledBack,
+        Failed
+    }
+
+    public static LaunchOutcome LaunchInstalledAndVerify(Action<string> log, TimeSpan timeout)
+    {
+        bool pending = HasPendingRollback;
+        Process? process = null;
+        try
         {
-            key.SetValue("DisplayName", "RDP Vault (Encrypted Connection Manager)");
-            key.SetValue("DisplayIcon", InstalledExe);
-            key.SetValue("InstallLocation", InstallDir);
-            key.SetValue("UninstallString", $"\"{InstalledExe}\" --uninstall");
-            key.SetValue("QuietUninstallString", $"\"{InstalledExe}\" --uninstall --quiet");
-            key.SetValue("DisplayVersion", "1.1.0.0");
-            key.SetValue("Publisher", "RDPVault Open Source");
-            key.SetValue("EstimatedSize", new FileInfo(InstalledExe).Length / 1024, RegistryValueKind.DWord);
-            key.SetValue("NoModify", 1, RegistryValueKind.DWord);
-            key.SetValue("NoRepair", 1, RegistryValueKind.DWord);
+            process = Process.Start(new ProcessStartInfo { FileName = InstalledExe, UseShellExecute = false });
+        }
+        catch (Exception ex)
+        {
+            log($"The new version could not be started: {ex.Message}");
         }
 
-        log("Registering the .rdpvlink file type...");
-        try { RegisterFileAssociation(InstalledExe); }
-        catch (Exception ex) { log($"  (skipped: {ex.Message})"); }
+        try
+        {
+            if (!pending) return process != null ? LaunchOutcome.Started : LaunchOutcome.Failed;
 
-        log("Creating the Desktop shortcut...");
-        TryShortcut(log, Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "RDP Vault.lnk"));
+            if (process != null)
+            {
+                var deadline = DateTime.UtcNow + timeout;
+                while (DateTime.UtcNow < deadline)
+                {
+                    if (!HasPendingRollback) return LaunchOutcome.Started;
+                    if (process.HasExited) break;
+                    Thread.Sleep(250);
+                }
+                if (!HasPendingRollback) return LaunchOutcome.Started;
+                if (!process.HasExited) return LaunchOutcome.Started;
+                log($"The new version closed right after starting (exit code {process.ExitCode}).");
+            }
 
-        log("Creating the Start Menu shortcut...");
-        string startMenuDir = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.Programs), "RDP Vault");
-        Directory.CreateDirectory(startMenuDir);
-        TryShortcut(log, Path.Combine(startMenuDir, "RDP Vault.lnk"));
+            if (!RollBackToPreviousVersion(log)) return LaunchOutcome.Failed;
+            try
+            {
+                using var old = Process.Start(new ProcessStartInfo { FileName = InstalledExe, UseShellExecute = false });
+            }
+            catch (Exception ex)
+            {
+                log($"The previous version could not be started: {ex.Message}");
+            }
+            return LaunchOutcome.RolledBack;
+        }
+        finally
+        {
+            process?.Dispose();
+        }
+    }
 
-        log("Verifying the installation...");
-        if (!File.Exists(InstalledExe)) throw new Exception("Post-install check failed: the executable is missing.");
-        log("Done.");
+    private const string NewSuffix = ".new";
+    private const string OldSuffix = ".old";
+
+    private static void ReplaceInstalledExe(string sourceExe, Action<string> log)
+    {
+        string staged = InstalledExe + NewSuffix;
+        string backup = InstalledExe + OldSuffix;
+
+        log($"Copying the new version to: {staged}");
+        try { File.Delete(staged); } catch { }
+        File.Copy(sourceExe, staged, overwrite: true);
+
+        log("Checking the copied file...");
+        if (!HashesMatch(sourceExe, staged))
+        {
+            try { File.Delete(staged); } catch { }
+            throw new InstallFailedException("The copied program file does not match the original (disk or antivirus interference).", previousVersionIntact: true);
+        }
+
+        const int maxRetries = 5;
+        for (int attempt = 1; attempt <= maxRetries; attempt++)
+        {
+            try
+            {
+                if (File.Exists(InstalledExe))
+                {
+                    log("Swapping in the new version (the previous one is kept until the install finishes)...");
+                    File.Replace(staged, InstalledExe, backup, ignoreMetadataErrors: true);
+                }
+                else
+                {
+                    File.Move(staged, InstalledExe);
+                }
+                return;
+            }
+            catch (IOException ex) when (attempt < maxRetries)
+            {
+                log($"The program file is still in use, retrying ({attempt}/{maxRetries}): {ex.Message}");
+                Thread.Sleep(300 * attempt);
+            }
+            catch (UnauthorizedAccessException ex) when (attempt < maxRetries)
+            {
+                log($"Access to the program file was refused, retrying ({attempt}/{maxRetries}): {ex.Message}");
+                Thread.Sleep(300 * attempt);
+            }
+            catch (Exception ex)
+            {
+                RestoreAfterFailedSwap(staged, backup, log);
+                bool intact = File.Exists(InstalledExe) || !File.Exists(backup);
+                throw new InstallFailedException($"Could not replace {InstalledExe}: {ex.Message}", intact);
+            }
+        }
+    }
+
+    private static void RestoreAfterFailedSwap(string staged, string backup, Action<string> log)
+    {
+        try { File.Delete(staged); } catch { }
+        try
+        {
+            if (!File.Exists(InstalledExe) && File.Exists(backup))
+            {
+                File.Move(backup, InstalledExe);
+                log("Restored the previous version.");
+            }
+        }
+        catch { }
+    }
+
+    private static bool HashesMatch(string a, string b)
+    {
+        using var fa = File.OpenRead(a);
+        using var fb = File.OpenRead(b);
+        if (fa.Length != fb.Length) return false;
+        byte[] ha = System.Security.Cryptography.SHA256.HashData(fa);
+        byte[] hb = System.Security.Cryptography.SHA256.HashData(fb);
+        return System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(ha, hb);
     }
 
     private static void TryShortcut(Action<string> log, string path)
@@ -388,4 +537,14 @@ public static class InstallerService
         }
         return dest;
     }
+}
+
+public sealed class InstallFailedException : Exception
+{
+    public InstallFailedException(string message, bool previousVersionIntact) : base(message)
+    {
+        PreviousVersionIntact = previousVersionIntact;
+    }
+
+    public bool PreviousVersionIntact { get; }
 }

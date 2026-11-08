@@ -16,6 +16,12 @@ Each version has two parts:
 
 ### What's new
 
+### Technical
+
+## [2.1.1] - 2026-11-08
+
+### What's new
+
 - RDP Vault now tells you when a newer version is out. It checks quietly once a day (you can turn this off
   in Settings), and you can check by hand at any time from Settings.
 - On Windows, the installed app can download the update for you, check that the file is genuine, and then

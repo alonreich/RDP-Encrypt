@@ -99,17 +99,31 @@ Android (RDPVault.Android\RDPVault.Android.csproj)
 
 Build commands (Windows dev machine; prerequisites: .NET 9 SDK, Android workload
 `dotnet workload install android`, Android SDK/JDK under %LOCALAPPDATA%\RdpVaultBuildTools):
-  PREREQUISITE for any Release Android build, including build.cmd:
-      call "%USERPROFILE%\.rdpvault-signing\signing-env.cmd"
-  build.cmd               clean, publish Windows, run the unit tests, build the APK when
-                          %LOCALAPPDATA%\RdpVaultBuildTools\android-sdk exists. NEVER publishes: releases
-                          come only from CI (tag push), behind the test gate, the "release" environment
-                          and the signed manifest. --publish stops with exit 2; --no-publish is a no-op.
-  build-apk.cmd           APK only -> compiled\RDPVault.apk (never publishes; --publish stops with exit 2).
+  Both scripts are thin wrappers around developer_tools\Build-RDPVault.ps1 (-Mode Release / -Mode Dev)
+  and load %USERPROFILE%\.rdpvault-signing\signing-env.cmd themselves when ANDROID_NEXT_KEYSTORE_PATH is
+  not set (values are never printed).
+  build.cmd               OFFICIAL RELEASE. Refuses (exit 3, nothing changed) unless: on main, clean tree,
+                          not behind origin/main, Unreleased has What's new lines, Android SDK + signing
+                          keys present (warns if the repository is private). Version: the current version.txt
+                          if it has no tag on origin yet, otherwise PATCH+1 (Prepare-Release.ps1 moves
+                          Unreleased into the new section; both files are restored if the build fails). Then
+                          a CLEAN build of both platforms into compiled\, the unit tests, commit
+                          "release: vX.Y.Z", push main, annotated tag vX.Y.Z, push the tag, and watch the CI
+                          release job until both platforms and SHA256SUMS.txt(.sig) are verified live on
+                          GitHub Releases. The PC never uploads release files and never holds
+                          UPDATE_SIGNING_KEY_PEM. A run interrupted after the commit resumes (tag / push only)
+                          on the next run.
+  dev_build.cmd           LOCAL build of both platforms into compiled\ + unit tests; no git, no GitHub.
+                          Incremental. Without signing keys the APK is standalone debug-signed
+                          (EmbedAssembliesIntoApk=true) and saved as compiled\RDPVault-debug.apk (it cannot
+                          update the official app). Both scripts take no arguments (preventing old --no-publish
+                          habits from triggering a release).
   dotnet test RDPVault.Tests\RDPVault.Tests.csproj   unit tests (also the CI release gate).
-  dev_build.cmd           local Windows build, no Git/GitHub.
-  Exit codes: 0 built and tested, 1 build or tests failed, 2 built but --publish was asked for (refused).
-  Outputs: compiled\RDPVault.exe, compiled\RDPVault.apk (compiled\ is git-ignored).
+  Exit codes: 0 ok, 1 build or tests failed, 3 release refused before anything changed.
+  Outputs: compiled\RDPVault.exe, compiled\RDPVault.apk (compiled\ is git-ignored and emptied each run).
+  Logs: logs\build.log or logs\dev_build.log, logs\tests.log, logs\TestResults\results.trx (direct
+        `dotnet test` runs also route to logs\TestResults\results.trx). Every run OVERWRITES them (no
+        accumulation); logs\ is git-ignored. Nothing writes logs to the repo root.
 
 Android release signing (v3 key rotation; set up 2026-11-07)
   - The original key (cert SHA-256 0000000000000000000000000000000000000000) leaked through git history and is treated as
@@ -119,7 +133,7 @@ Android release signing (v3 key rotation; set up 2026-11-07)
     signed only by the leaked key cannot be installed over it. Consequence: the v2026.10.31 release APK
     can no longer be installed over a rotated build without uninstalling (which deletes the phone vault).
   - The original key is still required at build time (lineage root; signs v1/v2).
-  - Material, outside the repo, in %USERPROFILE%\.rdpvault-signing\: rdpvault-release-v1-COMPROMISED.keystore,
+  - Material, outside the repo, in %USERPROFILE%\.rdpvault-signing\: <legacy-v1-root>.keystore,
     rdpvault-release-v2.keystore, rdpvault-signing-lineage.bin, signing-env.cmd (silent; KEEP PRIVATE;
     back the folder up offline — losing the new key or lineage ends in-place updates).
   - Variables (read by the csproj straight from the environment; passwords reach apksigner only as
@@ -128,7 +142,7 @@ Android release signing (v3 key rotation; set up 2026-11-07)
     ANDROID_NEXT_KEYSTORE_PASS (store + key), ANDROID_NEXT_KEY_ALIAS (default rdpvault),
     ANDROID_SIGNING_LINEAGE.
   - Target RdpVaultRequireReleaseSigning fails any Release build missing a keystore, password, next
-    key or lineage. build.cmd / build-apk.cmd stop early if signing-env.cmd was not called.
+    key or lineage. build.cmd refuses to start without them; dev_build.cmd falls back to a debug APK.
   - No keystore, password or alias is ever committed (*.keystore / *.jks are git-ignored).
 
 Update manifest signing (both platforms; set up 2026-11-08)
@@ -146,11 +160,14 @@ Update manifest signing (both platforms; set up 2026-11-08)
     cannot push an installable update. Authenticode (optional, below) is only for SmartScreen.
 
 CI (.github\workflows\build-and-release.yml) — details in SECTION 14
-  - Push to main / pull request: changelog gate, unit tests, both builds. Publishes NOTHING. A push to
-    main also runs release-rehearsal (Publish-Release.ps1 -DryRun on the real build outputs).
-  - Push of tag vX.Y.Z (== version.txt, commit on main): same jobs, then publish-release (environment
-    "release"): private-repo guard -> sign manifest -> draft -> upload -> download-back hash check ->
-    publish -> five-per-platform retention.
+  - Uses zero actions/upload-artifact calls (single windows-latest runner builds both platforms, runs unit
+    tests, and rehearses/publishes directly from compiled\) so GitHub Actions artifact storage quotas never
+    block CI or releases.
+  - Push to main / pull request: changelog gate + verify job (unit tests, Windows + Android builds, and on
+    push Publish-Release.ps1 -DryRun). Publishes NOTHING.
+  - Push of tag vX.Y.Z (== version.txt, commit on main): publish-release (environment "release"): unit tests
+    -> Windows + Android builds -> sign manifest -> draft -> upload -> download-back hash check -> publish ->
+    five-per-platform retention (warns if repo is private).
   - Secrets: ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASS, ANDROID_KEY_ALIAS,
     ANDROID_NEXT_KEYSTORE_BASE64, ANDROID_NEXT_KEYSTORE_PASS, ANDROID_NEXT_KEY_ALIAS,
     ANDROID_SIGNING_LINEAGE_BASE64 (any missing one fails the job; never an ephemeral key). Optional:
@@ -164,7 +181,8 @@ RDP_Encrypt\
 ├── project_structure.txt        this file          README.md            end-user manual
 ├── AGENTS.md  CLAUDE.md  .github\copilot-instructions.md   agent rules (changelog duty; point here)
 ├── ANDROID_ARCHITECTURE.md      Android design      THIRD_PARTY_LICENSES.md  FreeRDP/OpenSSL/FFmpeg/MIT notices
-├── build.cmd  build-apk.cmd  dev_build.cmd  installer.cmd  uninstaller.cmd
+├── build.cmd (official release)  dev_build.cmd (local only)  installer.cmd  uninstaller.cmd
+├── logs\                        build / test logs, overwritten every run (git-ignored)
 ├── global.json (SDK pin)   version.txt (product version, SECTION 14)   .gitattributes (adb\ via Git LFS)
 ├── Directory.Build.props        version.txt -> Version/AssemblyVersion/FileVersion for every project
 ├── docs\CHANGELOG.md            change history; "Unreleased" + one section per release (SECTION 14)
@@ -172,6 +190,7 @@ RDP_Encrypt\
 ├── adb\                         Android platform tools (adb.exe + DLLs, Git LFS)
 ├── developer_tools\             Find_and_Remove_Comments.py (comment stripper / checker),
 │                                Pull_Code_files.py (stages <=10 files for AI chat),
+│                                Build-RDPVault.ps1 (engine of build.cmd / dev_build.cmd),
 │                                assemble-apk.cmd, SetConsoleFont.ps1,
 │                                ReleaseCommon.ps1, Prepare-Release.ps1 (cut changelog + version),
 │                                Publish-Release.ps1 (safe publish / -DryRun rehearsal),
@@ -233,7 +252,7 @@ RDP_Encrypt\
     ├── Program.cs               entry point, mutex + pipe client, portable cold start
     ├── Dialogs.cs               code-built dialogs
     └── App, MainWindow, ProfileEditorWindow, SettingsWindow, SetupWindow, UninstallWindow (.axaml/.cs)
-Generated / git-ignored: compiled\, publish\, bin\, obj\, *.log, TestResults\.
+Generated / git-ignored: compiled\, logs\, publish\, bin\, obj\, *.log, TestResults\.
 
 --------------------------------------------------------------------------------
 SECTION 4 — CRYPTOGRAPHY & VAULT FORMAT (EXACT — DO NOT WEAKEN)
@@ -684,7 +703,8 @@ Regressions:
     message that claims the previous version was kept when it was not.
   - Counting, waiting for or killing RDP Vault processes of other Windows sessions; closing running copies
     in Program.Main before a window asked.
-  - Publishing from build.cmd or any developer machine; publishing to a private repository; a release
+  - Uploading release files or signing a manifest from a developer machine (build.cmd only pushes the
+    tag; CI publishes); a release
     page that shows the "### Technical" section; parsing only the first line of a wrapped changelog bullet.
 
 --------------------------------------------------------------------------------
@@ -751,13 +771,16 @@ Changelog: docs\CHANGELOG.md, Keep-a-Changelog style. "## [Unreleased]" collects
   continuation lines belong to the bullet. The file is embedded in the app (RDPVault.CHANGELOG.md) for
   the post-update dialog, which shows every version since the last one the user saw.
 Cutting a release:
+  Normal way: build.cmd on a clean, pushed main (SECTION 2) does steps 1-3 for the next PATCH version and
+  leaves the build in compiled\; then approve the "release" environment deployment. By hand (e.g. a new
+  MINOR / MAJOR version):
   1. powershell -File developer_tools\Prepare-Release.ps1 -Version X.Y.Z
      (moves Unreleased to "## [X.Y.Z] - date", writes version.txt, refuses empty notes / lower versions)
   2. commit, push main, wait for CI to pass (including release-rehearsal)
   3. git tag vX.Y.Z && git push origin vX.Y.Z  -> approve the "release" environment deployment
 CI publish-release (developer_tools\Publish-Release.ps1, PowerShell 7; the ONLY publisher, one run at a
   time via concurrency group publish-release):
-  checks tag == version.txt, commit on main, notes present, repository PUBLIC, version higher than every
+  checks tag == version.txt, commit on main, notes present (warns if repository is private), version higher than every
   published release, a published tag is never replaced -> SHA256SUMS.txt -> sign it (UPDATE_SIGNING_KEY_PEM)
   and verify against RDPVault\UpdateSigningKeys.txt -> DRAFT release (invisible to users and the updater)
   -> upload with retries -> download each asset back and compare SHA-256 -> publish + mark latest ->

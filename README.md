@@ -167,63 +167,53 @@ If installing from a development PC using bundled ADB:
 
 ---
 
-### Android Build Prerequisites
-To compile the Android APK from source on Windows:
-```cmd
-dotnet workload install android
-```
-
-Load the signing environment first (see [Build from source](#build-from-source)), then:
-
-```cmd
-build-apk.cmd
-```
-
-The output package is placed at `compiled\RDPVault.apk`.
-
 ## Build from source
 
-Requires the .NET 9 SDK on Windows.
+Requires the .NET 9 SDK on Windows. For the Android APK also `dotnet workload install android` and the
+Android SDK / JDK under `%LOCALAPPDATA%\RdpVaultBuildTools`. Release signing keys live outside the
+repository in `%USERPROFILE%\.rdpvault-signing\`; both build scripts load `signing-env.cmd` from there
+themselves.
 
-Release builds are signed with keys kept outside the repository. Load them first in the same
-console (every Release Android build needs this, including `build.cmd`, which builds the APK too
-whenever `%LOCALAPPDATA%\RdpVaultBuildTools\android-sdk` exists):
+Local build only (Windows + Android into `compiled\`, unit tests; touches neither git nor GitHub):
 
 ```cmd
-call "%USERPROFILE%\.rdpvault-signing\signing-env.cmd"
+dev_build.cmd
 ```
 
-Build only (clean, build both platforms, touch nothing online):
+Without the signing keys the APK is debug-signed and saved as `compiled\RDPVault-debug.apk`; it cannot
+be installed over the official app.
+
+Official release (Windows + Android, published on GitHub, plus the same build in `compiled\`):
+
 ```cmd
-build.cmd --no-publish
+build.cmd
 ```
 
-Run the tests:
+`build.cmd` first checks that you are on a clean `main` that is not behind GitHub and that
+`docs/CHANGELOG.md` has "What's new" lines under `Unreleased` (warning if the repository is currently
+private); otherwise it stops and changes nothing. It then picks the version (the current `version.txt` if
+it was never released, otherwise the next patch number), builds and tests both platforms into `compiled\`,
+commits `release: vX.Y.Z`, pushes `main` and the tag `vX.Y.Z`, and watches CI until the GitHub Release is
+live and verified. CI builds and tests both platforms on a clean runner, signs the checksum file, creates a
+draft release, uploads `RDPVault.exe` and `RDPVault.apk`, downloads them back to compare hashes, and
+publishes the release with the changelog section as its notes. Installers are kept for the five newest
+releases per platform.
+
+Logs go to `logs\` (`build.log` or `dev_build.log`, `tests.log`, `TestResults\`). Every run overwrites
+them, so nothing piles up; the folder is not tracked by git.
+
+Run only the tests:
+
 ```cmd
 dotnet test RDPVault.Tests\RDPVault.Tests.csproj
 ```
 
-The build outputs are `compiled\RDPVault.exe` (Windows desktop) and `compiled\RDPVault.apk` (Android mobile).
-
-### Versions and releases
+### Versions and changelog
 
 `version.txt` holds the one version number used by Windows and Android. Every code change adds a line to
 `docs/CHANGELOG.md` under `Unreleased` (CI rejects code changes without one). Pushes to `main` are built
-and tested but **never** published. To release:
-
-```cmd
-powershell -File developer_tools\Prepare-Release.ps1 -Version 2.1.0
-git commit -am "release: v2.1.0"
-git push origin main
-git tag v2.1.0
-git push origin v2.1.0
-```
-
-The tag push makes CI build and test both platforms, create a draft release, upload the files and
-`SHA256SUMS.txt`, download them again to compare hashes, and only then publish the release with the
-changelog section as its notes. Installers are kept for the five newest releases per platform; older
-releases keep their notes and tags. `build.cmd` (without `--no-publish`) runs the same publishing script
-from your PC as a fallback; it needs a clean, pushed `main`.
+and tested but never published; only a `vX.Y.Z` tag publishes. For a new minor or major version, run
+`powershell -File developer_tools\Prepare-Release.ps1 -Version X.Y.0`, commit, then `build.cmd`.
 
 ## Technical summary
 

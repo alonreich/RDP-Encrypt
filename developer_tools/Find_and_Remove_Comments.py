@@ -58,7 +58,7 @@ def center_console():
 
 EXCLUDE_FOLDERS = [
     '.git', 'bin', 'obj', '.vs', '.idea', 'packages', 'compile', 'compiled',
-    'publish', 'artifacts', 'old_code', 'testresults', 'Claude outputs', 'AvaloniaPort'
+    'publish', 'artifacts', 'old_code', 'testresults', 'Claude outputs', 'AvaloniaPort', 'logs'
 ]
 EXCLUDE_FILES = ['AssemblyInfo.cs']
 EXCLUDE_EXTS = [

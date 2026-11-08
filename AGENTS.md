@@ -28,7 +28,8 @@ it, and only for pure formatting.
 
 ## Never
 
-- Publish a release from a developer machine. Releases come only from CI on a `vX.Y.Z` tag.
+- Upload release files from a developer machine. Releases are published only by CI on a `vX.Y.Z` tag;
+  `build.cmd` builds locally, then pushes that tag (`dev_build.cmd` never touches git).
 - Commit a signing key, keystore, password or the update-signing private key. Public keys go in
   `RDPVault/UpdateSigningKeys.txt`.
 - Weaken the vault crypto, or reintroduce anything on the regression list in SECTION 11.

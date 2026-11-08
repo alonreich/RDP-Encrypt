@@ -36,7 +36,7 @@ def get_binary_description(relative_path: Path) -> str:
     if ext == '.so':
         return "Embedded native FreeRDP/OpenSSL/FFmpeg C/C++ shared library packaged into APK for direct P/Invoke via NativeFreeRdp.cs (Section 30)."
     if ext == '.keystore':
-        return "Production RSA-2048 signing keystore used by build-apk.cmd and apksigner for release APK signing."
+        return "Production RSA-2048 signing keystore used by build.cmd / dev_build.cmd and apksigner for release APK signing."
     if 'adb\\' in p_str:
         return "Bundled Android Platform Tools binary (ADB/Fastboot) used for device deployment and diagnostics."
     if name == 'rdpvault.exe':
@@ -85,7 +85,7 @@ def get_group_name(file_path: Path, project_root: Path) -> str:
         '.json', '.json5', '.xml', '.csproj', '.sln', '.config', '.props',
         '.targets', '.ini', '.toml', '.ruleset', '.editorconfig'
     ] or name in [
-        'build.cmd', 'build-apk.cmd', 'dev_build.cmd', 'installer.cmd', 'uninstaller.cmd',
+        'build.cmd', 'dev_build.cmd', 'installer.cmd', 'uninstaller.cmd',
         '.gitignore', '.gitattributes', '.agignore', '.clineignore', '.codexignore', '.geminiignore'
     ]:
         return "05_Build_and_Configuration"
@@ -202,7 +202,7 @@ def run_aggregator():
         '.git', 'bin', 'obj', '.vs', '.idea', 'node_modules',
         'compile', 'compiled', 'publish', 'artifacts', 'packages', 'testresults',
         'venv', '.venv', 'env', '.pytest_cache', '__pycache__',
-        'claude outputs', 'avaloniaport'
+        'claude outputs', 'avaloniaport', 'logs'
     }
 
     ignored_file_patterns = {

@@ -61,9 +61,10 @@ RDPVault.Android\
 
 ### Local build requirements
 1. `dotnet workload install android`
-2. Load the release signing environment (keys live outside the repository; Release builds fail without it):
-   `call "%USERPROFILE%\.rdpvault-signing\signing-env.cmd"`
-3. `.\build-apk.cmd` -> `compiled\RDPVault.apk`
+2. Release signing keys in `%USERPROFILE%\.rdpvault-signing\` (outside the repository). `dev_build.cmd` and
+   `build.cmd` load `signing-env.cmd` themselves; without it `dev_build.cmd` builds a debug-signed
+   `compiled\RDPVault-debug.apk`.
+3. `.\dev_build.cmd` -> `compiled\RDPVault.exe` + `compiled\RDPVault.apk` (local only; log in `logs\`)
 
 Signing uses APK Signature Scheme v3 key rotation; see `project_structure.txt` SECTION 2.
 

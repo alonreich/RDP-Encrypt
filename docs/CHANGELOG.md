@@ -128,6 +128,20 @@ Each version has two parts:
   `ApplyUpdateOverlayState` no-ops otherwise); the installer is opened only when
   `MainActivity.IsInForeground`, unlocked and the update overlay is showing; otherwise a toast and a
   "downloaded" banner.
+- Build scripts & CI release pipeline: `build.cmd` is now the official-release entry point (preflight: main,
+  clean, not behind origin, Unreleased notes, Android SDK + signing keys; version = untagged `version.txt`
+  or PATCH+1 via `Prepare-Release.ps1`, restored on failure; clean build of both platforms into `compiled\` +
+  tests + v3 rotation lineage verification; commit `release: vX.Y.Z`, push main + annotated tag, then watch
+  CI and verify all release assets are live on GitHub Releases). `dev_build.cmd` builds both platforms
+  locally into `compiled\` (standalone debug-signed `RDPVault-debug.apk` with `EmbedAssembliesIntoApk=true`
+  when signing keys are absent) and never touches git. Both reject unexpected CLI flags, wrap
+  `developer_tools/Build-RDPVault.ps1`, and load `signing-env.cmd` themselves (`build-apk.cmd` removed).
+  `.github/workflows/build-and-release.yml` runs tests, Windows, Android and `Publish-Release.ps1` directly
+  on `windows-latest` with zero `actions/upload-artifact` calls (eliminating Actions artifact storage quota
+  failures), and `Publish-Release.ps1` warns rather than failing when publishing to a private repository.
+- All build / test logs go to `logs\` (`build.log` / `dev_build.log`, `tests.log`, `TestResults\results.trx`),
+  including direct `dotnet test` runs via `RDPVault.Tests.csproj`; every run overwrites previous logs with
+  no accumulation, and `logs/` is git-ignored.
 
 ## [2026.10.31] - 2026-10-31
 

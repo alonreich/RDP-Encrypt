@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Publishes release vX.Y.Z safely. Used ONLY by CI (tag push); build.cmd no longer publishes.
+  Publishes release vX.Y.Z safely. Used ONLY by CI (tag push). build.cmd pushes that tag; it never uploads.
 
   Order (nothing public changes until step 6):
     1. Checks: PowerShell 7, version = version.txt, notes exist in docs\CHANGELOG.md, tag (if present) points
@@ -76,7 +76,7 @@ try {
 
     $visibility = (Invoke-Gh repo view $Repo --json visibility --jq '.visibility' | Out-String).Trim()
     if ($visibility -ne 'PUBLIC') {
-        Problem "Repository $Repo is $visibility. The in-app updater and the download links only work for PUBLIC releases, so publishing here would reach nobody. Make the repository public (or publish to a public repository) first."
+        Write-Host "::warning::Repository $Repo is $visibility. Releases are published for authenticated GitHub access; unauthenticated in-app update checks require the repository to be public."
     }
 
     Step "Checking existing releases on $Repo..."

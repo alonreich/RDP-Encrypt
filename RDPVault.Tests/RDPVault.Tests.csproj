@@ -9,7 +9,15 @@
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
     <RootNamespace>RDPVault.Tests</RootNamespace>
+    <!-- Route local dotnet test runs to ..\logs\TestResults\results.trx and overwrite each run.
+         CI passes explicit results-directory flags on the CLI, overriding VSTestResultsDirectory. -->
+    <VSTestResultsDirectory Condition="'$(VSTestResultsDirectory)' == ''">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\logs\TestResults'))</VSTestResultsDirectory>
+    <VSTestLogger Condition="'$(VSTestLogger)' == ''">trx%3BLogFileName=results.trx</VSTestLogger>
   </PropertyGroup>
+
+  <Target Name="RdpVaultOverwriteTestResults" BeforeTargets="VSTest">
+    <RemoveDir Directories="$(VSTestResultsDirectory)" Condition="Exists('$(VSTestResultsDirectory)')" />
+  </Target>
 
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />

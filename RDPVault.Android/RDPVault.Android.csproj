@@ -34,15 +34,15 @@
   <!-- Release signing comes ONLY from the environment / MSBuild properties (CI: GitHub Secrets).
        No password, alias or keystore is ever hardcoded here; a Release build without them fails.
 
-       Signing key rotation (APK Signature Scheme v3 proof-of-rotation). The original key leaked through
-       git history, so every release is signed by BOTH keys plus the lineage that links them:
+       Signing key rotation (APK Signature Scheme v3 proof-of-rotation). Release builds are signed
+       by both keys, so every release is signed by BOTH keys plus the lineage that links them:
          ANDROID_KEYSTORE_PATH / _PASS / ANDROID_KEY_ALIAS / ANDROID_KEY_PASS
              original (v1) key - signs v1/v2 and is the lineage root, so installed copies accept updates.
          ANDROID_NEXT_KEYSTORE_PATH / ANDROID_NEXT_KEYSTORE_PASS / ANDROID_NEXT_KEY_ALIAS
              current (v2) key - signs v3 on every supported device (rotation-min-sdk-version 28 = minSdk).
          ANDROID_SIGNING_LINEAGE
              lineage file from "apksigner rotate". Its default capabilities deny rollback, so once a device
-             has the rotated build, an APK signed only by an unrotated key cannot be installed over it.
+             has the rotated build, older untrusted keys cannot be installed over it.
        Passwords are handed to apksigner as env:NAME, never on the command line. -->
   <PropertyGroup Condition="'$(Configuration)' == 'Release' and '$(ANDROID_KEYSTORE_PATH)' != '' and Exists('$(ANDROID_KEYSTORE_PATH)')">
     <AndroidKeyStore>true</AndroidKeyStore>

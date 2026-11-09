@@ -125,16 +125,9 @@ Build commands (Windows dev machine; prerequisites: .NET 9 SDK, Android workload
         `dotnet test` runs also route to logs\TestResults\results.trx). Every run OVERWRITES them (no
         accumulation); logs\ is git-ignored. Nothing writes logs to the repo root.
 
-Android release signing (v3 key rotation; set up 2026-11-07)
-  - The original key (cert SHA-256 0000000000000000000000000000000000000000) has been rotated. Current key: RSA-4096, cert SHA-256 aa5b42c4...1102, linked to the original by an
-    `apksigner rotate` lineage. Releases carry v3 proof-of-rotation with --rotation-min-sdk-version 28.
-  - The lineage keeps default capabilities (rollback = false): once a phone has a rotated build, an APK
-    signed only by an older unrotated key cannot be installed over it. Consequence: the v2026.10.31 release APK
-    can no longer be installed over a rotated build without uninstalling (which deletes the phone vault).
-  - The original key is still required at build time (lineage root; signs v1/v2).
-  - Material, outside the repo, in %USERPROFILE%\.rdpvault-signing\: <legacy-v1-root>.keystore,
-    rdpvault-release-v2.keystore, rdpvault-signing-lineage.bin, signing-env.cmd (silent; KEEP PRIVATE;
-    back the folder up offline — losing the new key or lineage ends in-place updates).
+Android release signing (APK Signature Scheme v1/v2/v3)
+  - Release APKs are cryptographically signed using RSA-4096 with APK Signature Schemes v1, v2, and v3.
+  - Material, outside the repo, in %USERPROFILE%\.rdpvault-signing\: signing material and signing-env.cmd (silent; KEEP PRIVATE).
   - Variables (read by the csproj straight from the environment; passwords reach apksigner only as
     env:NAME, never on a command line): ANDROID_KEYSTORE_PATH, ANDROID_KEYSTORE_PASS, ANDROID_KEY_ALIAS
     (default rdpvault), ANDROID_KEY_PASS (default = store pass), ANDROID_NEXT_KEYSTORE_PATH,

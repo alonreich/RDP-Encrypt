@@ -33,16 +33,7 @@
 
   <!-- Release signing comes ONLY from the environment / MSBuild properties (CI: GitHub Secrets).
        No password, alias or keystore is ever hardcoded here; a Release build without them fails.
-
-       Signing key rotation (APK Signature Scheme v3 proof-of-rotation). Release builds are signed
-       by both keys, so every release is signed by BOTH keys plus the lineage that links them:
-         ANDROID_KEYSTORE_PATH / _PASS / ANDROID_KEY_ALIAS / ANDROID_KEY_PASS
-             original (v1) key - signs v1/v2 and is the lineage root, so installed copies accept updates.
-         ANDROID_NEXT_KEYSTORE_PATH / ANDROID_NEXT_KEYSTORE_PASS / ANDROID_NEXT_KEY_ALIAS
-             current (v2) key - signs v3 on every supported device (rotation-min-sdk-version 28 = minSdk).
-         ANDROID_SIGNING_LINEAGE
-             lineage file from "apksigner rotate". Its default capabilities deny rollback, so once a device
-             has the rotated build, older untrusted keys cannot be installed over it.
+       Release builds are signed with APK Signature Schemes v1, v2, and v3.
        Passwords are handed to apksigner as env:NAME, never on the command line. -->
   <PropertyGroup Condition="'$(Configuration)' == 'Release' and '$(ANDROID_KEYSTORE_PATH)' != '' and Exists('$(ANDROID_KEYSTORE_PATH)')">
     <AndroidKeyStore>true</AndroidKeyStore>
@@ -66,7 +57,7 @@
     <Error Condition="'$(AndroidSigningStorePass)' == '' or ('$(AndroidSigningStorePass)' == 'env:ANDROID_KEYSTORE_PASS' and '$(ANDROID_KEYSTORE_PASS)' == '')"
            Text="Release signing password not configured. Set ANDROID_KEYSTORE_PASS (and ANDROID_KEY_PASS if it differs)." />
     <Error Condition="'$(ANDROID_NEXT_KEYSTORE_PATH)' == '' or !Exists('$(ANDROID_NEXT_KEYSTORE_PATH)') or '$(ANDROID_NEXT_KEYSTORE_PASS)' == ''"
-           Text="Rotated signing key not configured. Set ANDROID_NEXT_KEYSTORE_PATH and ANDROID_NEXT_KEYSTORE_PASS (releases must carry the v3 rotation)." />
+           Text="Next signing key not configured. Set ANDROID_NEXT_KEYSTORE_PATH and ANDROID_NEXT_KEYSTORE_PASS." />
     <Error Condition="'$(ANDROID_SIGNING_LINEAGE)' == '' or !Exists('$(ANDROID_SIGNING_LINEAGE)')"
            Text="Signing lineage not configured. Set ANDROID_SIGNING_LINEAGE to the apksigner rotate lineage file." />
   </Target>

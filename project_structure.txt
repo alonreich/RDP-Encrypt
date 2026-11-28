@@ -183,7 +183,7 @@ RDP_Encrypt\
 ├── developer_tools\             Find_and_Remove_Comments.py (comment stripper / checker),
 │                                Pull_Code_files.py (stages <=10 files for AI chat),
 │                                Build-RDPVault.ps1 (engine of build.cmd / dev_build.cmd),
-│                                assemble-apk.cmd, SetConsoleFont.ps1,
+│                                assemble-apk.cmd,
 │                                ReleaseCommon.ps1, Prepare-Release.ps1 (cut changelog + version),
 │                                Publish-Release.ps1 (safe publish / -DryRun rehearsal),
 │                                Prune-ReleaseAssets.ps1 (five-per-platform retention),

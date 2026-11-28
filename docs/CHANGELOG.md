@@ -18,6 +18,11 @@ Each version has two parts:
 
 ### Technical
 
+- Build commands: `dev.cmd` (new), `dev_build.cmd` and `build.cmd` are one identical argument-free wrapper over
+  `build/Bootstrap.ps1` and the shared C# tool `build/RepoBuild` (`build/app.json`). `build.cmd` runs a full preflight
+  (clean, pushed, tag free, gh, notes, green CI, leak scan) with a red RELEASE BLOCKED banner, versions releases
+  by date (YY.MM.DD, compatible with the installed updater and the Android versionCode), cuts the release with
+  `Prepare-Release.ps1`, builds, then pushes main and the tag; CI publishes as before.
 - Release watcher in `Build-RDPVault.ps1` polls up to 200 seconds for GitHub Actions to start the tag workflow.
 
 ## [2.1.1] - 2026-11-08

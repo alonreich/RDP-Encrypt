@@ -102,17 +102,17 @@ Build commands (Windows dev machine; prerequisites: .NET 9 SDK, Android workload
   Both scripts are thin wrappers around developer_tools\Build-RDPVault.ps1 (-Mode Release / -Mode Dev)
   and load %USERPROFILE%\.rdpvault-signing\signing-env.cmd themselves when ANDROID_NEXT_KEYSTORE_PATH is
   not set (values are never printed).
-  build.cmd               OFFICIAL RELEASE. Refuses (exit 3, nothing changed) unless: on main, clean tree,
-                          not behind origin/main, Unreleased has What's new lines, Android SDK + signing
-                          keys present (warns if the repository is private). Version: the current version.txt
-                          if it has no tag on origin yet, otherwise PATCH+1 (Prepare-Release.ps1 moves
-                          Unreleased into the new section; both files are restored if the build fails). Then
-                          a CLEAN build of both platforms into compiled\, the unit tests, commit
-                          "release: vX.Y.Z", push main, annotated tag vX.Y.Z, push the tag, and watch the CI
-                          release job until both platforms and SHA256SUMS.txt(.sig) are verified live on
-                          GitHub Releases. The PC never uploads release files and never holds
-                          UPDATE_SIGNING_KEY_PEM. A run interrupted after the commit resumes (tag / push only)
-                          on the next run.
+  dev.cmd / dev_build.cmd / build.cmd   ONE identical argument-free wrapper -> build\Bootstrap.ps1 (.NET SDK check,
+                          per-user install) -> build\RepoBuild (shared C# tool, build\app.json). dev.cmd builds and
+                          launches the Windows app.
+  build.cmd               OFFICIAL RELEASE, no prompt, no switches. Refuses with a red RELEASE BLOCKED banner (nothing
+                          changed) unless: on main, clean tree, identical to origin/main, tag free, gh signed in,
+                          Unreleased has notes, green CI on the commit, leak scan clean. Version: the UTC date
+                          YY.MM.DD (one release per day; the installed updater and the Android versionCode
+                          formula accept it unchanged). Then unit tests, Prepare-Release.ps1 cuts the release,
+                          commit "release: vX.Y.Z" + annotated tag (undone if the build fails), the build of both
+                          platforms into compiled\, and one atomic push of main and the tag. CI publishes. The PC
+                          never uploads release files and never holds UPDATE_SIGNING_KEY_PEM.
   dev_build.cmd           LOCAL build of both platforms into compiled\ + unit tests; no git, no GitHub.
                           Incremental. Without signing keys the APK is standalone debug-signed
                           (EmbedAssembliesIntoApk=true) and saved as compiled\RDPVault-debug.apk (it cannot
@@ -763,7 +763,7 @@ Changelog: docs\CHANGELOG.md, Keep-a-Changelog style. "## [Unreleased]" collects
   continuation lines belong to the bullet. The file is embedded in the app (RDPVault.CHANGELOG.md) for
   the post-update dialog, which shows every version since the last one the user saw.
 Cutting a release:
-  Normal way: build.cmd on a clean, pushed main (SECTION 2) does steps 1-3 for the next PATCH version and
+  Normal way: build.cmd on a clean, pushed main (SECTION 2) does steps 1-3 for the date version YY.MM.DD and
   leaves the build in compiled\; then approve the "release" environment deployment. By hand (e.g. a new
   MINOR / MAJOR version):
   1. powershell -File developer_tools\Prepare-Release.ps1 -Version X.Y.Z

@@ -1,0 +1,24 @@
+{
+  "name": "RDP Vault",
+  "orchestrator": "build/RepoBuild/RepoBuild.csproj",
+  "version": { "scheme": "day", "files": [] },
+  "changelog": { "path": "docs/CHANGELOG.md", "pending": "[Unreleased]", "promote": false },
+  "notes": {
+    "promote": { "title": "Cut the release in version.txt and docs/CHANGELOG.md", "run": ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "developer_tools/Prepare-Release.ps1", "-Version", "{version}"] }
+  },
+  "checks": [
+    { "title": "Unit tests", "run": ["dotnet", "test", "RDPVault.Tests/RDPVault.Tests.csproj", "-c", "Release", "--nologo"] }
+  ],
+  "clean": [],
+  "outputDir": "compiled",
+  "build": [
+    { "title": "Windows + Android build (RDPVault.exe, APK)", "run": ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "developer_tools/Build-RDPVault.ps1", "-Mode", "Dev"] }
+  ],
+  "outputs": ["compiled/RDPVault.exe", "compiled/*.apk"],
+  "release": { "publish": "ci", "files": ["version.txt", "docs/CHANGELOG.md"] },
+  "devRun": {
+    "project": "RDPVault/RDPVault.csproj",
+    "exe": "RDPVault.exe",
+    "home": "%LOCALAPPDATA%/RDPVault_DEV"
+  }
+}

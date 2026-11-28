@@ -192,7 +192,7 @@ build.cmd
 `build.cmd` first checks that you are on a clean `main` that is not behind GitHub and that
 `docs/CHANGELOG.md` has "What's new" lines under `Unreleased` (warning if the repository is currently
 private); otherwise it stops and changes nothing. It then picks the version (the current `version.txt` if
-it was never released, otherwise the next patch number), builds and tests both platforms into `compiled\`,
+the UTC date YY.MM.DD, one release per day), builds and tests both platforms into `compiled\`,
 commits `release: vX.Y.Z`, pushes `main` and the tag `vX.Y.Z`, and watches CI until the GitHub Release is
 live and verified. CI builds and tests both platforms on a clean runner, signs the checksum file, creates a
 draft release, uploads `RDPVault.exe` and `RDPVault.apk`, downloads them back to compare hashes, and

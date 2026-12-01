@@ -16,6 +16,25 @@ Each version has two parts:
 
 ### What's new
 
+- Android: switching between your connections and an open remote session no longer locks the vault, so you
+  are not asked to unlock again while you are still in the app.
+- Android: an open remote session is now protected by the vault lock. After you leave the app, after the
+  auto-lock timeout, or after you tap Lock, the session screen stays hidden until you unlock again, however
+  you return to it. The connection keeps running.
+- Android: the fingerprint prompt no longer pops up over a session or twice in a row.
+- Android: a new Vault button on the session toolbar takes you to your connections in one tap.
+- Android: connections no longer interrupt you with certificate pop-ups. You can turn checking back on in
+  Settings ("Ask me to verify remote certificates") or for a single connection.
+- Android: when Windows rejects the saved password, RDP Vault no longer resends it (which could lock your
+  account); it asks you for the password instead, and you can save a typed password into the connection.
+- Android: copy and paste text between the phone and the PC when clipboard sharing is on.
+- Android: sessions survive switching between Wi-Fi and mobile data: RDP Vault waits for the network and
+  reconnects, and the connecting panel is readable on any screen and has a Cancel button.
+- Android: text on the remote screen is smoother and updates faster on slow connections.
+- Android: Remote Desktop Gateway connections sign in to the gateway with the same account.
+- Android: a locked session no longer keeps the phone's screen on, and toolbar buttons show their name on
+  long-press.
+
 ### Technical
 
 - Build commands: `dev.cmd` (new), `dev_build.cmd` and `build.cmd` are one identical argument-free wrapper over
@@ -24,6 +43,33 @@ Each version has two parts:
   by date (YY.MM.DD, compatible with the installed updater and the Android versionCode), cuts the release with
   `Prepare-Release.ps1`, builds, then pushes main and the tag; CI publishes as before.
 - Release watcher in `Build-RDPVault.ps1` polls up to 200 seconds for GitHub Actions to start the tag workflow.
+- Android lock policy is app-wide: `MainActivity.NotifyActivityStarted/Stopped` (called from OnStart/OnStop of
+  MainActivity and RdpSessionActivity) replace the OnPause/OnResume lock logic; the picker grace period
+  now ends in a deferred lock; session input feeds the idle timer (`MainActivity.ReportUserActivity`).
+- `RdpSessionActivity` lock gate: opaque "Session locked" cover that blocks all input while
+  `MainActivity.IsVaultUnlockedForSession` is false, `OnVaultLockStateChanged` from `LockVault` /
+  `SwitchToUnlocked`, one automatic unlock request per return from background (`ForegroundGeneration`).
+- `MainView.RequestBiometricPrompt` + `_biometricInFlight`: fingerprint prompt only while the vault screen is
+  resumed and never twice; notification Resume consumed in `OnNewIntent`; `HandleResumeRemoteDesktopIntent`
+  no longer resumes a session before the vault view exists; re-attached MainView with an open vault locks.
+- Session toolbar gains `⌂ Vault` (`ShowVaultKeepingSession`); the Back dialog drops its "Back to Vault"
+  button. Recovery-code save is skipped if the vault locked while the picker was open. The session sign-in
+  prompt calls `BeginExternalActivity` so switching to a password manager does not lock mid-sign-in.
+- Android certificates: `RdpLauncher` ignores the vault-wide `SuppressCertWarnings` and uses the profile override,
+  else `AppPrefs.KeyVerifyCertificates` (default false -> `/cert:ignore`). Settings checkbox renamed
+  `ChkSettingsVerifyCert`; the profile combo reads Default (Settings) / Don't ask / Ask to verify.
+- `RdpSessionActivity`: sign-in failure offers "Enter password" (`RetryWithTypedPassword`); sign-in prompt
+  "Save password in this connection" -> `MainActivity.PersistProfileSignIn` -> `MainView.PersistProfileSignIn`;
+  overlay backdrop + Cancel (`CancelConnecting`); `KeepScreenOn` cleared by the lock cover; `TooltipText` on
+  all toolbar pills and the handle; clipboard listener + focus announce.
+- `FreeRdpSession.Channels.cs` (new): WinPR PubSub ChannelConnected/Disconnected; RDPGFX ->
+  `gdi_graphics_pipeline_init`; CLIPRDR text client with a runtime layout check (FreeRDP 2.11.7 offsets).
+- `NativeFreeRdp.cs`: `/gfx`, `+fonts`, `/network:auto`, SupportGraphicsPipeline, AllowFontSmoothing,
+  NetworkAutoDetect, ConnectionType 7; gateway same credentials + `GatewayAuthenticate` (slot 56);
+  `WaitForNetwork` before each reconnect attempt (`WaitingForNetwork` event); settings with an unknown name
+  and no fixed key are skipped.
+- Docs: Windows plan to turn off the legacy certificate warning and the April 2026 .rdp-file warning
+  (CVE-2026-26151) recorded in `project_structure.txt` SECTION 7; not implemented on Windows yet.
 
 ## [2.1.1] - 2026-11-08
 

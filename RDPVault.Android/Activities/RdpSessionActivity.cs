@@ -132,6 +132,11 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
     private Button? _autoKbdBtn;
     internal static RdpSessionActivity? CurrentInstance { get; private set; }
     private bool _isHoldEngaged = false;
+    private LinearLayout? _lockCover;
+    private TextView? _lockCoverText;
+    private Button? _lockCoverUnlockBtn;
+    private int _autoUnlockGeneration = -1;
+    private Button? _vaultBtn;
 
     private volatile bool _certRejectedByUser;
     private volatile bool _certPromptTimedOut;
@@ -229,6 +234,17 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
 
         _scaleDetector = new ScaleGestureDetector(this, new ScaleListener(this));
 
+        try
+        {
+            var cm = (ClipboardManager?)GetSystemService(ClipboardService);
+            _clipListener = new ClipChangedListener(this);
+            cm?.AddPrimaryClipChangedListener(_clipListener);
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn("Clipboard listener: " + ex.GetType().Name);
+        }
+
         _collapseRunnable = () =>
         {
             if (_keyboardAssistantBar != null && _keyboardAssistantBar.Visibility == ViewStates.Visible) return;
@@ -284,6 +300,9 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
         session.CertificateTrusted += OnCertificateTrusted;
         session.Reconnecting += OnSessionReconnecting;
         session.Reconnected += OnSessionReconnected;
+        session.WaitingForNetwork += OnSessionWaitingForNetwork;
+        session.RemoteClipboardReceived += OnRemoteClipboardReceived;
+        session.LocalClipboardProvider = ReadLocalClipboardForSession;
         session.CertificatePrompt = PromptCertificateTrust;
         session.CredentialPrompt = PromptCredentials;
     }
@@ -293,6 +312,17 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
     private void OnSessionReconnecting(int attempt, int max)
     {
         _isReconnecting = true;
+        ShowProgressStatus($"Connection lost. Reconnecting ({attempt} of {max})...");
+    }
+
+    private void OnSessionWaitingForNetwork()
+    {
+        _isReconnecting = true;
+        ShowProgressStatus("No network. Waiting for Wi-Fi or mobile data to come back...");
+    }
+
+    private void ShowProgressStatus(string text)
+    {
         RunOnUiThread(() =>
         {
             if (IsFinishing || IsDestroyed) return;
@@ -301,10 +331,106 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
             if (_statusText != null)
             {
                 _statusText.Visibility = ViewStates.Visible;
-                _statusText.Text = $"Connection lost. Reconnecting ({attempt} of {max})...";
+                _statusText.Text = text;
             }
             ExpandTopBar();
         });
+    }
+
+    private void CancelConnecting()
+    {
+        _isExplicitDisconnect = true;
+        _session?.Disconnect();
+        Finish();
+    }
+
+
+    private string? ReadLocalClipboardForSession()
+    {
+        if (_config?.AllowClipboard != true) return null;
+        string? result = null;
+        void Read()
+        {
+            if (IsSessionLocked || IsFinishing || IsDestroyed) return;
+            try
+            {
+                var cm = (ClipboardManager?)GetSystemService(ClipboardService);
+                var item = cm?.PrimaryClip?.ItemCount > 0 ? cm.PrimaryClip.GetItemAt(0) : null;
+                string? text = item?.CoerceToText(this)?.ToString();
+                result = string.IsNullOrEmpty(text) ? null : text;
+            }
+            catch (Exception ex)
+            {
+                AppLog.Warn("Clipboard read: " + ex.GetType().Name);
+            }
+        }
+
+        if (Looper.MyLooper() == Looper.MainLooper)
+        {
+            Read();
+            return result;
+        }
+        using var done = new System.Threading.ManualResetEventSlim(false);
+        RunOnUiThread(() => { try { Read(); } finally { done.Set(); } });
+        done.Wait(TimeSpan.FromSeconds(2));
+        return result;
+    }
+
+    private void OnRemoteClipboardReceived(string text)
+    {
+        RunOnUiThread(() =>
+        {
+            if (IsFinishing || IsDestroyed || IsSessionLocked || _config?.AllowClipboard != true) return;
+            try
+            {
+                var cm = (ClipboardManager?)GetSystemService(ClipboardService);
+                var clip = ClipData.NewPlainText("Remote PC", text);
+                if (clip != null && OperatingSystem.IsAndroidVersionAtLeast(33) && clip.Description != null)
+                {
+                    var extras = new PersistableBundle();
+                    extras.PutBoolean("android.content.extra.IS_SENSITIVE", true);
+                    clip.Description.Extras = extras;
+                }
+                _ignoreNextLocalClipChange = true;
+                if (cm != null) cm.PrimaryClip = clip;
+            }
+            catch (Exception ex)
+            {
+                AppLog.Warn("Clipboard write: " + ex.GetType().Name);
+            }
+        });
+    }
+
+    private bool _ignoreNextLocalClipChange;
+    private ClipChangedListener? _clipListener;
+
+    private void AnnounceLocalClipboardToPc()
+    {
+        var session = _session;
+        if (session == null || _config?.AllowClipboard != true || IsSessionLocked) return;
+        Task.Run(() => session.AnnounceLocalClipboard());
+    }
+
+    private sealed class ClipChangedListener : Java.Lang.Object, ClipboardManager.IOnPrimaryClipChangedListener
+    {
+        private readonly RdpSessionActivity _act;
+        public ClipChangedListener(RdpSessionActivity act) => _act = act;
+
+        public void OnPrimaryClipChanged()
+        {
+            if (_act._ignoreNextLocalClipChange)
+            {
+                _act._ignoreNextLocalClipChange = false;
+                return;
+            }
+            _act.AnnounceLocalClipboardToPc();
+        }
+    }
+
+    public override void OnWindowFocusChanged(bool hasFocus)
+    {
+        base.OnWindowFocusChanged(hasFocus);
+        if (hasFocus) AnnounceLocalClipboardToPc();
     }
 
     private void OnSessionReconnected()
@@ -331,6 +457,9 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
         session.CertificateTrusted -= OnCertificateTrusted;
         session.Reconnecting -= OnSessionReconnecting;
         session.Reconnected -= OnSessionReconnected;
+        session.WaitingForNetwork -= OnSessionWaitingForNetwork;
+        session.RemoteClipboardReceived -= OnRemoteClipboardReceived;
+        session.LocalClipboardProvider = null;
         session.CertificatePrompt = null;
         session.CredentialPrompt = null;
     }
@@ -383,6 +512,27 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
     }
 
     private volatile bool _passwordFromPrompt;
+    private volatile bool _savePromptedPassword;
+
+    private void SavePromptedPasswordIfRequested()
+    {
+        if (!_savePromptedPassword || !_passwordFromPrompt) return;
+        _savePromptedPassword = false;
+        var cfg = _session?.Config;
+        if (cfg?.Profile == null || cfg.PasswordChars == null || cfg.PasswordChars.Length == 0) return;
+
+        string userName = string.IsNullOrEmpty(cfg.Domain) ? cfg.Username : cfg.Domain + "\\" + cfg.Username;
+        char[] copy = (char[])cfg.PasswordChars.Clone();
+        var main = MainActivity.Instance;
+        if (main == null)
+        {
+            Array.Clear(copy);
+            ShowHint("Password not saved: open the vault and edit this connection");
+            return;
+        }
+        main.PersistProfileSignIn(cfg.Profile, userName, copy, saved =>
+            ShowHint(saved ? "Password saved in this connection" : "Password not saved: the vault is locked"));
+    }
 
     private (string User, char[] Password)? PromptCredentials(string user)
     {
@@ -429,16 +579,27 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
                 form.AddView(passLabel);
                 form.AddView(passBox);
 
+                CheckBox? saveBox = null;
+                if (_config?.Profile != null)
+                {
+                    saveBox = new CheckBox(this) { Text = "Save password in this connection", Checked = false };
+                    saveBox.SetMinHeight((int)(48 * density));
+                    form.AddView(saveBox);
+                }
+
                 string host = _config?.Host ?? "the remote computer";
                 var builder = new AndroidX.AppCompat.App.AlertDialog.Builder(this);
                 builder.SetTitle($"Sign in to {_config?.ProfileName ?? host}");
-                builder.SetMessage("This connection has no saved password. It is used for this session only and is not saved.");
+                builder.SetMessage(_askPasswordAfterFailure
+                    ? "The saved password was not accepted. Enter the password to use for this session."
+                    : "This connection has no saved password. Enter it to sign in.");
                 builder.SetView(form);
                 builder.SetCancelable(false);
                 builder.SetPositiveButton("Sign in", (_, _) => { });
                 builder.SetNegativeButton("Cancel", (_, _) => answered.Set());
                 dialog = builder.Create();
                 dialog.Window?.SetSoftInputMode(SoftInput.StateVisible | SoftInput.AdjustResize);
+                MainActivity.Instance?.BeginExternalActivity();
                 dialog.Show();
 
                 var signIn = dialog.GetButton((int)DialogButtonType.Positive);
@@ -451,6 +612,7 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
                     result = (u, pw.ToCharArray());
                     passBox.Text = "";
                     _passwordFromPrompt = true;
+                    _savePromptedPassword = saveBox?.Checked == true;
                     dialog?.Dismiss();
                     answered.Set();
                 }
@@ -518,6 +680,148 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
             UpdateCursorPosition();
             RedrawCurrentFrame();
             ScheduleCollapseTimer();
+        }
+        EnforceVaultLock(autoRequestUnlock: true);
+    }
+
+    protected override void OnStart()
+    {
+        base.OnStart();
+        MainActivity.NotifyActivityStarted();
+    }
+
+    protected override void OnStop()
+    {
+        MainActivity.NotifyActivityStopped();
+        base.OnStop();
+    }
+
+    public override void OnUserInteraction()
+    {
+        base.OnUserInteraction();
+        if (!IsSessionLocked) MainActivity.ReportUserActivity();
+    }
+
+
+    internal bool IsSessionLocked => _lockCover != null && _lockCover.Visibility == ViewStates.Visible;
+
+    internal void OnVaultLockStateChanged()
+    {
+        RunOnUiThread(() =>
+        {
+            if (IsFinishing || IsDestroyed) return;
+            EnforceVaultLock(autoRequestUnlock: false);
+        });
+    }
+
+    private void EnforceVaultLock(bool autoRequestUnlock)
+    {
+        if (MainActivity.IsVaultUnlockedForSession)
+        {
+            Window?.AddFlags(WindowManagerFlags.KeepScreenOn);
+            if (_lockCover != null && _lockCover.Visibility != ViewStates.Gone)
+            {
+                _lockCover.Visibility = ViewStates.Gone;
+                _session?.RequestRedraw();
+                RedrawCurrentFrame();
+                ScheduleCollapseTimer();
+            }
+            return;
+        }
+
+        ShowLockCover();
+        if (autoRequestUnlock && _autoUnlockGeneration != MainActivity.ForegroundGeneration)
+        {
+            _autoUnlockGeneration = MainActivity.ForegroundGeneration;
+            RequestVaultUnlock();
+        }
+    }
+
+    private void ShowLockCover()
+    {
+        if (_rootLayout == null) return;
+        if (_lockCover == null)
+        {
+            float density = Resources?.DisplayMetrics?.Density ?? 2.0f;
+            var cover = new LinearLayout(this)
+            {
+                Orientation = global::Android.Widget.Orientation.Vertical,
+                Clickable = true,
+                Focusable = true,
+                Elevation = 100f * density,
+                LayoutParameters = new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MatchParent,
+                    ViewGroup.LayoutParams.MatchParent)
+            };
+            cover.SetGravity(GravityFlags.Center);
+            cover.SetBackgroundColor(Color.ParseColor("#0E0E10"));
+            int pad = (int)(24 * density);
+            cover.SetPadding(pad, pad, pad, pad);
+
+            var title = new TextView(this) { Text = "Session locked", TextSize = 20, Gravity = GravityFlags.Center };
+            title.SetTextColor(Color.White);
+            title.SetTypeface(null, TypefaceStyle.Bold);
+            title.AccessibilityHeading = true;
+            cover.AddView(title);
+
+            var body = new TextView(this) { TextSize = 14, Gravity = GravityFlags.Center };
+            body.SetTextColor(Color.ParseColor("#B8B8C0"));
+            body.SetPadding(0, (int)(8 * density), 0, (int)(20 * density));
+            cover.AddView(body);
+
+            var unlockBg = new GradientDrawable();
+            unlockBg.SetShape(ShapeType.Rectangle);
+            unlockBg.SetCornerRadius(8 * density);
+            unlockBg.SetColor(Color.ParseColor("#005FB8"));
+            var unlock = new Button(this)
+            {
+                Text = "Unlock",
+                TextSize = 16,
+                LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, (int)(48 * density))
+            };
+            unlock.SetAllCaps(false);
+            unlock.SetMinimumWidth((int)(160 * density));
+            unlock.SetTextColor(Color.White);
+            unlock.Background = Pressable(unlockBg);
+            unlock.Click += (_, _) => RequestVaultUnlock();
+            cover.AddView(unlock);
+
+            _lockCover = cover;
+            _lockCoverText = body;
+            _lockCoverUnlockBtn = unlock;
+            _rootLayout.AddView(cover);
+        }
+
+        string name = _session?.Config.ProfileName ?? _config?.ProfileName ?? "the remote computer";
+        if (_lockCoverText != null)
+        {
+            _lockCoverText.Text = $"Unlock RDP Vault to see and control {name}. The connection stays open.";
+        }
+
+        bool wasVisible = _lockCover.Visibility == ViewStates.Visible;
+        _lockCover.Visibility = ViewStates.Visible;
+        _lockCover.BringToFront();
+        Window?.ClearFlags(WindowManagerFlags.KeepScreenOn);
+        if (wasVisible) return;
+
+        HideSoftKeyboard();
+        _hiddenInput?.ClearFocus();
+        _lockCoverUnlockBtn?.RequestFocus();
+        _lockCover.AnnounceForAccessibility("Session locked. Unlock RDP Vault to continue.");
+    }
+
+    private void RequestVaultUnlock()
+    {
+        try
+        {
+            var intent = new Intent(this, typeof(MainActivity));
+            intent.SetAction(RdpSessionService.ActionResumeRemoteDesktop);
+            intent.AddFlags(ActivityFlags.NewTask | ActivityFlags.ReorderToFront);
+            StartActivity(intent);
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn("Session unlock request failed: " + ex.GetType().Name);
         }
     }
 
@@ -620,6 +924,7 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
             RedrawCurrentFrame();
             ScheduleCollapseTimer();
             CheckAndShowFirstSessionGuide();
+            SavePromptedPasswordIfRequested();
         });
     }
 
@@ -704,7 +1009,7 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
         switch (code)
         {
             case 0x09: case 0x14: case 0x15: case 0x16: case 0x1B:
-                return Guidance("Sign-in failed.", "Check the username and password saved in this connection.");
+                return Guidance("Sign-in failed.", "Windows did not accept the user name or password. Tap Enter password to sign in for this session, or fix the password saved in this connection.");
             case 0x0E: case 0x0F: case 0x13:
                 return Guidance("Password expired.", "The Windows password must be changed. Sign in once on the PC, then update this connection.");
             case 0x12: case 0x17: case 0x18: case 0x19: case 0x1A: case 0x0A: case 0x10:
@@ -722,7 +1027,7 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
         if (reason.Contains("logon", StringComparison.OrdinalIgnoreCase) ||
             reason.Contains("password", StringComparison.OrdinalIgnoreCase) ||
             reason.Contains("authentication", StringComparison.OrdinalIgnoreCase))
-            return Guidance("Sign-in failed.", "Check the username and password saved in this connection.");
+            return Guidance("Sign-in failed.", "Windows did not accept the user name or password. Tap Enter password to sign in for this session, or fix the password saved in this connection.");
         if (reason.Contains("tls", StringComparison.OrdinalIgnoreCase) ||
             reason.Contains("security", StringComparison.OrdinalIgnoreCase) ||
             reason.Contains("certificate", StringComparison.OrdinalIgnoreCase))
@@ -737,8 +1042,26 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
     private void ShowConnectionFailedDialog(string reason, uint errorCode)
     {
         string guidance = DescribeConnectionFailure(reason, errorCode);
+        bool signInFailed = _session?.CredentialsCancelled != true && !_certRejectedByUser && !_certPromptTimedOut &&
+                            IsSignInFailure(reason, errorCode);
+        if (signInFailed)
+        {
+            ShowSessionDialog("Sign-in Failed", guidance, reason,
+                "Enter password", RetryWithTypedPassword, "Back to Vault", Finish);
+            return;
+        }
         ShowSessionDialog("Connection Failed", guidance, reason,
             "Retry", RetryOrFinish, "Back to Vault", Finish);
+    }
+
+    private bool _askPasswordAfterFailure;
+
+    private void RetryWithTypedPassword()
+    {
+        if (_config == null) { Finish(); return; }
+        _config.ClearSecrets();
+        _askPasswordAfterFailure = true;
+        InitializeAndConnect(_config);
     }
 
     private void RetryOrFinish()
@@ -1454,8 +1777,10 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
 
     public override bool OnGenericMotionEvent(MotionEvent? e)
     {
+        if (IsSessionLocked) return true;
         if (e != null && _session != null && _session.IsConnected)
         {
+            MainActivity.ReportUserActivity();
             ResetCollapseTimer();
             if (e.IsFromSource(InputSourceType.Mouse) || e.GetToolType(0) == MotionEventToolType.Mouse)
             {
@@ -2070,11 +2395,21 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
         topBar.AddView(keysBtn);
         _keysBtn = keysBtn;
 
+        var vaultBtn = CreatePillButton("", btnHeight, padH, () =>
+        {
+            ShowVaultKeepingSession();
+        });
+        var lpVault = (LinearLayout.LayoutParams)vaultBtn.LayoutParameters!;
+        lpVault.LeftMargin = (int)(5 * density);
+        topBar.AddView(vaultBtn);
+        _vaultBtn = vaultBtn;
+
         var helpBtn = CreatePillButton("?", btnHeight, (int)(8 * density), () =>
         {
             ShowFirstSessionGuide();
         });
         helpBtn.ContentDescription = "Show gesture help";
+        helpBtn.TooltipText = "Gesture help";
         var lpHelp = (LinearLayout.LayoutParams)helpBtn.LayoutParameters!;
         lpHelp.LeftMargin = (int)(5 * density);
         topBar.AddView(helpBtn);
@@ -2152,10 +2487,25 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
             _keysBtn.Text = c ? "☰" : "☰ Keys";
             _keysBtn.ContentDescription = "Show or hide special keys";
         }
+        if (_vaultBtn != null)
+        {
+            _vaultBtn.Text = c ? "⌂" : "⌂ Vault";
+            _vaultBtn.ContentDescription = "Back to the vault. The session keeps running.";
+        }
         if (_discBtn != null)
         {
             _discBtn.Text = c ? "✕ End" : "✕ Disconnect";
             _discBtn.ContentDescription = "Disconnect";
+        }
+        if (_topModeBtn != null) _topModeBtn.TooltipText = _directTouchMode ? "Input: Touch" : "Input: Trackpad";
+        if (_kbdBtn != null) _kbdBtn.TooltipText = "Keyboard";
+        if (_keysBtn != null) _keysBtn.TooltipText = "Special keys";
+        if (_vaultBtn != null) _vaultBtn.TooltipText = "Vault (session keeps running)";
+        if (_discBtn != null) _discBtn.TooltipText = "Disconnect";
+        if (_collapsedHandle != null)
+        {
+            _collapsedHandle.ContentDescription = "Show toolbar";
+            _collapsedHandle.TooltipText = "Show toolbar";
         }
         UpdateClickFlipperUi();
     }
@@ -2278,6 +2628,7 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
         _clickFlipperBtn.ContentDescription = _isRightClickArmed
             ? "Next tap right clicks. Tap to switch back to left click."
             : "Taps left click. Tap to make the next tap a right click.";
+        _clickFlipperBtn.TooltipText = _isRightClickArmed ? "Next tap: right click" : "Tap = left click";
 
         var bg = new GradientDrawable();
         bg.SetShape(ShapeType.Rectangle);
@@ -2331,6 +2682,8 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
 
         public override bool DeleteSurroundingText(int beforeLength, int afterLength)
         {
+            if (_activity.IsSessionLocked) return true;
+            MainActivity.ReportUserActivity();
             for (int i = 0; i < beforeLength; i++)
             {
                 _activity.SendScanCode(0x0E);
@@ -2341,6 +2694,8 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
 
         public override bool CommitText(Java.Lang.ICharSequence? text, int newCursorPosition)
         {
+            if (_activity.IsSessionLocked) return true;
+            MainActivity.ReportUserActivity();
             string s = text?.ToString() ?? "";
             if (_composing.Length > 0)
             {
@@ -2356,6 +2711,8 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
 
         public override bool SetComposingText(Java.Lang.ICharSequence? text, int newCursorPosition)
         {
+            if (_activity.IsSessionLocked) return true;
+            MainActivity.ReportUserActivity();
             string s = text?.ToString() ?? "";
             _activity.ApplyComposingDiff(_composing, s);
             _composing = s;
@@ -2370,6 +2727,8 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
 
         public override bool SendKeyEvent(KeyEvent? e)
         {
+            if (_activity.IsSessionLocked) return true;
+            MainActivity.ReportUserActivity();
             if (e != null && e.Action == KeyEventActions.Down)
             {
                 if (e.KeyCode == Keycode.Del)
@@ -2860,6 +3219,7 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
     public override bool DispatchKeyEvent(KeyEvent? e)
     {
         if (e == null) return base.DispatchKeyEvent(e);
+        if (IsSessionLocked) return base.DispatchKeyEvent(e);
 
         bool physical = e.Device != null && !e.Device.IsVirtual &&
                         (e.Source & InputSourceType.Keyboard) == InputSourceType.Keyboard;
@@ -3045,6 +3405,12 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
 
     public override void OnBackPressed()
     {
+        if (IsSessionLocked)
+        {
+            MoveTaskToBack(true);
+            return;
+        }
+
         if (_helpOverlay != null && _helpOverlay.Visibility == ViewStates.Visible)
         {
             DismissGestureGuide();
@@ -3090,7 +3456,6 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
             Finish();
         });
         builder.SetNegativeButton(connected ? "Keep Connected" : "Keep Waiting", (_, _) => { });
-        if (connected) builder.SetNeutralButton("Back to Vault", (_, _) => ShowVaultKeepingSession());
         builder.Show();
     }
 
@@ -3259,9 +3624,11 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
 
     private View CreateLoadingOverlay(out ProgressBar? pb, out TextView? tv)
     {
+        float density = Resources?.DisplayMetrics?.Density ?? 2.0f;
         var layout = new LinearLayout(this)
         {
             Orientation = global::Android.Widget.Orientation.Vertical,
+            Elevation = 50f * density,
             LayoutParameters = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WrapContent,
                 ViewGroup.LayoutParams.WrapContent)
@@ -3269,23 +3636,46 @@ public class RdpSessionActivity : AppCompatActivity, TextureView.ISurfaceTexture
                 Gravity = GravityFlags.Center
             }
         };
+        layout.SetGravity(GravityFlags.CenterHorizontal);
+        int pad = (int)(20 * density);
+        layout.SetPadding(pad, pad, pad, (int)(14 * density));
+        var panelBg = new GradientDrawable();
+        panelBg.SetShape(ShapeType.Rectangle);
+        panelBg.SetCornerRadius(18 * density);
+        panelBg.SetColor(Color.Argb(235, 18, 18, 24));
+        panelBg.SetStroke((int)(1 * density), Color.Argb(90, 255, 255, 255));
+        layout.Background = panelBg;
+
         pb = new ProgressBar(this) { Indeterminate = true };
         tv = new TextView(this)
         {
             Text = "Connecting...",
-            TextSize = 14
+            TextSize = 14,
+            Gravity = GravityFlags.Center
         };
         tv.SetTextColor(Color.White);
+        tv.SetMaxWidth((int)(320 * density));
+        tv.SetPadding(0, (int)(8 * density), 0, (int)(12 * density));
         tv.AccessibilityLiveRegion = AccessibilityLiveRegion.Polite;
         pb.ContentDescription = "Connecting";
+
+        var cancel = CreatePillButton("Cancel", (int)(48 * density), (int)(18 * density), CancelConnecting);
+        cancel.ContentDescription = "Cancel connecting";
+
         layout.AddView(pb);
         layout.AddView(tv);
+        layout.AddView(cancel);
         return layout;
     }
 
     protected override void OnDestroy()
     {
         if (CurrentInstance == this) CurrentInstance = null;
+        if (_clipListener != null)
+        {
+            try { ((ClipboardManager?)GetSystemService(ClipboardService))?.RemovePrimaryClipChangedListener(_clipListener); } catch { }
+            _clipListener = null;
+        }
         StopEdgeScroll();
 
         if (_collapseRunnable != null)

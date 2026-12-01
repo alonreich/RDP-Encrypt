@@ -67,20 +67,116 @@ public class MainActivity : AvaloniaMainActivity<App>
 
     public static MainActivity? Instance { get; private set; }
 
-    public int ConfiguredLockMinutes { get; set; } = 5;
+    public static int ConfiguredLockMinutes { get; set; } = 5;
 
-    public bool LockImmediatelyOnBackground { get; set; } = true;
+    public static bool LockImmediatelyOnBackground { get; set; } = true;
 
-    private DateTime _externalActivitySuppressUntilUtc = DateTime.MinValue;
+    private static DateTime _externalActivitySuppressUntilUtc = DateTime.MinValue;
 
-    private DateTime _lastBackgroundedUtc = DateTime.MinValue;
+    private static DateTime _lastBackgroundedUtc = DateTime.MinValue;
+
+    private static int _startedActivityCount;
+
+    private static readonly Handler _lockHandler = new(Looper.MainLooper!);
+
+    private static readonly Action _deferredLockCheck = () =>
+    {
+        if (IsAppInForeground || Instance?.IsConnecting == true) return;
+        RunOnAvalonia(() => ResolveMainView()?.AutoLockIfUnlocked());
+    };
+
+    public static bool IsAppInForeground => _startedActivityCount > 0;
+
+    public static int ForegroundGeneration { get; private set; }
+
+    public static bool IsVaultUnlockedForSession => ResolveMainView()?.IsVaultUnlocked == true;
 
     public void BeginExternalActivity(int suppressSeconds = 120)
     {
         _externalActivitySuppressUntilUtc = DateTime.UtcNow.AddSeconds(suppressSeconds);
     }
 
-    private bool IsExternalActivitySuppressed => DateTime.UtcNow < _externalActivitySuppressUntilUtc;
+    private static bool IsExternalActivitySuppressed => DateTime.UtcNow < _externalActivitySuppressUntilUtc;
+
+    public static void NotifyActivityStarted()
+    {
+        _startedActivityCount++;
+        if (_startedActivityCount == 1) OnAppForegrounded();
+    }
+
+    public static void NotifyActivityStopped()
+    {
+        if (_startedActivityCount == 0) return;
+        _startedActivityCount--;
+        if (_startedActivityCount == 0) OnAppBackgrounded();
+    }
+
+    public static void ReportUserActivity()
+    {
+        try { ResolveMainView()?.NotifyUserActivity(); } catch { }
+    }
+
+    private static void RunOnAvalonia(Action action)
+    {
+        if (Avalonia.Threading.Dispatcher.UIThread.CheckAccess())
+        {
+            try { action(); } catch (Exception ex) { AppLog.Warn("Lock policy: " + ex.Message); }
+        }
+        else
+        {
+            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+            {
+                try { action(); } catch (Exception ex) { AppLog.Warn("Lock policy: " + ex.Message); }
+            });
+        }
+    }
+
+    private static void OnAppBackgrounded()
+    {
+        _lastBackgroundedUtc = DateTime.UtcNow;
+        RunOnAvalonia(() => ResolveMainView()?.SuspendIdleTimer());
+
+        if (Instance?.IsConnecting == true) return;
+
+        bool sessionActive = RdpSessionBridge.ActiveSession != null;
+        if (!LockImmediatelyOnBackground && !sessionActive) return;
+
+        if (IsExternalActivitySuppressed)
+        {
+            _lockHandler.RemoveCallbacks(_deferredLockCheck);
+            long delayMs = Math.Max(0, (long)(_externalActivitySuppressUntilUtc - DateTime.UtcNow).TotalMilliseconds);
+            _lockHandler.PostDelayed(_deferredLockCheck, delayMs);
+            return;
+        }
+
+        RunOnAvalonia(() => ResolveMainView()?.AutoLockIfUnlocked());
+    }
+
+    private static void OnAppForegrounded()
+    {
+        ForegroundGeneration++;
+        _lockHandler.RemoveCallbacks(_deferredLockCheck);
+
+        bool shouldLock = false;
+        if (_lastBackgroundedUtc != DateTime.MinValue)
+        {
+            TimeSpan elapsed = DateTime.UtcNow - _lastBackgroundedUtc;
+            if (ConfiguredLockMinutes > 0 && elapsed.TotalMinutes >= ConfiguredLockMinutes)
+            {
+                shouldLock = true;
+            }
+        }
+        _lastBackgroundedUtc = DateTime.MinValue;
+        _externalActivitySuppressUntilUtc = DateTime.MinValue;
+
+        RunOnAvalonia(() =>
+        {
+            var mainView = ResolveMainView();
+            if (mainView == null) return;
+            if (shouldLock) mainView.AutoLockIfUnlocked();
+            mainView.ResumeIdleTimer();
+        });
+    }
 
     private PowerManager.WakeLock? _connectingWakeLock;
     public bool IsConnecting { get; private set; }
@@ -185,7 +281,7 @@ public class MainActivity : AvaloniaMainActivity<App>
         }
     }
 
-    private Views.MainView? ResolveMainView()
+    private static Views.MainView? ResolveMainView()
     {
         try
         {
@@ -207,29 +303,22 @@ public class MainActivity : AvaloniaMainActivity<App>
 
     public bool IsInForeground { get; private set; }
 
+    protected override void OnStart()
+    {
+        base.OnStart();
+        NotifyActivityStarted();
+    }
+
+    protected override void OnStop()
+    {
+        NotifyActivityStopped();
+        base.OnStop();
+    }
+
     protected override void OnPause()
     {
         base.OnPause();
         IsInForeground = false;
-        _lastBackgroundedUtc = DateTime.UtcNow;
-
-        try
-        {
-            ResolveMainView()?.SuspendIdleTimer();
-
-            bool isSessionActive = RdpSessionBridge.ActiveSession != null;
-            if ((LockImmediatelyOnBackground || isSessionActive) && !IsExternalActivitySuppressed && !IsConnecting)
-            {
-                Avalonia.Threading.Dispatcher.UIThread.Post(() =>
-                {
-                    try { ResolveMainView()?.AutoLockIfUnlocked(); } catch { }
-                });
-            }
-        }
-        catch (Exception ex)
-        {
-            AppLog.Warn("OnPause lock evaluation: " + ex.Message);
-        }
     }
 
     protected override void OnResume()
@@ -244,19 +333,6 @@ public class MainActivity : AvaloniaMainActivity<App>
 
             Window?.SetBackgroundDrawable(new global::Android.Graphics.Drawables.ColorDrawable(global::Android.Graphics.Color.ParseColor("#0E0E10")));
 
-            bool shouldLock = false;
-
-            if (_lastBackgroundedUtc != DateTime.MinValue)
-            {
-                TimeSpan elapsed = DateTime.UtcNow - _lastBackgroundedUtc;
-                if (ConfiguredLockMinutes > 0 && elapsed.TotalMinutes >= ConfiguredLockMinutes)
-                {
-                    shouldLock = true;
-                }
-            }
-            _lastBackgroundedUtc = DateTime.MinValue;
-            _externalActivitySuppressUntilUtc = DateTime.MinValue;
-
             Avalonia.Threading.Dispatcher.UIThread.Post(() =>
             {
                 try
@@ -264,14 +340,8 @@ public class MainActivity : AvaloniaMainActivity<App>
                     var mainView = ResolveMainView();
                     if (mainView == null) return;
 
-                    if (shouldLock)
-                    {
-                        mainView.AutoLockIfUnlocked();
-                    }
-
                     mainView.OnAppResumed();
                     mainView.CheckAndWipeExpiredClipboard();
-                    mainView.ResumeIdleTimer();
                     mainView.InvalidateVisual();
                 }
                 catch { }
@@ -308,36 +378,46 @@ public class MainActivity : AvaloniaMainActivity<App>
     {
         base.OnNewIntent(intent);
         Intent = intent;
-        if (intent?.Action == RdpSessionService.ActionEndSession)
+        string? action = intent?.Action;
+        if (action == RdpSessionService.ActionEndSession || action == RdpSessionService.ActionResumeRemoteDesktop)
+        {
+            intent?.SetAction("");
+        }
+
+        if (action == RdpSessionService.ActionEndSession)
         {
             EndForegroundSession();
             OnSessionEndedFromNotification();
         }
-        else if (intent?.Action == RdpSessionService.ActionResumeRemoteDesktop)
+        else if (action == RdpSessionService.ActionResumeRemoteDesktop)
         {
             HandleResumeRemoteDesktopIntent();
         }
     }
 
-    public void HandleResumeRemoteDesktopIntent()
+    public void HandleResumeRemoteDesktopIntent() => HandleResumeRemoteDesktopIntent(0);
+
+    private void HandleResumeRemoteDesktopIntent(int attempt)
     {
         Avalonia.Threading.Dispatcher.UIThread.Post(() =>
         {
             var mainView = ResolveMainView();
-            if (mainView != null)
+            if (mainView == null)
             {
-                if (mainView.IsVaultUnlocked)
+                if (attempt < 20)
                 {
-                    Rdp.RdpLauncher.ResumeRemoteDesktop(this);
+                    _lockHandler.PostDelayed(() => HandleResumeRemoteDesktopIntent(attempt + 1), 150);
                 }
-                else
-                {
-                    mainView.PromptUnlockForSessionResume();
-                }
+                return;
             }
-            else if (IsSessionActive)
+
+            if (mainView.IsVaultUnlocked)
             {
                 Rdp.RdpLauncher.ResumeRemoteDesktop(this);
+            }
+            else
+            {
+                mainView.PromptUnlockForSessionResume();
             }
         });
     }
@@ -408,6 +488,24 @@ public class MainActivity : AvaloniaMainActivity<App>
                 }
             }
             catch { }
+        });
+    }
+
+    public void PersistProfileSignIn(RdpProfile? profile, string userName, char[] password, Action<bool> done)
+    {
+        if (profile == null)
+        {
+            Array.Clear(password);
+            done(false);
+            return;
+        }
+        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            bool saved = false;
+            try { saved = ResolveMainView()?.PersistProfileSignIn(profile.Id, userName, password) == true; }
+            catch (Exception ex) { AppLog.Warn("Saving sign-in failed: " + ex.GetType().Name); }
+            finally { Array.Clear(password); }
+            done(saved);
         });
     }
 

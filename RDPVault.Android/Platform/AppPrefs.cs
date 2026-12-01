@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using Android.Content;
 
@@ -23,6 +23,7 @@ public static class AppPrefs
     public const string KeyLastUpdateCheckUtcTicks = "last_update_check_utc_ticks";
     public const string KeySkippedUpdateVersion = "skipped_update_version";
     public const string KeyLastSeenVersion = "last_seen_version";
+    public const string KeyVerifyCertificates = "verify_certificates";
 
     private static readonly object _certLock = new();
 

@@ -2,6 +2,7 @@
 using Android.Content;
 using RDPVault;
 using RDPVault.Android.Activities;
+using RDPVault.Android.Platform;
 
 namespace RDPVault.Android.Rdp;
 
@@ -26,7 +27,12 @@ public static class RdpLauncher
         if (matchDevice) (width, height) = DeviceLandscapeSize(context, width, height);
         bool smartSizing = profile.ResolveSmartSizing(settings);
         bool allowClipboard = profile.ResolveAllowClipboard(settings);
-        bool suppressCert = profile.ResolveSuppressCertWarnings(settings);
+        bool suppressCert = profile.SuppressCertWarningsOverride switch
+        {
+            TriStateOverride.Enabled => true,
+            TriStateOverride.Disabled => false,
+            _ => !AppPrefs.GetBool(AppPrefs.KeyVerifyCertificates, false)
+        };
 
         int targetWidth = width > 0 ? width : 1920;
         int targetHeight = height > 0 ? height : 1080;

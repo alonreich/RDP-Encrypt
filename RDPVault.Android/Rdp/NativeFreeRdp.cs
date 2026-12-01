@@ -276,9 +276,21 @@ public static class NativeFreeRdp
 
     [DllImport(LibFreeRdpClient, CallingConvention = CallingConvention.Cdecl)]
     public static extern int freerdp_client_load_addins(IntPtr channels, IntPtr settings);
+
+    [DllImport(LibWinPR, CallingConvention = CallingConvention.Cdecl)]
+    public static extern int PubSub_Subscribe(IntPtr pubSub, [MarshalAs(UnmanagedType.LPUTF8Str)] string eventName, IntPtr handler);
+
+    [DllImport(LibWinPR, CallingConvention = CallingConvention.Cdecl)]
+    public static extern int PubSub_Unsubscribe(IntPtr pubSub, [MarshalAs(UnmanagedType.LPUTF8Str)] string eventName, IntPtr handler);
+
+    [DllImport(LibFreeRdp, CallingConvention = CallingConvention.Cdecl)]
+    public static extern bool gdi_graphics_pipeline_init(IntPtr gdi, IntPtr gfx);
+
+    [DllImport(LibFreeRdp, CallingConvention = CallingConvention.Cdecl)]
+    public static extern void gdi_graphics_pipeline_uninit(IntPtr gdi, IntPtr gfx);
 }
 
-public sealed class FreeRdpSession : IDisposable
+public sealed partial class FreeRdpSession : IDisposable
 {
     private IntPtr _instance = IntPtr.Zero;
     private IntPtr _context = IntPtr.Zero;
@@ -318,6 +330,7 @@ public sealed class FreeRdpSession : IDisposable
     public uint LastErrorCode { get; private set; }
     public uint ErrorInfo { get; private set; }
     public event Action<int, int>? Reconnecting;
+    public event Action? WaitingForNetwork;
     public event Action? Reconnected;
     public int RemoteWidth { get; private set; }
     public int RemoteHeight { get; private set; }
@@ -363,6 +376,7 @@ public sealed class FreeRdpSession : IDisposable
             Marshal.WriteIntPtr(_instance, 50 * IntPtr.Size, Marshal.GetFunctionPointerForDelegate(_authenticate));
             Marshal.WriteIntPtr(_instance, 51 * IntPtr.Size, Marshal.GetFunctionPointerForDelegate(_verifyCert));
             Marshal.WriteIntPtr(_instance, 55 * IntPtr.Size, Marshal.GetFunctionPointerForDelegate(_postDisconnect));
+            Marshal.WriteIntPtr(_instance, 56 * IntPtr.Size, Marshal.GetFunctionPointerForDelegate(_authenticate));
             Marshal.WriteIntPtr(_instance, 66 * IntPtr.Size, Marshal.GetFunctionPointerForDelegate(_verifyCertEx));
 
             bool contextOk = NativeFreeRdp.freerdp_context_new(_instance);
@@ -702,20 +716,21 @@ public sealed class FreeRdpSession : IDisposable
         Marshal.FreeCoTaskMem(ptr);
     }
 
-    private static void SetSettingPasswordChars(IntPtr settings, char[]? chars)
+    private static void SetSettingPasswordChars(IntPtr settings, char[]? chars,
+        string name = "Password", nuint fallbackKey = NativeFreeRdp.FreeRDP_Password)
     {
         if (settings == IntPtr.Zero || chars == null || chars.Length == 0) return;
         IntPtr utf8Ptr = AllocUtf8FromChars(chars, out int totalLen);
         try
         {
-            try { NativeFreeRdp.freerdp_settings_set_value_for_name_ptr(settings, "FreeRDP_Password", utf8Ptr); } catch { }
-            try { NativeFreeRdp.freerdp_settings_set_value_for_name_ptr(settings, "Password", utf8Ptr); } catch { }
+            try { NativeFreeRdp.freerdp_settings_set_value_for_name_ptr(settings, "FreeRDP_" + name, utf8Ptr); } catch { }
+            try { NativeFreeRdp.freerdp_settings_set_value_for_name_ptr(settings, name, utf8Ptr); } catch { }
 
             int dyn = -1;
-            try { dyn = NativeFreeRdp.freerdp_settings_get_key_for_name("FreeRDP_Password"); } catch { }
-            if (dyn < 0) { try { dyn = NativeFreeRdp.freerdp_settings_get_key_for_name("Password"); } catch { } }
+            try { dyn = NativeFreeRdp.freerdp_settings_get_key_for_name("FreeRDP_" + name); } catch { }
+            if (dyn < 0) { try { dyn = NativeFreeRdp.freerdp_settings_get_key_for_name(name); } catch { } }
 
-            nuint key = dyn >= 0 ? (nuint)dyn : NativeFreeRdp.FreeRDP_Password;
+            nuint key = dyn >= 0 ? (nuint)dyn : fallbackKey;
             try { NativeFreeRdp.freerdp_settings_set_string_ptr(settings, key, utf8Ptr); } catch { }
         }
         finally
@@ -754,6 +769,7 @@ public sealed class FreeRdpSession : IDisposable
         try { dyn = NativeFreeRdp.freerdp_settings_get_key_for_name(fName); } catch { }
         if (dyn < 0) { try { dyn = NativeFreeRdp.freerdp_settings_get_key_for_name(sName); } catch { } }
 
+        if (dyn < 0 && fallbackKey == 0) return;
         nuint key = dyn >= 0 ? (nuint)dyn : fallbackKey;
         try { NativeFreeRdp.freerdp_settings_set_uint32(settings, key, val); } catch { }
 
@@ -780,6 +796,7 @@ public sealed class FreeRdpSession : IDisposable
         try { dyn = NativeFreeRdp.freerdp_settings_get_key_for_name(fName); } catch { }
         if (dyn < 0) { try { dyn = NativeFreeRdp.freerdp_settings_get_key_for_name(sName); } catch { } }
 
+        if (dyn < 0 && fallbackKey == 0) return;
         nuint key = dyn >= 0 ? (nuint)dyn : fallbackKey;
         try { NativeFreeRdp.freerdp_settings_set_bool(settings, key, val); } catch { }
     }
@@ -845,6 +862,9 @@ public sealed class FreeRdpSession : IDisposable
             if (suppressCert) args.Add("/cert:ignore");
             if (!string.IsNullOrEmpty(gatewayAuthority)) args.Add($"/g:{gatewayAuthority}");
             args.Add("/sound:sys:opensles");
+            args.Add("/gfx");
+            args.Add("+fonts");
+            args.Add("/network:auto");
             args.Add("+auto-reconnect");
             args.Add($"/auto-reconnect-max-retries:{FreeRdpSession.MaxReconnectAttempts}");
 
@@ -939,6 +959,11 @@ public sealed class FreeRdpSession : IDisposable
 
         SetSettingBool(settings, "AudioPlayback", NativeFreeRdp.FreeRDP_AudioPlayback, true);
 
+        SetSettingBool(settings, "SupportGraphicsPipeline", 0, true);
+        SetSettingBool(settings, "AllowFontSmoothing", 0, true);
+        SetSettingBool(settings, "NetworkAutoDetect", 0, true);
+        SetSettingUint(settings, "ConnectionType", 0, 7);
+
         SetSettingBool(settings, "IgnoreCertificate", NativeFreeRdp.FreeRDP_IgnoreCertificate, Config.SuppressCertWarnings);
 
         if (!string.IsNullOrWhiteSpace(gwHost))
@@ -946,6 +971,14 @@ public sealed class FreeRdpSession : IDisposable
             SetSettingString(settings, "GatewayHostname", NativeFreeRdp.FreeRDP_GatewayHostname, gwHost);
             SetSettingUint(settings, "GatewayPort", NativeFreeRdp.FreeRDP_GatewayPort, (uint)gwPort);
             SetSettingUint(settings, "GatewayUsageMethod", NativeFreeRdp.FreeRDP_GatewayUsageMethod, 1);
+
+            SetSettingBool(settings, "GatewayUseSameCredentials", 0, true);
+            if (!string.IsNullOrEmpty(cleanUser))
+            {
+                SetSettingString(settings, "GatewayUsername", NativeFreeRdp.FreeRDP_GatewayUsername, cleanUser);
+            }
+            SetSettingString(settings, "GatewayDomain", NativeFreeRdp.FreeRDP_GatewayDomain, cleanDomain ?? "");
+            SetSettingPasswordChars(settings, Config.PasswordChars, "GatewayPassword", NativeFreeRdp.FreeRDP_GatewayPassword);
         }
     }
 
@@ -980,6 +1013,7 @@ public sealed class FreeRdpSession : IDisposable
                     {
                         int res = NativeFreeRdp.freerdp_client_load_addins(channels, s);
                         AppLog.Info($"freerdp_client_load_addins returned: {res}");
+                        SubscribeChannelEvents();
                     }
                 }
                 catch (Exception addinEx)
@@ -1330,6 +1364,41 @@ public sealed class FreeRdpSession : IDisposable
     }
 
     public const int MaxReconnectAttempts = 5;
+    private static readonly TimeSpan NetworkWaitLimit = TimeSpan.FromMinutes(2);
+
+    private static bool IsNetworkAvailable()
+    {
+        try
+        {
+            var cm = global::Android.App.Application.Context.GetSystemService(global::Android.Content.Context.ConnectivityService)
+                as global::Android.Net.ConnectivityManager;
+            var network = cm?.ActiveNetwork;
+            if (cm == null || network == null) return false;
+            var caps = cm.GetNetworkCapabilities(network);
+            return caps != null && caps.HasCapability(global::Android.Net.NetCapability.Internet);
+        }
+        catch
+        {
+            return true;
+        }
+    }
+
+    private bool WaitForNetwork(TimeSpan limit)
+    {
+        if (IsNetworkAvailable()) return true;
+        try { WaitingForNetwork?.Invoke(); } catch { }
+        long until = Environment.TickCount64 + (long)limit.TotalMilliseconds;
+        while (!_stopRequested && !_isDisposed && Environment.TickCount64 < until)
+        {
+            Thread.Sleep(500);
+            if (IsNetworkAvailable())
+            {
+                Thread.Sleep(1500);
+                return !_stopRequested && !_isDisposed;
+            }
+        }
+        return false;
+    }
 
     private bool TryAutoReconnect()
     {
@@ -1337,6 +1406,7 @@ public sealed class FreeRdpSession : IDisposable
         for (int attempt = 1; attempt <= MaxReconnectAttempts; attempt++)
         {
             if (_stopRequested || _isDisposed) return false;
+            if (!WaitForNetwork(NetworkWaitLimit)) return false;
             try { Reconnecting?.Invoke(attempt, MaxReconnectAttempts); } catch { }
             bool ok = false;
             try { ok = NativeFreeRdp.freerdp_reconnect(_instance); } catch (Exception ex) { AppLog.Warn("freerdp_reconnect: " + ex.GetType().Name); }
@@ -1377,6 +1447,12 @@ public sealed class FreeRdpSession : IDisposable
             _settings = IntPtr.Zero;
             _input = IntPtr.Zero;
             _update = IntPtr.Zero;
+        }
+        _subscribedPubSub = IntPtr.Zero;
+        lock (_clipLock)
+        {
+            _cliprdr = IntPtr.Zero;
+            _clipboardReady = false;
         }
     }
 

@@ -47,6 +47,8 @@ public partial class MainView : UserControl
     private CancellationTokenSource? _searchCts;
     private const string KeyLastAuthMethod = "rdpvault_last_auth_method";
     private bool _biometricPromptSuppressed;
+    private bool _biometricInFlight;
+    private bool _biometricPromptPending;
     private volatile bool _skipWolWait;
     private volatile bool _skipWait;
     private bool _isFormattingRecovery;
@@ -436,7 +438,11 @@ public partial class MainView : UserControl
             UpdateSettingsPreserveNativeHint();
             SaveSettingsDefaults();
         };
-        ChkSettingsSuppressCert.IsCheckedChanged += (_, _) => SaveSettingsDefaults();
+        ChkSettingsVerifyCert.IsCheckedChanged += (_, _) =>
+        {
+            if (_suppressSettingsSave) return;
+            AppPrefs.SetBool(AppPrefs.KeyVerifyCertificates, ChkSettingsVerifyCert.IsChecked == true);
+        };
         ChkSettingsPreflight.IsCheckedChanged += (_, _) =>
         {
             if (_suppressSettingsSave) return;
@@ -705,12 +711,30 @@ public partial class MainView : UserControl
             return;
         }
 
+        _biometricPromptSuppressed = false;
         if (!PanelLocked.IsVisible)
         {
             ShowLockScreen();
         }
-        _biometricPromptSuppressed = false;
-        _ = UnlockWithBiometricsAsync();
+        if (FindDeviceSeal() != null)
+        {
+            RequestBiometricPrompt();
+        }
+    }
+
+    private void RequestBiometricPrompt()
+    {
+        if (_biometricInFlight) return;
+        Dispatcher.UIThread.Post(async () =>
+        {
+            if (_masterKey != null || !PanelLocked.IsVisible || _biometricInFlight) return;
+            if (MainActivity.Instance?.IsInForeground != true)
+            {
+                _biometricPromptPending = true;
+                return;
+            }
+            await UnlockWithBiometricsAsync();
+        }, DispatcherPriority.Background);
     }
 
     private void ShowPanel(Control panel)
@@ -727,6 +751,12 @@ public partial class MainView : UserControl
 
     private void CheckInitialVaultState()
     {
+        if (_masterKey != null)
+        {
+            LockVault();
+            return;
+        }
+
         if (!File.Exists(VaultPath))
         {
             ShowFirstRunWizard();
@@ -895,6 +925,7 @@ public partial class MainView : UserControl
             });
 
             if (file == null) return;
+            if (string.IsNullOrEmpty(_activeRecoveryCode)) return;
 
             string body =
                 "RDP VAULT - EMERGENCY RECOVERY CODE\r\n" +
@@ -975,7 +1006,7 @@ public partial class MainView : UserControl
                 CardPasswordUnlock.IsVisible = false;
                 if (!_biometricPromptSuppressed && MainActivity.Instance != null)
                 {
-                    Dispatcher.UIThread.Post(async () => await UnlockWithBiometricsAsync(), DispatcherPriority.Background);
+                    RequestBiometricPrompt();
                 }
             }
             else
@@ -1001,7 +1032,23 @@ public partial class MainView : UserControl
 
     private async Task UnlockWithBiometricsAsync()
     {
-        if (MainActivity.Instance == null || _vaultFile == null) return;
+        var activity = MainActivity.Instance;
+        var vaultFile = _vaultFile;
+        if (activity == null || vaultFile == null || _biometricInFlight) return;
+        _biometricInFlight = true;
+        _biometricPromptPending = false;
+        try
+        {
+            await UnlockWithBiometricsCoreAsync(activity, vaultFile);
+        }
+        finally
+        {
+            _biometricInFlight = false;
+        }
+    }
+
+    private async Task UnlockWithBiometricsCoreAsync(MainActivity activity, VaultFile vaultFile)
+    {
         TxtLockNotice.IsVisible = false;
 
         var seal = FindDeviceSeal();
@@ -1015,7 +1062,7 @@ public partial class MainView : UserControl
         }
 
         var result = await AndroidHardwareKeyStore.AuthenticateAndUnsealAsync(
-            MainActivity.Instance,
+            activity,
             seal.KeyId,
             seal.TpmBlob,
             "Unlock RDP Vault",
@@ -1026,8 +1073,8 @@ public partial class MainView : UserControl
         {
             try
             {
-                var payload = VaultCrypto.OpenPayload(_vaultFile, result.MasterKey);
-                _unlockThrottle.Clear(_vaultFile, VaultPath);
+                var payload = VaultCrypto.OpenPayload(vaultFile, result.MasterKey);
+                _unlockThrottle.Clear(vaultFile, VaultPath);
                 _masterKey = result.MasterKey;
                 _payload = payload;
                 _biometricPromptSuppressed = false;
@@ -1384,9 +1431,9 @@ public partial class MainView : UserControl
 
     private void ApplyLockSettingsToActivity()
     {
-        if (MainActivity.Instance == null || _payload?.Settings == null) return;
-        MainActivity.Instance.ConfiguredLockMinutes = _payload.Settings.LockMinutes;
-        MainActivity.Instance.LockImmediatelyOnBackground = _payload.Settings.LockImmediatelyOnBackground;
+        if (_payload?.Settings == null) return;
+        MainActivity.ConfiguredLockMinutes = _payload.Settings.LockMinutes;
+        MainActivity.LockImmediatelyOnBackground = _payload.Settings.LockImmediatelyOnBackground;
     }
 
     private void SwitchToUnlocked()
@@ -1400,6 +1447,8 @@ public partial class MainView : UserControl
         ShowPanel(PanelUnlocked);
         ApplyLockSettingsToActivity();
         NotifyUserActivity();
+        _biometricPromptPending = false;
+        NotifySessionLockStateChanged();
 
         ApplyPendingCertPins();
 
@@ -1469,6 +1518,12 @@ public partial class MainView : UserControl
         ShowLockScreen();
         TxtLockNotice.Text = "Vault locked";
         TxtLockNotice.IsVisible = true;
+        NotifySessionLockStateChanged();
+    }
+
+    private static void NotifySessionLockStateChanged()
+    {
+        try { RDPVault.Android.Activities.RdpSessionActivity.CurrentInstance?.OnVaultLockStateChanged(); } catch { }
     }
 
 
@@ -1619,6 +1674,27 @@ public partial class MainView : UserControl
                 else profile.AndroidCertFingerprint = fingerprint;
             }
         }
+    }
+
+    public bool PersistProfileSignIn(string profileId, string userName, char[] password)
+    {
+        if (_payload?.Profiles == null || password.Length == 0) return false;
+        var target = _payload.Profiles.FirstOrDefault(p => p.Id == profileId);
+        if (target == null) return false;
+
+        string previousPassword = target.Password;
+        string previousUser = target.Username;
+        target.Password = new string(password);
+        if (!string.IsNullOrWhiteSpace(userName)) target.Username = userName;
+
+        if (TrySaveVault(out _))
+        {
+            AppPrefs.MarkVaultChanged();
+            return true;
+        }
+        target.Password = previousPassword;
+        target.Username = previousUser;
+        return false;
     }
 
     private void RefreshBackupReminder()
@@ -2277,7 +2353,7 @@ public partial class MainView : UserControl
             PnlChangePassProgress.IsVisible = false;
             TxtVaultBackupStatus.IsVisible = false;
 
-            ChkSettingsSuppressCert.IsChecked = _payload?.Settings?.SuppressCertWarnings ?? false;
+            ChkSettingsVerifyCert.IsChecked = AppPrefs.GetBool(AppPrefs.KeyVerifyCertificates, false);
             ChkSettingsAllowScreenshots.IsChecked = AppPrefs.GetBool(AppPrefs.KeyAllowScreenshots, false);
             PopulateUpdateSettings();
             ChkSettingsPreflight.IsChecked = AppPrefs.GetBool(AppPrefs.KeyPreflightEnabled, true);
@@ -2410,7 +2486,6 @@ public partial class MainView : UserControl
 
         _payload.Settings.DefaultAllowClipboard = ChkSettingsAllowClipboard.IsChecked == true;
         _payload.Settings.DefaultSmartSizing = ChkSettingsPreserveNative.IsChecked != true;
-        _payload.Settings.SuppressCertWarnings = ChkSettingsSuppressCert.IsChecked == true;
 
         if (!TrySaveVault(out string? error))
         {
@@ -3213,6 +3288,15 @@ public partial class MainView : UserControl
 
     public void OnAppResumed()
     {
+        if (_biometricPromptPending)
+        {
+            _biometricPromptPending = false;
+            if (_masterKey == null && PanelLocked.IsVisible && !_biometricPromptSuppressed && FindDeviceSeal() != null)
+            {
+                RequestBiometricPrompt();
+            }
+        }
+
         if (OverlayLaunch.IsVisible && _connectCts == null && _launchFailureTcs == null)
         {
             OverlayLaunch.IsVisible = false;

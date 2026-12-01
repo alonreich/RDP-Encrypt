@@ -1,4 +1,4 @@
-<UserControl xmlns="https://github.com/avaloniaui"
+﻿<UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="RDPVault.Android.Views.MainView"
              Background="#0E0E10"
@@ -497,9 +497,9 @@
                                 <TextBlock Text="SECURITY &amp; CERTIFICATES" FontSize="12" FontWeight="Bold" Foreground="#9A9AA3" LetterSpacing="1"/>
                                 <TextBlock Text="Certificate Warnings" FontSize="13" Foreground="#9A9AA3"/>
                                 <ComboBox Name="CmbProfileSuppressCert" AutomationProperties.Name="Certificate warnings" HorizontalAlignment="Stretch" Background="#1C1C21" BorderBrush="#2E2E35" Foreground="#EDEDED">
-                                    <ComboBoxItem Content="Default (Follow Global Vault Setting)"/>
-                                    <ComboBoxItem Content="Ignore Certificate Warnings (Connect directly)"/>
-                                    <ComboBoxItem Content="Verify Certificate (Show warning popups)"/>
+                                    <ComboBoxItem Content="Default (Settings)"/>
+                                    <ComboBoxItem Content="Don't ask"/>
+                                    <ComboBoxItem Content="Ask to verify"/>
                                 </ComboBox>
                             </StackPanel>
                         </Border>
@@ -701,7 +701,9 @@
                     <Border Background="#141417" CornerRadius="8" BorderBrush="#2E2E35" BorderThickness="1" Padding="16">
                         <StackPanel Spacing="10">
                             <TextBlock Text="CONNECTION &amp; SECURITY DEFAULTS" FontSize="12" FontWeight="Bold" Foreground="#9A9AA3" LetterSpacing="1"/>
-                            <CheckBox Name="ChkSettingsSuppressCert" Content="Ignore certificate warnings by default (not recommended outside trusted home LANs)" Foreground="#EDEDED" IsChecked="False"/>
+                            <CheckBox Name="ChkSettingsVerifyCert" Content="Ask me to verify remote certificates" Foreground="#EDEDED" IsChecked="False"/>
+                            <TextBlock Text="Off: connections open without certificate pop-ups. On: the first connection to a PC asks you to trust it, and a changed certificate warns you. Each connection can override this."
+                                       FontSize="12" Foreground="#8A8A93" TextWrapping="Wrap"/>
                             <CheckBox Name="ChkSettingsPreflight" Content="Check the PC is awake before connecting" Foreground="#EDEDED" IsChecked="True"/>
                             <TextBlock Text="A one-second check that tells you at once when the PC is asleep or off, instead of waiting for the connection to time out."
                                        FontSize="12" Foreground="#8A8A93" TextWrapping="Wrap"/>

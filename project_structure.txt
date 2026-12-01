@@ -446,6 +446,26 @@ Knock (IcmpKnock.cs): ICMP echo with a 97-223-byte payload (never a multiple of 
   authentication level: 2 by default (warn; accepted thumbprints pinned in the vault and pre-seeded into
   HKCU\...\Terminal Server Client\Servers\<host>\CertHash before launch), 0 when SuppressCertWarnings
   resolves true. mstsc meaning: 0 connect without warning, 1 refuse unverified, 2 warn and let user choose.
+  PRODUCT DECISION (2026-12-01), NOT YET IMPLEMENTED ON WINDOWS: both connection warnings below are pure
+  annoyance for this app (it builds every .rdp itself from the user's own vault) and are to be OFF by
+  default on Windows, as they already are on Android (SECTION 9 "Certificates"):
+    a) Legacy server-certificate warning ("The identity of the remote computer cannot be verified").
+       Planned: VaultSettings.SuppressCertWarnings defaults to true for new vaults (authentication level 0);
+       a per-connection override can still turn checking on.
+    b) The new .rdp-file warning added by the April 2026 Windows update (CVE-2026-26151, e.g. KB5083769;
+       Windows 10 and Windows 11 23H2+): a one-time educational prompt, then on every launch of an
+       unsigned .rdp a "Caution: Unknown remote connection" dialog that lists the requested local
+       resources, all unticked. It also hits our temp .rdp because it is unsigned.
+       Options found (to be decided and verified before coding):
+       - Sign each generated .rdp (rdpsign / the .rdp signature fields) with a certificate the user's
+         machine trusts. Keeps the Windows check; needs a per-user certificate in CurrentUser\My and
+         trust for it. Preferred if it works without elevation.
+       - HKLM\Software\Policies\Microsoft\Windows NT\Terminal Services\Client
+         RedirectionWarningDialogVersion=1 (DWORD) restores the old dialog behaviour. Machine-wide, needs
+         admin (conflicts with the never-elevate rule, SECTION 2) and Microsoft says it may be removed.
+       - An HKCU value (reported as RdpLaunchConsentAccepted) for the one-time prompt: unconfirmed in
+         Microsoft documentation; verify on a patched PC before relying on it.
+       Until implemented, Windows users still see both dialogs.
 Session credential: CredWriteW GENERIC, TERMSRV/{Host} plus TERMSRV/{Host}:{Port} (and full address)
   when non-default, UTF-16LE blob, CRED_PERSIST_SESSION, reference-counted by
   SessionCredentialCoordinator. A target held by another session with DIFFERENT credentials aborts the
@@ -525,16 +545,31 @@ Hardware seal (AndroidHardwareKeyStore): AES-256-GCM key in Keystore / StrongBox
 Unlock & lock: password (UnlockThrottle, same curve as Windows), biometric, Recovery Code (resets the
   password, issues a new code, deletes stale aliases). KDF-heavy saves (password change, recovery reset,
   Recovery Code regenerate) run on the thread pool (RunVaultSaveAsync); a LockVault during one detaches
-  key + payload and wipes them when it finishes (_lockGeneration stops re-population). Auto-lock:
-  MainView 10 s timer fed by input + MainActivity.OnUserInteraction; OnPause locks when
-  LockImmediatelyOnBackground (not while connecting, not during BeginExternalActivity: pickers, share
-  sheet, settings); never during a connect overlay. Leaving an active session locks the vault; resuming
-  it requires biometric or password. Unlisted Windows LockMinutes values are shown as
+  key + payload and wipes them when it finishes (_lockGeneration stops re-population). Lock policy is
+  APP-wide: MainActivity and RdpSessionActivity report OnStart/OnStop (MainActivity.NotifyActivityStarted /
+  NotifyActivityStopped), so moving between the vault and the app's own session never counts as leaving.
+  When the last activity stops (Home, another app, screen off) the vault locks if LockImmediatelyOnBackground
+  or a session is active; not while the connect overlay runs (IsConnecting); during BeginExternalActivity
+  (pickers, share sheet, settings, the session sign-in prompt; 120 s) the lock is deferred to the end of
+  that window and runs then if the app is still in the background. On return, background time >= LockMinutes locks. Auto-lock: MainView
+  10 s timer, suspended only while the app is in the background, fed by vault input and by session input
+  (OnUserInteraction, generic motion, IME) via MainActivity.ReportUserActivity. Session lock gate:
+  RdpSessionActivity shows the desktop only while MainActivity.IsVaultUnlockedForSession; otherwise an
+  opaque "Session locked" cover blocks touch, keys, mouse and IME (the connection keeps running).
+  LockVault / SwitchToUnlocked call RdpSessionActivity.OnVaultLockStateChanged. Returning to a locked
+  session from the background opens the vault's unlock once per return (ForegroundGeneration; Back on the
+  lock screen then leaves the cover with an Unlock button, no ping-pong); after unlock the session
+  resumes. The fingerprint prompt (RequestBiometricPrompt) runs only while the vault screen is in front
+  and one at a time (_biometricInFlight); requested in the background it waits for OnAppResumed. The
+  notification's Resume action is consumed in OnNewIntent (handled once); HandleResumeRemoteDesktopIntent
+  never resumes a session before the vault screen exists. A re-attached MainView with an open vault
+  locks (CheckInitialVaultState). Unlisted Windows LockMinutes values are shown as
   "N minutes (set on Windows)" and saved back unchanged; DefaultUseMultiMon is never rewritten.
 Screen privacy: FLAG_SECURE on by default (blank recents thumbnail, no screenshots); opt-out in Settings.
 Clipboard: stored passwords NEVER touch the clipboard. Recovery Code copies are flagged IS_SENSITIVE
   (API 33+) and wiped on resume after expiry (ClearPrimaryClip).
-  Session clipboard redirection follows RdpProfile.ResolveAllowClipboard (profile override ->
+  Session clipboard redirection (text only on Android, see FreeRDP session > Clipboard) follows
+  RdpProfile.ResolveAllowClipboard (profile override ->
   VaultSettings.DefaultAllowClipboard). EVERY NEW VAULT (Android first-run AND Windows CreateVaultFlowAsync)
   writes DefaultAllowClipboard = false, i.e. OFF by default on both platforms. The property default stays
   true only so vaults created by older Windows builds (no explicit value) keep what they had until the
@@ -563,11 +598,22 @@ FreeRDP session (NativeFreeRdp.cs / RdpSessionActivity.cs):
     are written by name AND by dynamic key; port set explicitly; +auto-reconnect,
     /auto-reconnect-max-retries:5; dynamic resolution (MS-RDPEDISP) OFF so the host desktop is never
     resized; +clipboard / -clipboard from ResolveAllowClipboard (see Clipboard above);
-    /cert:ignore only when SuppressCertWarnings.
+    /cert:ignore only when SuppressCertWarnings (on Android: by default, see Certificates). Also /gfx,
+    +fonts, /network:auto plus SupportGraphicsPipeline, AllowFontSmoothing, NetworkAutoDetect,
+    ConnectionType 7 (auto): graphics pipeline (progressive / RemoteFX), smoothed text, link-speed
+    detection. ChannelConnected (WinPR PubSub on context->pubSub, slot 18) hands the RDPGFX channel to
+    gdi_graphics_pipeline_init (FreeRdpSession.Channels.cs), so GFX output reaches the same BeginPaint /
+    EndPaint hooks.
   - Password: copied from char[] into a native UTF-8 buffer, set as FreeRDP_Password, buffer zeroed and
     freed. No saved password -> OnAuthenticate asks via CredentialPrompt (2-minute timeout; typed
     password is session-only and cleared after a sign-in failure).
-  - Certificates: SHA-256 fingerprint pinned in RdpProfile.AndroidCertFingerprint (target PC) and, behind
+  - Certificates: NO certificate pop-ups by default (product decision 2026-12-01: pure annoyance for
+    this app). Android ignores the vault-wide SuppressCertWarnings (that is the Windows default) and uses
+    the profile override, else AppPrefs.KeyVerifyCertificates (Settings > "Ask me to verify remote
+    certificates", default OFF -> /cert:ignore + IgnoreCertificate). Turned on (globally or per
+    connection), the pinning below applies. Trade-off accepted: with checking off, a man-in-the-middle
+    on the network path is not detected (SECTION 10).
+    With checking on: SHA-256 fingerprint pinned in RdpProfile.AndroidCertFingerprint (target PC) and, behind
     an RD Gateway, AndroidGatewayCertFingerprint (the gateway's TLS certificate, recognised by
     FreeRdpSession.IsGatewayCertificate: callback host = gateway host). Each is compared with its own pin.
     Pins trusted while locked are staged under the profile id (gateway: id + "|gw"). First use prompts,
@@ -578,9 +624,30 @@ FreeRDP session (NativeFreeRdp.cs / RdpSessionActivity.cs):
     under _renderLock and repaints only that rectangle (TextureView.LockCanvas(dirty)). TextureView (not
     SurfaceView: its buffer stayed portrait after rotation). Rotation / resize keep zoom and centre.
   - Reconnect: ErrorInfo 0 (network drop) -> freerdp_reconnect up to 5 times, 3 s apart, "Reconnecting
-    (n of 5)"; a drop within 30 s of reconnecting counts against the same budget. Failure / closed
-    dialogs map FreeRDP ERRCONNECT_* (0x00020000|code) and ERRINFO_* codes to plain language; raw text
-    behind "Details"; buttons Retry / Reconnect / Back to Vault.
+    (n of 5)"; before each attempt it waits up to 2 min for a network (ConnectivityManager, INTERNET
+    capability; "No network. Waiting for Wi-Fi or mobile data..."), so offline time does not use up the
+    attempts. A drop within 30 s of reconnecting counts against the same budget. The connecting /
+    reconnecting panel has its own dark backdrop and a Cancel button (= Stop). Failure / closed dialogs
+    map FreeRDP ERRCONNECT_* (0x00020000|code) and ERRINFO_* codes to plain language; raw text behind
+    "Details"; buttons Retry / Reconnect / Back to Vault. A sign-in failure never offers Retry with the
+    same password (account lockout): it offers "Enter password", which clears the session password and
+    asks through the sign-in prompt.
+  - Sign-in prompt (no saved password, or after a sign-in failure): user name + password, 2 min timeout,
+    BeginExternalActivity grace (password managers), optional "Save password in this connection" (off by
+    default): after the PC accepts it, MainActivity.PersistProfileSignIn -> MainView.PersistProfileSignIn
+    saves user + password into the vault (never elsewhere); the hint reports the real outcome (not saved
+    when the vault is locked).
+  - RD Gateway: GatewayUseSameCredentials + GatewayUsername / Domain / Password = the connection's own
+    account; GatewayAuthenticate (freerdp slot 56) = the same Authenticate callback, so a gateway that
+    needs an unsaved password asks through the sign-in prompt.
+  - Clipboard (text only, CF_UNICODETEXT, both directions) when ResolveAllowClipboard is on: CLIPRDR
+    client context wired in FreeRdpSession.Channels.cs after a runtime layout check (rdpcontext back-link
+    at slot 23 must equal the session context, client functions present; otherwise the clipboard stays
+    off for that session). PC -> phone writes ClipData flagged IS_SENSITIVE (API 33+); phone -> PC
+    announces on copy and when the session regains focus (Android lets only the focused app read the
+    clipboard). Nothing moves while the session is locked. Max 1,000,000 characters.
+  - Screen: KeepScreenOn only while the session is visible and unlocked; the lock cover clears it so the
+    phone's own screen timeout / keyguard apply.
   - Input: Trackpad (default; tap = left, two-finger tap = right (10dp slop), double-tap-hold = drag,
     pointer speed divided by fit x zoom, acceleration 1.0/1.3/1.8) or Direct Touch (press deferred until
     lift or a >14px slide; second finger cancels; double tap within 400 ms/24dp reuses the point).
@@ -590,7 +657,7 @@ FreeRDP session (NativeFreeRdp.cs / RdpSessionActivity.cs):
   - Toolbar: auto-collapses after 4.5 s to a 72x48dp handle draggable sideways (offset as a fraction of
     screen width in AppPrefs.KeySessionToolbarOffset);
     stays open while right-click is armed ("Tap = Left" / "Tap = Right ●", amber R badge); compact
-    labels below 640dp. Keys bar (48dp, docks above the IME): Esc, Tab, Ctrl, Alt, Shift, Win,
+    labels below 640dp; every pill and the handle ("Show toolbar") have a long-press TooltipText. Keys bar (48dp, docks above the IME): Esc, Tab, Ctrl, Alt, Shift, Win,
     Ctrl+Alt+Del, arrows, Del, Home, End, PgUp, PgDn, Fn ▸ (F1-F12), Auto ⌨, Release, Hide; modifiers
     show "Ctrl •" (next key) / "Ctrl 🔒" (locked). Soft keyboard: hidden EditText VisiblePassword |
     NoSuggestions, NoExtractUi | NoFullscreen; composing text diffed live; Ctrl/Alt/Win + letter sent as
@@ -598,7 +665,8 @@ FreeRDP session (NativeFreeRdp.cs / RdpSessionActivity.cs):
     plain text). The keyboard / keys bar never shrink the desktop (they only limit panning).
   - Window: edge-to-edge immersive (SetDecorFitsSystemWindows false), NOT windowFullscreen (that
     disabled adjustResize, so API 28-29 never reported the IME height; IME height now comes from insets). Dedicated task (TaskAffinity com.rdpvault.app.rdpsession, SingleTask);
-    Home / recents never drop the connection; Back asks Disconnect / Keep Connected / Back to Vault.
+    Home / recents never drop the connection; Back asks Disconnect / Keep Connected; the toolbar's
+    "⌂ Vault" pill opens the vault keeping the session (ShowVaultKeepingSession).
   - RdpSessionService: foreground service (connectedDevice; CHANGE_WIFI_MULTICAST_STATE also satisfies
     the API 34 type requirement) started only on Connected; notification Disconnect calls
     MarkExplicitDisconnect first. POST_NOTIFICATIONS requested on API 33+.
@@ -615,10 +683,11 @@ SECTION 10 — SECURITY MODEL
 Protects against: forensic discovery of RDP targets on the launch PC (SECTION 6 scope); drive theft
   (AES-256-GCM + Argon2id 64 MiB; BitLocker status reported honestly); offline brute force (memory-hard
   KDF); in-app brute force (escalating delay, counter in the vault); credentials at rest (never in the
-  .rdp file; session credentials Persist=SESSION, deleted on exit); server impersonation (cert warnings
-  + pinning by default); shoulder-surfing / screen capture (no reveal toggles, FLAG_SECURE on Android);
+  .rdp file; session credentials Persist=SESSION, deleted on exit); server impersonation (Windows: cert
+  warnings + pinning by default; Android: only when the user turns certificate checking on); shoulder-surfing / screen capture (no reveal toggles, FLAG_SECURE on Android);
   biometric enrolment by a third party (Android seal invalidates).
-Does NOT protect against: an attacker in the user's unlocked Windows session on a Hello-enrolled PC; a
+Does NOT protect against: a man-in-the-middle on the network path while certificate checking is off
+  (the Android default, and the planned Windows default; SECTION 7); an attacker in the user's unlocked Windows session on a Hello-enrolled PC; a
   process running as the same user (it can read HKCU, call DPAPI, use the pipe); memory forensics of a
   running unlocked instance (.NET strings cannot be reliably zeroed; VaultMemoryGuard narrows the window);
   event log / EDR telemetry of mstsc; deleted-file carving on SSD / CoW volumes; anyone who copies
@@ -715,6 +784,11 @@ Open: FreeRDP library preload logs `dlopen failed: library "libwinpr2.so" not fo
   session still loads FreeRDP); one attempt failed with 0x20006 (ERRCONNECT_CONNECT_FAILED) before a
   later attempt to the same PC connected.
 Device-verified 2026-11-07: Android session screen (connect in portrait, desktop renders, touch works).
+Build-verified only (2026-12-01, no device available): Android app-wide lock + session lock cover,
+  certificate default off, sign-in failure path, save typed password, RD Gateway credentials, network-
+  aware reconnect, GFX + font smoothing, text clipboard (CLIPRDR), overlay Cancel, KeepScreenOn on lock,
+  toolbar tooltips. Verify on a device before release: GFX renders (not black), clipboard both ways,
+  gateway sign-in, reconnect after airplane mode, lock cover from Recents / notification / idle.
 Build-verified only: Windows/Android UI work of 2026-11-06 and the 2026-11-07 Windows audit fixes (save
   gate, durable writes, DPAPI pins, pipe limits). Still need: TalkBack / Narrator, IME insets on API
   28-35, partial LockCanvas on real GPUs, freerdp_reconnect against a live host, mstsc probe timing,
@@ -726,7 +800,8 @@ Release pipeline / updater (2026-11-08): unit-tested (signature, wrapped notes, 
   publish until it is public, because no installed copy could see the release.
 Backlog: tests still missing for TPM seal, V1->V2 migration of a real V1 file, .rdp generation and
   TraceCleaner scoping (RDPVault.Tests covers crypto round-trip, recovery code, version/update logic); manage-bde output is localised (non-English
-  Windows reports "unknown"); USB detection is 2 s directory polling; gateway credentials not injected;
+  Windows reports "unknown"); USB detection is 2 s directory polling; gateway credentials not injected on Windows (Android: same
+  account as the connection);
   English only; profile passwords live in .NET strings while unlocked; the shredder cannot guarantee
   erasure on SSD / CoW volumes.
 
@@ -740,7 +815,7 @@ Vault file       : vault.rdpv JSON V=2; write-through tmp + Move; rolling .bak
 Single instance  : mutex Local\RDPVault_SingleInstance_<scope> + pipe RDPVault_Show_<session>_<scope>
 Auto-lock        : Windows 60 min default (0 = never); Android new vaults 1 min + lock on background
 Brute force      : delay from 5th failure, 2..60 s; self-destruct OFF by default
-Cert warnings    : ON by default (mstsc level 2 + pin / Android fingerprint prompt + pin)
+Cert warnings    : Windows ON (mstsc level 2 + pin; planned OFF, SECTION 7) / Android OFF by default
 Connect order    : WOL -> knock -> probe -> launch
 Session cred     : CredWriteW TERMSRV/{host}[:port], Persist=SESSION
 Outputs          : compiled\RDPVault.exe (~115 MB, uncompressed for <600 ms start),

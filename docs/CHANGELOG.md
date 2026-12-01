@@ -10,16 +10,16 @@ Each version has two parts:
 - `### Technical` — what changed in the code, for developers.
 
 `developer_tools/Prepare-Release.ps1 -Version X.Y.Z` turns `Unreleased` into `## [X.Y.Z] - date` and bumps
-`version.txt`. The release workflow publishes exactly that section as the release notes.
-
-- `Publish-Local.ps1` passes the asset list to `Publish-Release.ps1` through `pwsh -Command`, so both
-  files arrive as one array (`-File` split them and the first local publish of v26.12.1 stopped before upload).
+`version.txt`. The release (build.cmd on the release PC) publishes exactly that section as the release notes.
 
 ## [Unreleased]
 
 ### What's new
 
 ### Technical
+
+- `Publish-Local.ps1` passes the asset list to `Publish-Release.ps1` through `pwsh -Command`, so both
+  files arrive as one array (`-File` split them and the first local publish of v26.12.1 stopped before upload).
 
 ## [26.12.1] - 2026-12-01
 

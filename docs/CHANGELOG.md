@@ -16,6 +16,12 @@ Each version has two parts:
 
 ### What's new
 
+### Technical
+
+## [26.12.1] - 2026-12-01
+
+### What's new
+
 - Update checks find new versions again (they were looking in the wrong place).
 - RDP Vault is now open source under the MIT licence.
 - Android: switching between your connections and an open remote session no longer locks the vault, so you

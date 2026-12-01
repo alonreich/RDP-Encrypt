@@ -49,7 +49,9 @@ $Jdk = Resolve-FirstExistingPath @(
     $env:JAVA_HOME,
     'C:\Program Files\Microsoft\jdk-17'
 )
-$SigningEnv = Join-Path (Join-Path $env:USERPROFILE '.rdpvault-signing') 'signing-env.cmd'
+# Signing material lives OUTSIDE the repository, in the sibling Projects_Sensitive_Data\RDP_Encrypt folder
+# (never inside the project, so no clean-up or sanitizer run can delete it).
+$SigningEnv = Join-Path (Join-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) 'Projects_Sensitive_Data\RDP_Encrypt') 'signing-env.cmd'
 $Repo = if ($env:GITHUB_REPOSITORY) { $env:GITHUB_REPOSITORY } else { (([string](git -C (Split-Path $PSScriptRoot -Parent) remote get-url origin 2>$null)) -replace '^.*github\.com[:/]', '' -replace '\.git/?$', '').Trim() }
 if (-not $Repo) { throw 'Cannot tell the GitHub repository: no GITHUB_REPOSITORY and no github.com origin remote.' }
 $sw = [Diagnostics.Stopwatch]::StartNew()

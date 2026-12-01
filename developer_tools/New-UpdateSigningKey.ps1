@@ -2,8 +2,8 @@
 .SYNOPSIS
   Creates the release-manifest signing key (ECDSA P-256) that the in-app updater trusts.
 
-  - The PRIVATE key is written OUTSIDE the repository (default %USERPROFILE%\.rdpvault-signing\
-    rdpvault-update-signing.pem). It is never printed. Back it up offline and store its contents in the
+  - The PRIVATE key is written OUTSIDE the repository (default ..\Projects_Sensitive_Data\RDP_Encrypt\
+    rdpvault-update-signing.pem, next to the project folder). It is never printed. Back it up offline and store its contents in the
     GitHub secret UPDATE_SIGNING_KEY_PEM. Losing it means shipping a new public key in an app update
     signed by the OLD key first (keep both lines in UpdateSigningKeys.txt during a rotation).
   - The PUBLIC key (SubjectPublicKeyInfo, base64) is appended to RDPVault\UpdateSigningKeys.txt, which is
@@ -15,7 +15,7 @@
   pwsh -File developer_tools\New-UpdateSigningKey.ps1
 #>
 param(
-    [string]$PrivateKeyPath = (Join-Path (Join-Path $env:USERPROFILE '.rdpvault-signing') 'rdpvault-update-signing.pem')
+    [string]$PrivateKeyPath = (Join-Path (Join-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) 'Projects_Sensitive_Data\RDP_Encrypt') 'rdpvault-update-signing.pem')
 )
 
 Set-StrictMode -Version 2.0

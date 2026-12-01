@@ -73,6 +73,9 @@ Each version has two parts:
   (`GITHUB_REPOSITORY`, else the `origin` remote) into every assembly as AssemblyMetadata `RdpVaultRepository`;
   Release builds fail without it. `Build-RDPVault.ps1` / `UploadAsset.ps1` derive it the same way. The source
   no longer holds a placeholder repository (`dev-user/...`) that broke update checks and release watching.
+- Signing material moved out of `%USERPROFILE%\.rdpvault-signing\` to the sibling folder
+  `..\Projects_Sensitive_Data\RDP_Encrypt\` (never inside the project); `Build-RDPVault.ps1` and
+  `New-UpdateSigningKey.ps1` look there; `signing-env.cmd` uses paths relative to its own folder.
 - Docs: Windows plan to turn off the legacy certificate warning and the April 2026 .rdp-file warning
   (CVE-2026-26151) recorded in `project_structure.txt` SECTION 7; not implemented on Windows yet.
 

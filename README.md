@@ -177,7 +177,7 @@ If installing from a development PC using bundled ADB:
 
 Requires the .NET 9 SDK on Windows. For the Android APK also `dotnet workload install android` and the
 Android SDK / JDK under `%LOCALAPPDATA%\RdpVaultBuildTools`. Release signing keys live outside the
-repository in `%USERPROFILE%\.rdpvault-signing\`; both build scripts load `signing-env.cmd` from there
+project in `C:\Software_Development\Projects_Sensitive_Data\RDP_Encrypt\` (never inside the project folder); both build scripts load `signing-env.cmd` from there
 themselves.
 
 Local build only (Windows + Android into `compiled\`, unit tests; touches neither git nor GitHub):

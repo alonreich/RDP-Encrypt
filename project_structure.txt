@@ -100,7 +100,7 @@ Android (RDPVault.Android\RDPVault.Android.csproj)
 Build commands (Windows dev machine; prerequisites: .NET 9 SDK, Android workload
 `dotnet workload install android`, Android SDK/JDK under %LOCALAPPDATA%\RdpVaultBuildTools):
   Both scripts are thin wrappers around developer_tools\Build-RDPVault.ps1 (-Mode Release / -Mode Dev)
-  and load %USERPROFILE%\.rdpvault-signing\signing-env.cmd themselves when ANDROID_NEXT_KEYSTORE_PATH is
+  and load ..\Projects_Sensitive_Data\RDP_Encrypt\signing-env.cmd themselves when ANDROID_NEXT_KEYSTORE_PATH is
   not set (values are never printed).
   dev.cmd / dev_build.cmd / build.cmd   ONE identical argument-free wrapper -> build\Bootstrap.ps1 (.NET SDK check,
                           per-user install) -> build\RepoBuild (shared C# tool, build\app.json). dev.cmd builds and
@@ -127,7 +127,10 @@ Build commands (Windows dev machine; prerequisites: .NET 9 SDK, Android workload
 
 Android release signing (APK Signature Scheme v1/v2/v3)
   - Release APKs are cryptographically signed using RSA-4096 with APK Signature Schemes v1, v2, and v3.
-  - Material, outside the repo, in %USERPROFILE%\.rdpvault-signing\: signing material and signing-env.cmd (silent; KEEP PRIVATE).
+  - Material, outside the repo, in C:\Software_Development\Projects_Sensitive_Data\RDP_Encrypt\ (the sibling
+    folder ..\Projects_Sensitive_Data\RDP_Encrypt): keystores, lineage, update-signing key and signing-env.cmd
+    (silent; key paths relative to its own folder via %~dp0; KEEP PRIVATE). RULE: sensitive data for this
+    project is NEVER stored inside the project folder (sanitizing / cleaning must never be able to delete it).
   - Variables (read by the csproj straight from the environment; passwords reach apksigner only as
     env:NAME, never on a command line): ANDROID_KEYSTORE_PATH, ANDROID_KEYSTORE_PASS, ANDROID_KEY_ALIAS
     (default rdpvault), ANDROID_KEY_PASS (default = store pass), ANDROID_NEXT_KEYSTORE_PATH,
@@ -144,7 +147,7 @@ Update manifest signing (both platforms; set up 2026-11-08)
   - Public keys: RDPVault\UpdateSigningKeys.txt (embedded as RDPVault.UpdateSigningKeys.txt in the Windows
     exe and RDPVault.Core). Publish-Release.ps1 verifies its own signature against the same file, so a key
     mismatch fails the release instead of shipping updates nobody can install.
-  - Private key: %USERPROFILE%\.rdpvault-signing\rdpvault-update-signing.pem (created by
+  - Private key: ..\Projects_Sensitive_Data\RDP_Encrypt\rdpvault-update-signing.pem (created by
     developer_tools\New-UpdateSigningKey.ps1, never printed; back it up offline) and the GitHub secret
     UPDATE_SIGNING_KEY_PEM (put it in the "release" environment). Rotation: add the new public key, ship a
     release signed with the old key, then switch keys and drop the old line in a later release.

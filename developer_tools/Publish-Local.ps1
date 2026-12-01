@@ -29,8 +29,10 @@ if (-not $pwsh) { throw 'PowerShell 7 (pwsh) is required to sign the release man
 
 $env:UPDATE_SIGNING_KEY_PATH = $keyPath
 try {
-    & $pwsh -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'Publish-Release.ps1') `
-        -Repo $repo -Version $Version -Target $Target -Assets $assets -Keep 5
+    $publish = Join-Path $PSScriptRoot 'Publish-Release.ps1'
+    $assetList = ($assets | ForEach-Object { "'" + $_.Replace("'", "''") + "'" }) -join ','
+    $command = "& '$($publish.Replace("'", "''"))' -Repo '$repo' -Version '$Version' -Target '$Target' -Assets $assetList -Keep 5; exit `$LASTEXITCODE"
+    & $pwsh -NoProfile -ExecutionPolicy Bypass -Command $command
     if ($LASTEXITCODE -ne 0) { throw "Publish-Release.ps1 failed (exit $LASTEXITCODE)." }
 }
 finally {

@@ -45,9 +45,23 @@ public sealed record VerifiedDownload(string Path, string Sha256);
 
 public static class UpdateChecker
 {
-    public const string Repository = "dev-user/RDP-Encrypt";
-    public const string ReleasesPage = "https://github.com/" + Repository + "/releases";
-    public const string LatestReleaseApi = "https://api.github.com/repos/" + Repository + "/releases/latest";
+    public static readonly string Repository = ResolveRepository();
+    public static bool IsConfigured => Repository.Length > 0;
+    public static string ReleasesPage => "https://github.com/" + Repository + "/releases";
+    public static string LatestReleaseApi => "https://api.github.com/repos/" + Repository + "/releases/latest";
+
+    private static string ResolveRepository()
+    {
+        foreach (var attr in typeof(UpdateChecker).Assembly.GetCustomAttributes(typeof(System.Reflection.AssemblyMetadataAttribute), false))
+        {
+            if (attr is System.Reflection.AssemblyMetadataAttribute meta && meta.Key == "RdpVaultRepository" &&
+                meta.Value is { } value && System.Text.RegularExpressions.Regex.IsMatch(value, @"^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$"))
+            {
+                return value;
+            }
+        }
+        return "";
+    }
     public const string ChecksumAssetName = "SHA256SUMS.txt";
     public const string SignatureAssetName = "SHA256SUMS.txt.sig";
     public const string WindowsAssetName = "RDPVault.exe";
@@ -72,6 +86,8 @@ public static class UpdateChecker
 
     public static async Task<UpdateCheckResult> CheckAsync(string requiredAsset, CancellationToken ct)
     {
+        if (!IsConfigured)
+            return new(UpdateCheckOutcome.Failed, null, "Update checks are not available in this build.");
         try
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -153,7 +169,7 @@ public static class UpdateChecker
     }
 
     public static bool IsTrustedDownloadUrl(string url)
-        => url.StartsWith("https://github.com/" + Repository + "/releases/download/", StringComparison.OrdinalIgnoreCase);
+        => IsConfigured && url.StartsWith("https://github.com/" + Repository + "/releases/download/", StringComparison.OrdinalIgnoreCase);
 
     public static string? ExpectedHash(string sumsText, string fileName)
     {

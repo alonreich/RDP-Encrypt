@@ -1,11 +1,12 @@
 param(
-    [string]$Repo = "dev-user/RDP-Encrypt",
+    [string]$Repo = "",
     [string]$Tag = "v2026.09.17",
     [string]$FilePath = "compiled\RDPVault.exe",
     [string]$LocalHash = ""
 )
 
 $ErrorActionPreference = "Stop"
+if (-not $Repo) { $Repo = (([string](git -C (Split-Path $PSScriptRoot -Parent) remote get-url origin 2>$null)) -replace '^.*github\.com[:/]', '' -replace '\.git/?$', '').Trim() }
 
 if (-not (Test-Path $FilePath)) {
     Write-Error "File $FilePath not found"

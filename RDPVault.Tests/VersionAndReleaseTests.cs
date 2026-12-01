@@ -135,18 +135,27 @@ public class ReleaseNotesTests
 
 public class UpdateCheckerTests
 {
-    private static string ReleaseJson(string tag, bool withApk = true, bool draft = false, string host = "https://github.com/dev-user/RDP-Encrypt") => $$"""
+    private static readonly string RepoUrl = "https://github.com/" + UpdateChecker.Repository;
+
+    [Fact]
+    public void RepositoryIsStampedAtBuildTime()
+    {
+        Assert.True(UpdateChecker.IsConfigured, "Build did not stamp RdpVaultRepository (git origin / GITHUB_REPOSITORY).");
+        Assert.Matches(@"^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$", UpdateChecker.Repository);
+    }
+
+    private static string ReleaseJson(string tag, bool withApk = true, bool draft = false, string? host = null) => $$"""
         {
           "tag_name": "{{tag}}",
           "draft": {{(draft ? "true" : "false")}},
           "prerelease": false,
-          "html_url": "https://github.com/dev-user/RDP-Encrypt/releases/tag/{{tag}}",
+          "html_url": "{{RepoUrl}}/releases/tag/{{tag}}",
           "published_at": "2026-12-01T10:00:00Z",
           "body": "### What's new\n\n- Something users care about.\n\n### Technical\n\n- Internal.",
           "assets": [
-            { "name": "RDPVault.exe", "size": 100, "browser_download_url": "{{host}}/releases/download/{{tag}}/RDPVault.exe" },
-            {{(withApk ? $$"""{ "name": "RDPVault.apk", "size": 50, "browser_download_url": "{{host}}/releases/download/{{tag}}/RDPVault.apk" },""" : "")}}
-            { "name": "SHA256SUMS.txt", "size": 10, "browser_download_url": "{{host}}/releases/download/{{tag}}/SHA256SUMS.txt" }
+            { "name": "RDPVault.exe", "size": 100, "browser_download_url": "{{host ?? RepoUrl}}/releases/download/{{tag}}/RDPVault.exe" },
+            {{(withApk ? $$"""{ "name": "RDPVault.apk", "size": 50, "browser_download_url": "{{host ?? RepoUrl}}/releases/download/{{tag}}/RDPVault.apk" },""" : "")}}
+            { "name": "SHA256SUMS.txt", "size": 10, "browser_download_url": "{{host ?? RepoUrl}}/releases/download/{{tag}}/SHA256SUMS.txt" }
           ]
         }
         """;

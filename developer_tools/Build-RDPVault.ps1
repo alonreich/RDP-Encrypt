@@ -50,7 +50,8 @@ $Jdk = Resolve-FirstExistingPath @(
     'C:\Program Files\Microsoft\jdk-17'
 )
 $SigningEnv = Join-Path (Join-Path $env:USERPROFILE '.rdpvault-signing') 'signing-env.cmd'
-$Repo = 'dev-user/RDP-Encrypt'
+$Repo = if ($env:GITHUB_REPOSITORY) { $env:GITHUB_REPOSITORY } else { (([string](git -C (Split-Path $PSScriptRoot -Parent) remote get-url origin 2>$null)) -replace '^.*github\.com[:/]', '' -replace '\.git/?$', '').Trim() }
+if (-not $Repo) { throw 'Cannot tell the GitHub repository: no GITHUB_REPOSITORY and no github.com origin remote.' }
 $sw = [Diagnostics.Stopwatch]::StartNew()
 
 function New-Refusal([string]$Message) {

@@ -240,6 +240,7 @@ RDP_Encrypt\
     │                            swap with .old rollback, installed-version detection
     ├── AppVersion.cs, ReleaseNotes.cs, UpdateChecker.cs   shared (linked into Core): version parsing,
     │                            changelog extraction, GitHub update check + verified resumable download
+    │                            (repository name stamped at build time, SECTION 14)
     ├── UpdateCoordinator.cs     Windows update state machine (check, download, install-and-restart)
     ├── Program.cs               entry point, mutex + pipe client, portable cold start
     ├── Dialogs.cs               code-built dialogs
@@ -828,8 +829,13 @@ SECTION 14 — RELEASE & DISTRIBUTION
 --------------------------------------------------------------------------------
 Assets per release: RDPVault.exe, RDPVault.apk, SHA256SUMS.txt, SHA256SUMS.txt.sig (SECTION 2). The
   repository must be PUBLIC for any of this to reach users. Version-agnostic URLs:
-  https://github.com/dev-user/RDP-Encrypt/releases/latest/download/RDPVault.exe
-  https://github.com/dev-user/RDP-Encrypt/releases/latest/download/RDPVault.apk
+  https://github.com/<owner>/<repo>/releases/latest/download/RDPVault.exe
+  https://github.com/<owner>/<repo>/releases/latest/download/RDPVault.apk
+Repository name: NEVER written in the source (it contains the owner's user name). Directory.Build.props
+  (target RdpVaultStampRepository) stamps it into every assembly as AssemblyMetadata "RdpVaultRepository":
+  CI uses GITHUB_REPOSITORY, a local build the github.com "origin" remote, or -p:RdpVaultRepository=owner/name.
+  Release builds fail without it; UpdateChecker.Repository reads it (empty = "Update checks are not available
+  in this build"). Build-RDPVault.ps1 / UploadAsset.ps1 derive the same name from GITHUB_REPOSITORY or origin.
 Versioning: version.txt holds the product version (Windows and Android share it). Tag = "v" + version.txt.
   Directory.Build.props feeds it to every project; the build fails on a malformed value.
 Changelog: docs\CHANGELOG.md, Keep-a-Changelog style. "## [Unreleased]" collects entries (SECTION 11 rule

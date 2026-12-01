@@ -16,6 +16,7 @@ Each version has two parts:
 
 ### What's new
 
+- Update checks find new versions again (they were looking in the wrong place).
 - Android: switching between your connections and an open remote session no longer locks the vault, so you
   are not asked to unlock again while you are still in the app.
 - Android: an open remote session is now protected by the vault lock. After you leave the app, after the
@@ -68,6 +69,10 @@ Each version has two parts:
   NetworkAutoDetect, ConnectionType 7; gateway same credentials + `GatewayAuthenticate` (slot 56);
   `WaitForNetwork` before each reconnect attempt (`WaitingForNetwork` event); settings with an unknown name
   and no fixed key are skipped.
+- `UpdateChecker.Repository` is no longer a constant: `Directory.Build.props` stamps the GitHub repository
+  (`GITHUB_REPOSITORY`, else the `origin` remote) into every assembly as AssemblyMetadata `RdpVaultRepository`;
+  Release builds fail without it. `Build-RDPVault.ps1` / `UploadAsset.ps1` derive it the same way. The source
+  no longer holds a placeholder repository (`dev-user/...`) that broke update checks and release watching.
 - Docs: Windows plan to turn off the legacy certificate warning and the April 2026 .rdp-file warning
   (CVE-2026-26151) recorded in `project_structure.txt` SECTION 7; not implemented on Windows yet.
 

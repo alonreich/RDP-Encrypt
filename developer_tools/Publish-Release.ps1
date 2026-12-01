@@ -1,6 +1,7 @@
 <#
 .SYNOPSIS
-  Publishes release vX.Y.Z safely. Used ONLY by CI (tag push). build.cmd pushes that tag; it never uploads.
+  Publishes release vX.Y.Z safely. Run by build.cmd on the release PC through Publish-Local.ps1 (and by CI as a
+  -DryRun rehearsal only). Signing keys never go to GitHub.
 
   Order (nothing public changes until step 6):
     1. Checks: PowerShell 7, version = version.txt, notes exist in docs\CHANGELOG.md, tag (if present) points
@@ -99,7 +100,7 @@ try {
         }
     }
     if (-not $DryRun -and $same -and $same.draft) {
-        # Only CI publishes, one run at a time (concurrency group publish-release), so a draft is a leftover.
+        # Only build.cmd on the release PC publishes, one run at a time, so a draft is a leftover.
         Step "Removing an unfinished draft of $tag left by an earlier failed run..."
         Invoke-Gh release delete $tag --repo $Repo --yes | Out-Null
     }

@@ -5,9 +5,7 @@
 
 .EXAMPLE
   powershell -File developer_tools\Prepare-Release.ps1 -Version 2.1.0
-  git commit -am "release: v2.1.0"
-  git tag v2.1.0
-  git push origin main v2.1.0        # the tag push starts the release workflow
+  git commit -am "release: v2.1.0" && git push    # then wait for green CI and run build.cmd
 #>
 param(
     [Parameter(Mandatory = $true)][string]$Version

@@ -28,8 +28,10 @@ it, and only for pure formatting.
 
 ## Never
 
-- Upload release files from a developer machine. Releases are published only by CI on a `vX.Y.Z` tag;
-  `build.cmd` builds locally, then pushes that tag (`dev_build.cmd` never touches git).
+- Store a signing key, keystore or password on GitHub (repository or Actions secrets) or inside the project
+  folder. They live only in `..\Projects_Sensitive_Data\RDP_Encrypt\` on the release PC. Releases are built,
+  signed and published from that PC by `build.cmd` (`dev_build.cmd` never touches git or GitHub); CI only
+  builds and tests. Windows Authenticode signing is planned through SignPath Foundation (CODE_SIGNING_POLICY.md).
 - Commit a signing key, keystore, password or the update-signing private key. Public keys go in
   `RDPVault/UpdateSigningKeys.txt`.
 - Weaken the vault crypto, or reintroduce anything on the regression list in SECTION 11.

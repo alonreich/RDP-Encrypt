@@ -199,11 +199,13 @@ build.cmd
 `docs/CHANGELOG.md` has "What's new" lines under `Unreleased` (warning if the repository is currently
 private); otherwise it stops and changes nothing. It then picks the version (the current `version.txt` if
 the UTC date YY.MM.DD, one release per day), builds and tests both platforms into `compiled\`,
-commits `release: vX.Y.Z`, pushes `main` and the tag `vX.Y.Z`, and watches CI until the GitHub Release is
-live and verified. CI builds and tests both platforms on a clean runner, signs the checksum file, creates a
-draft release, uploads `RDPVault.exe` and `RDPVault.apk`, downloads them back to compare hashes, and
-publishes the release with the changelog section as its notes. Installers are kept for the five newest
-releases per platform.
+commits `release: vX.Y.Z`, pushes `main` and the tag `vX.Y.Z`, and then publishes from this PC: it signs the
+checksum file, creates a draft release, uploads `RDPVault.exe` and `RDPVault.apk`, downloads them back to
+compare hashes, and publishes the release with the changelog section as its notes. Installers are kept for
+the five newest releases per platform. Signing keys stay in
+`C:\Software_Development\Projects_Sensitive_Data\RDP_Encrypt\` and are never stored on GitHub; GitHub Actions
+only builds and tests. Windows code signing through SignPath Foundation is planned (see
+[CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md)).
 
 Logs go to `logs\` (`build.log` or `dev_build.log`, `tests.log`, `TestResults\`). Every run overwrites
 them, so nothing piles up; the folder is not tracked by git.
@@ -218,7 +220,7 @@ dotnet test RDPVault.Tests\RDPVault.Tests.csproj
 
 `version.txt` holds the one version number used by Windows and Android. Every code change adds a line to
 `docs/CHANGELOG.md` under `Unreleased` (CI rejects code changes without one). Pushes to `main` are built
-and tested but never published; only a `vX.Y.Z` tag publishes. For a new minor or major version, run
+and tested but never published; only `build.cmd` on the release PC publishes. For a new minor or major version, run
 `powershell -File developer_tools\Prepare-Release.ps1 -Version X.Y.0`, commit, then `build.cmd`.
 
 ## Technical summary
@@ -235,6 +237,10 @@ and tested but never published; only a `vX.Y.Z` tag publishes. For a new minor o
 | Runtime | .NET 9, Avalonia UI, Windows single-file & Android APK |
 
 Detailed design notes live in `project_structure.txt` and `ANDROID_ARCHITECTURE.md`.
+
+## License
+
+RDP Vault is released under the [MIT License](LICENSE).
 
 ## Third-Party Licenses & Legal Notices
 

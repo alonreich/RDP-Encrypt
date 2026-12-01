@@ -15,7 +15,11 @@
     { "title": "Windows + Android build (RDPVault.exe, APK)", "run": ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "developer_tools/Build-RDPVault.ps1", "-Mode", "Dev"] }
   ],
   "outputs": ["compiled/RDPVault.exe", "compiled/*.apk"],
-  "release": { "publish": "ci", "files": ["version.txt", "docs/CHANGELOG.md"] },
+  "release": {
+    "publish": "script",
+    "script": ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "developer_tools/Publish-Local.ps1", "-Version", "{version}", "-Target", "{sha}"],
+    "files": ["version.txt", "docs/CHANGELOG.md"]
+  },
   "devRun": {
     "project": "RDPVault/RDPVault.csproj",
     "exe": "RDPVault.exe",

@@ -17,6 +17,7 @@ Each version has two parts:
 ### What's new
 
 - Update checks find new versions again (they were looking in the wrong place).
+- RDP Vault is now open source under the MIT licence.
 - Android: switching between your connections and an open remote session no longer locks the vault, so you
   are not asked to unlock again while you are still in the app.
 - Android: an open remote session is now protected by the vault lock. After you leave the app, after the
@@ -76,6 +77,12 @@ Each version has two parts:
 - Signing material moved out of `%USERPROFILE%\.rdpvault-signing\` to the sibling folder
   `..\Projects_Sensitive_Data\RDP_Encrypt\` (never inside the project); `Build-RDPVault.ps1` and
   `New-UpdateSigningKey.ps1` look there; `signing-env.cmd` uses paths relative to its own folder.
+- Releases are built, signed and published from the release PC: `build/app.json` release.publish = "script"
+  runs the new `developer_tools/Publish-Local.ps1` (local update-signing key -> `Publish-Release.ps1`); RepoBuild
+  gained the "script" publish mode (`Release.PublishWithScript`, resumes an unfinished release). CI keeps only
+  the changelog gate, tests, a Windows build, an Android Debug compile check and a dry-run rehearsal; the
+  tag-triggered publish job and every signing secret were removed. MIT `LICENSE` and `CODE_SIGNING_POLICY.md`
+  (planned SignPath Foundation Authenticode signing for Windows) added.
 - Docs: Windows plan to turn off the legacy certificate warning and the April 2026 .rdp-file warning
   (CVE-2026-26151) recorded in `project_structure.txt` SECTION 7; not implemented on Windows yet.
 

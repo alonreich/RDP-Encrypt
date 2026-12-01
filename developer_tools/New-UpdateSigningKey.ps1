@@ -3,8 +3,8 @@
   Creates the release-manifest signing key (ECDSA P-256) that the in-app updater trusts.
 
   - The PRIVATE key is written OUTSIDE the repository (default ..\Projects_Sensitive_Data\RDP_Encrypt\
-    rdpvault-update-signing.pem, next to the project folder). It is never printed. Back it up offline and store its contents in the
-    GitHub secret UPDATE_SIGNING_KEY_PEM. Losing it means shipping a new public key in an app update
+    rdpvault-update-signing.pem, next to the project folder). It is never printed. Back it up offline. It is
+    NEVER stored on GitHub: build.cmd signs releases with it on this PC. Losing it means shipping a new public key in an app update
     signed by the OLD key first (keep both lines in UpdateSigningKeys.txt during a rotation).
   - The PUBLIC key (SubjectPublicKeyInfo, base64) is appended to RDPVault\UpdateSigningKeys.txt, which is
     embedded in the Windows and Android apps and read by Publish-Release.ps1 to check its own signature.
@@ -45,5 +45,4 @@ Add-Content -LiteralPath $keysFile -Value "# added $stamp`n$public" -Encoding ut
 
 Write-Host "Private key written to $PrivateKeyPath (not printed). Back it up offline."
 Write-Host "Public key appended to $keysFile."
-Write-Host "Next: store the private key file's contents in the GitHub secret UPDATE_SIGNING_KEY_PEM, e.g."
-Write-Host "  gh secret set UPDATE_SIGNING_KEY_PEM < `"$PrivateKeyPath`""
+Write-Host "build.cmd signs releases with it from this folder. Never upload it to GitHub."

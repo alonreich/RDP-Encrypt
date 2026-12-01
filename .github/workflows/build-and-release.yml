@@ -1,13 +1,13 @@
 name: Build and Release
 
-# Pushes to main and pull requests: changelog gate + tests + both builds + release rehearsal. NOTHING is published.
-# A release is published ONLY by pushing a tag vX.Y.Z that equals version.txt and sits on main
-# (run .\build.cmd or developer_tools/Prepare-Release.ps1, see project_structure.txt SECTION 14).
+# Pushes to main and pull requests: changelog gate + tests + both builds + release rehearsal. NOTHING is published
+# and NO signing secret exists on GitHub (owner decision 2026-12-01: keys live only on the release PC).
+# Releases are built, signed and published from the release PC by build.cmd (developer_tools/Publish-Local.ps1,
+# project_structure.txt SECTION 14). Planned: Windows Authenticode signing through SignPath Foundation.
 # Zero actions/upload-artifact calls are used so GitHub Actions artifact storage quotas can never block CI or releases.
 on:
   push:
     branches: [ main, master ]
-    tags: [ 'v*.*.*' ]
   pull_request:
   workflow_dispatch:
 
@@ -85,18 +85,9 @@ jobs:
           if ($actual -ne $expected) { Write-Host "::error::RDPVault.exe reports $actual, expected $expected"; exit 1 }
           Write-Host "RDPVault.exe $actual SHA256: $((Get-FileHash compiled\RDPVault.exe -Algorithm SHA256).Hash.ToLower())"
 
-      - name: Build and Sign Android APK
+      - name: Build Android APK (compile check, debug-signed; release APKs are signed on the release PC)
         if: github.event_name != 'pull_request'
         shell: pwsh
-        env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
-          ANDROID_NEXT_KEYSTORE_BASE64: ${{ secrets.ANDROID_NEXT_KEYSTORE_BASE64 }}
-          ANDROID_NEXT_KEYSTORE_PASS: ${{ secrets.ANDROID_NEXT_KEYSTORE_PASS }}
-          ANDROID_NEXT_KEY_ALIAS: ${{ secrets.ANDROID_NEXT_KEY_ALIAS }}
-          ANDROID_SIGNING_LINEAGE_BASE64: ${{ secrets.ANDROID_SIGNING_LINEAGE_BASE64 }}
         run: |
           dotnet workload install android
           if ($LASTEXITCODE -ne 0) { exit 1 }
@@ -105,238 +96,32 @@ jobs:
             Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -First 1
           if (-not $sdk) { Write-Host "::error::Android SDK not found on runner."; exit 1 }
 
-          $v1Path = Join-Path $env:RUNNER_TEMP 'rdpvault-signing-v1.keystore'
-          $v2Path = Join-Path $env:RUNNER_TEMP 'rdpvault-signing-v2.keystore'
-          $linPath = Join-Path $env:RUNNER_TEMP 'rdpvault-signing-lineage.bin'
-          try {
-            foreach ($req in @('ANDROID_KEYSTORE_BASE64', 'ANDROID_KEYSTORE_PASS', 'ANDROID_NEXT_KEYSTORE_BASE64', 'ANDROID_NEXT_KEYSTORE_PASS', 'ANDROID_SIGNING_LINEAGE_BASE64')) {
-              $item = Get-Item -Path "Env:$req" -ErrorAction SilentlyContinue
-              if (-not $item -or -not $item.Value) {
-                Write-Host "::error::Secret $req is not configured; refusing to sign the release APK."
-                exit 1
-              }
-            }
-            [IO.File]::WriteAllBytes($v1Path, [Convert]::FromBase64String($env:ANDROID_KEYSTORE_BASE64.Trim()))
-            [IO.File]::WriteAllBytes($v2Path, [Convert]::FromBase64String($env:ANDROID_NEXT_KEYSTORE_BASE64.Trim()))
-            [IO.File]::WriteAllBytes($linPath, [Convert]::FromBase64String($env:ANDROID_SIGNING_LINEAGE_BASE64.Trim()))
-            Remove-Item Env:ANDROID_KEYSTORE_BASE64, Env:ANDROID_NEXT_KEYSTORE_BASE64, Env:ANDROID_SIGNING_LINEAGE_BASE64 -ErrorAction SilentlyContinue
-            if (-not $env:ANDROID_KEY_ALIAS) { Remove-Item Env:ANDROID_KEY_ALIAS -ErrorAction SilentlyContinue }
-            if (-not $env:ANDROID_KEY_PASS) { Remove-Item Env:ANDROID_KEY_PASS -ErrorAction SilentlyContinue }
-            if (-not $env:ANDROID_NEXT_KEY_ALIAS) { Remove-Item Env:ANDROID_NEXT_KEY_ALIAS -ErrorAction SilentlyContinue }
-            $env:ANDROID_KEYSTORE_PATH = $v1Path
-            $env:ANDROID_NEXT_KEYSTORE_PATH = $v2Path
-            $env:ANDROID_SIGNING_LINEAGE = $linPath
+          dotnet build RDPVault.Android/RDPVault.Android.csproj -c Debug -t:SignAndroidPackage -p:EmbedAssembliesIntoApk=true -p:AcceptAndroidSDKLicenses=true "-p:AndroidSdkDirectory=$sdk" "-p:JavaSdkDirectory=$env:JAVA_HOME"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
 
-            dotnet publish RDPVault.Android/RDPVault.Android.csproj -c Release -p:AndroidPackageFormat=apk -p:AcceptAndroidSDKLicenses=true "-p:AndroidSdkDirectory=$sdk" "-p:JavaSdkDirectory=$env:JAVA_HOME"
-            if ($LASTEXITCODE -ne 0) { exit 1 }
+          $apk = Get-ChildItem -Path 'RDPVault.Android/bin/Debug' -Filter '*-Signed.apk' -Recurse | Select-Object -First 1
+          if (-not $apk) { Write-Host "::error::The Android build did not produce an APK."; exit 1 }
+          New-Item -ItemType Directory -Force compiled | Out-Null
+          # Named like the release file only so the rehearsal below can run; nothing is uploaded.
+          Copy-Item -LiteralPath $apk.FullName -Destination 'compiled/RDPVault.apk' -Force
 
-            $signedApk = Get-ChildItem -Path 'RDPVault.Android/bin/Release' -Filter '*-Signed.apk' -Recurse | Select-Object -First 1
-            if (-not $signedApk) { Write-Host "::error::dotnet publish did not produce a signed APK."; exit 1 }
-            New-Item -ItemType Directory -Force compiled | Out-Null
-            Copy-Item -LiteralPath $signedApk.FullName -Destination 'compiled/RDPVault.apk' -Force
-
-            $apksigner = Get-ChildItem -Path (Join-Path $sdk 'build-tools') -Filter 'apksigner.bat' -Recurse | Sort-Object FullName -Descending | Select-Object -First 1
-            if (-not $apksigner) { Write-Host "::error::apksigner.bat not found under $sdk\build-tools."; exit 1 }
-            & $apksigner.FullName verify --verbose --print-certs compiled/RDPVault.apk
-            if ($LASTEXITCODE -ne 0) { exit 1 }
-            $lineageOut = & $apksigner.FullName lineage --in compiled/RDPVault.apk --print-certs
-            if ($LASTEXITCODE -ne 0 -or -not ($lineageOut | Where-Object { $_ -match 'Signer #2 in lineage' })) {
-              Write-Host "::error::Release APK has no rotation lineage."
-              exit 1
-            }
-
-            $version = (Get-Content version.txt -Raw).Trim()
-            $parts = $version.Split('.')
-            $expectedCode = 30000000 + ([int]$parts[0] * 10000) + ([int]$parts[1] * 100) + [int]$parts[2]
-            $aapt2 = Get-ChildItem -Path (Join-Path $sdk 'build-tools') -Filter 'aapt2.exe' -Recurse | Sort-Object FullName -Descending | Select-Object -First 1
-            if (-not $aapt2) { Write-Host "::error::aapt2.exe not found under $sdk\build-tools."; exit 1 }
-            $badging = (& $aapt2.FullName dump badging compiled/RDPVault.apk | Select-Object -First 1)
-            Write-Host $badging
-            if ($badging -notmatch "versionCode='$expectedCode'") { Write-Host "::error::versionCode is not $expectedCode"; exit 1 }
-            if ($badging -notmatch "versionName='$([regex]::Escape($version))'") { Write-Host "::error::versionName is not $version"; exit 1 }
-            Write-Host "RDPVault.apk SHA256: $((Get-FileHash compiled/RDPVault.apk -Algorithm SHA256).Hash.ToLower())"
-          }
-          finally {
-            Remove-Item -LiteralPath $v1Path, $v2Path, $linPath -Force -ErrorAction SilentlyContinue
-          }
+          $version = (Get-Content version.txt -Raw).Trim()
+          $parts = $version.Split('.')
+          $expectedCode = 30000000 + ([int]$parts[0] * 10000) + ([int]$parts[1] * 100) + [int]$parts[2]
+          $aapt2 = Get-ChildItem -Path (Join-Path $sdk 'build-tools') -Filter 'aapt2.exe' -Recurse | Sort-Object FullName -Descending | Select-Object -First 1
+          if (-not $aapt2) { Write-Host "::error::aapt2.exe not found under $sdk\build-tools."; exit 1 }
+          $badging = (& $aapt2.FullName dump badging compiled/RDPVault.apk | Select-Object -First 1)
+          Write-Host $badging
+          if ($badging -notmatch "versionCode='$expectedCode'") { Write-Host "::error::versionCode is not $expectedCode"; exit 1 }
+          if ($badging -notmatch "versionName='$([regex]::Escape($version))'") { Write-Host "::error::versionName is not $version"; exit 1 }
 
       - name: Rehearse Release Publishing (dry run)
         if: github.event_name == 'push'
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          UPDATE_SIGNING_KEY_PEM: ${{ secrets.UPDATE_SIGNING_KEY_PEM }}
         run: |
           $v = (Get-Content version.txt -Raw).Trim()
           $headSha = (git rev-parse HEAD).Trim()
           ./developer_tools/Publish-Release.ps1 -Repo '${{ github.repository }}' -Version $v -Target $headSha `
             -Assets compiled/RDPVault.exe, compiled/RDPVault.apk -Keep 5 -DryRun
-
-  publish-release:
-    name: Build, Verify and Publish Release vX.Y.Z
-    if: startsWith(github.ref, 'refs/tags/v')
-    runs-on: windows-latest
-    environment: release
-    permissions:
-      contents: write
-    concurrency:
-      group: publish-release
-      cancel-in-progress: false
-    steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Check tag, version and branch
-        shell: pwsh
-        env:
-          TAG: ${{ github.ref_name }}
-        run: |
-          $v = (Get-Content version.txt -Raw).Trim()
-          if ($env:TAG -ne "v$v") { Write-Host "::error::Tag $env:TAG does not match version.txt (v$v)."; exit 1 }
-          $headSha = (git rev-parse HEAD).Trim()
-          git fetch origin main --quiet
-          git merge-base --is-ancestor $headSha origin/main
-          if ($LASTEXITCODE -ne 0) { Write-Host "::error::Tag $env:TAG ($headSha) is not on main. Releases are cut from main only."; exit 1 }
-
-      - name: Setup Java JDK 17
-        uses: actions/setup-java@v5
-        with:
-          distribution: 'temurin'
-          java-version: '17'
-
-      - name: Setup .NET SDK (global.json)
-        uses: actions/setup-dotnet@v4
-        with:
-          global-json-file: global.json
-
-      - name: Run Unit Tests (release gate)
-        shell: pwsh
-        run: |
-          dotnet test RDPVault.Tests/RDPVault.Tests.csproj -c Release
-          if ($LASTEXITCODE -ne 0) { exit 1 }
-
-      - name: Build and Sign Windows Single-File EXE
-        shell: pwsh
-        env:
-          WINDOWS_SIGNING_CERT_BASE64: ${{ secrets.WINDOWS_SIGNING_CERT_BASE64 }}
-          WINDOWS_SIGNING_CERT_PASS: ${{ secrets.WINDOWS_SIGNING_CERT_PASS }}
-        run: |
-          dotnet publish RDPVault\RDPVault.csproj -c Release -r win-x64 -p:PublishSingleFile=true -p:SelfContained=true -p:TreatWarningsAsErrors=true -o obj\SingleFile_final
-          if ($LASTEXITCODE -ne 0) { exit 1 }
-          New-Item -ItemType Directory -Force compiled | Out-Null
-          Move-Item -Path obj\SingleFile_final\RDPVault.exe -Destination compiled\RDPVault.exe -Force
-
-          $expected = (Get-Content version.txt -Raw).Trim() + '.0'
-          $actual = (Get-Item compiled\RDPVault.exe).VersionInfo.FileVersion
-          if ($actual -ne $expected) { Write-Host "::error::RDPVault.exe reports $actual, expected $expected"; exit 1 }
-
-          if (-not $env:WINDOWS_SIGNING_CERT_BASE64) {
-            Write-Host "::warning::WINDOWS_SIGNING_CERT_BASE64 is not configured; RDPVault.exe is NOT Authenticode-signed (SmartScreen will warn on first download). In-app updates are still protected by the signed SHA256SUMS.txt.sig."
-          }
-          else {
-            $pfx = Join-Path $env:RUNNER_TEMP 'rdpvault-sign.pfx'
-            [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WINDOWS_SIGNING_CERT_BASE64.Trim()))
-            $cert = $null
-            try {
-              $secure = ConvertTo-SecureString $env:WINDOWS_SIGNING_CERT_PASS -AsPlainText -Force
-              $cert = Import-PfxCertificate -FilePath $pfx -CertStoreLocation Cert:\CurrentUser\My -Password $secure
-              $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter signtool.exe |
-                Where-Object { $_.FullName -match '\\x64\\' } | Sort-Object FullName -Descending | Select-Object -First 1
-              & $signtool.FullName sign /fd SHA256 /td SHA256 /tr http://timestamp.digicert.com /s My /sha1 $cert.Thumbprint compiled\RDPVault.exe
-              if ($LASTEXITCODE -ne 0) { exit 1 }
-              & $signtool.FullName verify /pa compiled\RDPVault.exe
-              if ($LASTEXITCODE -ne 0) { exit 1 }
-            }
-            finally {
-              Remove-Item $pfx -Force -ErrorAction SilentlyContinue
-              if ($cert) { Remove-Item "Cert:\CurrentUser\My\$($cert.Thumbprint)" -Force -ErrorAction SilentlyContinue }
-            }
-          }
-          Write-Host "RDPVault.exe $actual SHA256: $((Get-FileHash compiled\RDPVault.exe -Algorithm SHA256).Hash.ToLower())"
-
-      - name: Build and Sign Android APK
-        shell: pwsh
-        env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
-          ANDROID_NEXT_KEYSTORE_BASE64: ${{ secrets.ANDROID_NEXT_KEYSTORE_BASE64 }}
-          ANDROID_NEXT_KEYSTORE_PASS: ${{ secrets.ANDROID_NEXT_KEYSTORE_PASS }}
-          ANDROID_NEXT_KEY_ALIAS: ${{ secrets.ANDROID_NEXT_KEY_ALIAS }}
-          ANDROID_SIGNING_LINEAGE_BASE64: ${{ secrets.ANDROID_SIGNING_LINEAGE_BASE64 }}
-        run: |
-          dotnet workload install android
-          if ($LASTEXITCODE -ne 0) { exit 1 }
-
-          $sdk = @($env:ANDROID_HOME, $env:ANDROID_SDK_ROOT, 'C:\Android\android-sdk', "${env:ProgramFiles(x86)}\Android\android-sdk") |
-            Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -First 1
-          if (-not $sdk) { Write-Host "::error::Android SDK not found on runner."; exit 1 }
-
-          $v1Path = Join-Path $env:RUNNER_TEMP 'rdpvault-signing-v1.keystore'
-          $v2Path = Join-Path $env:RUNNER_TEMP 'rdpvault-signing-v2.keystore'
-          $linPath = Join-Path $env:RUNNER_TEMP 'rdpvault-signing-lineage.bin'
-          try {
-            foreach ($req in @('ANDROID_KEYSTORE_BASE64', 'ANDROID_KEYSTORE_PASS', 'ANDROID_NEXT_KEYSTORE_BASE64', 'ANDROID_NEXT_KEYSTORE_PASS', 'ANDROID_SIGNING_LINEAGE_BASE64')) {
-              $item = Get-Item -Path "Env:$req" -ErrorAction SilentlyContinue
-              if (-not $item -or -not $item.Value) {
-                Write-Host "::error::Secret $req is not configured; refusing to sign the release APK."
-                exit 1
-              }
-            }
-            [IO.File]::WriteAllBytes($v1Path, [Convert]::FromBase64String($env:ANDROID_KEYSTORE_BASE64.Trim()))
-            [IO.File]::WriteAllBytes($v2Path, [Convert]::FromBase64String($env:ANDROID_NEXT_KEYSTORE_BASE64.Trim()))
-            [IO.File]::WriteAllBytes($linPath, [Convert]::FromBase64String($env:ANDROID_SIGNING_LINEAGE_BASE64.Trim()))
-            Remove-Item Env:ANDROID_KEYSTORE_BASE64, Env:ANDROID_NEXT_KEYSTORE_BASE64, Env:ANDROID_SIGNING_LINEAGE_BASE64 -ErrorAction SilentlyContinue
-            if (-not $env:ANDROID_KEY_ALIAS) { Remove-Item Env:ANDROID_KEY_ALIAS -ErrorAction SilentlyContinue }
-            if (-not $env:ANDROID_KEY_PASS) { Remove-Item Env:ANDROID_KEY_PASS -ErrorAction SilentlyContinue }
-            if (-not $env:ANDROID_NEXT_KEY_ALIAS) { Remove-Item Env:ANDROID_NEXT_KEY_ALIAS -ErrorAction SilentlyContinue }
-            $env:ANDROID_KEYSTORE_PATH = $v1Path
-            $env:ANDROID_NEXT_KEYSTORE_PATH = $v2Path
-            $env:ANDROID_SIGNING_LINEAGE = $linPath
-
-            dotnet publish RDPVault.Android/RDPVault.Android.csproj -c Release -p:AndroidPackageFormat=apk -p:AcceptAndroidSDKLicenses=true "-p:AndroidSdkDirectory=$sdk" "-p:JavaSdkDirectory=$env:JAVA_HOME"
-            if ($LASTEXITCODE -ne 0) { exit 1 }
-
-            $signedApk = Get-ChildItem -Path 'RDPVault.Android/bin/Release' -Filter '*-Signed.apk' -Recurse | Select-Object -First 1
-            if (-not $signedApk) { Write-Host "::error::dotnet publish did not produce a signed APK."; exit 1 }
-            New-Item -ItemType Directory -Force compiled | Out-Null
-            Copy-Item -LiteralPath $signedApk.FullName -Destination 'compiled/RDPVault.apk' -Force
-
-            $apksigner = Get-ChildItem -Path (Join-Path $sdk 'build-tools') -Filter 'apksigner.bat' -Recurse | Sort-Object FullName -Descending | Select-Object -First 1
-            if (-not $apksigner) { Write-Host "::error::apksigner.bat not found under $sdk\build-tools."; exit 1 }
-            & $apksigner.FullName verify --verbose --print-certs compiled/RDPVault.apk
-            if ($LASTEXITCODE -ne 0) { exit 1 }
-            $lineageOut = & $apksigner.FullName lineage --in compiled/RDPVault.apk --print-certs
-            if ($LASTEXITCODE -ne 0 -or -not ($lineageOut | Where-Object { $_ -match 'Signer #2 in lineage' })) {
-              Write-Host "::error::Release APK has no rotation lineage."
-              exit 1
-            }
-
-            $version = (Get-Content version.txt -Raw).Trim()
-            $parts = $version.Split('.')
-            $expectedCode = 30000000 + ([int]$parts[0] * 10000) + ([int]$parts[1] * 100) + [int]$parts[2]
-            $aapt2 = Get-ChildItem -Path (Join-Path $sdk 'build-tools') -Filter 'aapt2.exe' -Recurse | Sort-Object FullName -Descending | Select-Object -First 1
-            if (-not $aapt2) { Write-Host "::error::aapt2.exe not found under $sdk\build-tools."; exit 1 }
-            $badging = (& $aapt2.FullName dump badging compiled/RDPVault.apk | Select-Object -First 1)
-            Write-Host $badging
-            if ($badging -notmatch "versionCode='$expectedCode'") { Write-Host "::error::versionCode is not $expectedCode"; exit 1 }
-            if ($badging -notmatch "versionName='$([regex]::Escape($version))'") { Write-Host "::error::versionName is not $version"; exit 1 }
-            Write-Host "RDPVault.apk SHA256: $((Get-FileHash compiled/RDPVault.apk -Algorithm SHA256).Hash.ToLower())"
-          }
-          finally {
-            Remove-Item -LiteralPath $v1Path, $v2Path, $linPath -Force -ErrorAction SilentlyContinue
-          }
-
-      - name: Publish (draft, upload, verify, go live, retain five per platform)
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          UPDATE_SIGNING_KEY_PEM: ${{ secrets.UPDATE_SIGNING_KEY_PEM }}
-        run: |
-          $v = (Get-Content version.txt -Raw).Trim()
-          $headSha = (git rev-parse HEAD).Trim()
-          ./developer_tools/Publish-Release.ps1 -Repo '${{ github.repository }}' -Version $v -Target $headSha `
-            -Assets compiled/RDPVault.exe, compiled/RDPVault.apk -Keep 5 -SkipIfPublished

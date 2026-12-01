@@ -7,9 +7,9 @@
             tests. Touches nothing in git or on GitHub.
   Release : the same build after checking that main is clean and pushed, with the next version
             (version.txt is bumped by Prepare-Release.ps1 when the current version is already tagged).
-            Then commits "release: vX.Y.Z", pushes main and the tag vX.Y.Z. The tag push makes CI
-            build, test, sign and publish the official GitHub release (project_structure.txt SECTION 14).
-            The local machine never uploads release files and never sees the update-signing secret.
+            build.cmd (build\RepoBuild) drives releases: it calls this script with -Mode Dev to build
+            and sign on this PC, pushes the release commit and tag, then Publish-Local.ps1 publishes
+            (project_structure.txt SECTION 14). No signing secret is ever stored on GitHub.
 
   Logs (overwritten on every run, never accumulated): logs\build.log or logs\dev_build.log (written by the
   .cmd wrapper), logs\tests.log and logs\TestResults\results.trx.

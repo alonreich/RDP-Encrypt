@@ -18,6 +18,9 @@ Each version has two parts:
 
 ### Technical
 
+- Agent rules: `AGENTS.md` now holds the shared order of work
+  (docs, changelog, comments, tests, leak check, commit); new
+  `developer_tools\Find_and_Remove_Comments.cmd` and `Sanitize_Check.cmd` run the shared native tools.
 - `Publish-Local.ps1` passes the asset list to `Publish-Release.ps1` through `pwsh -Command`, so both
   files arrive as one array (`-File` split them and the first local publish of v26.12.1 stopped before upload).
 

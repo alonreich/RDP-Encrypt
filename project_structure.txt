@@ -116,8 +116,8 @@ Build commands (Windows dev machine; prerequisites: .NET 9 SDK, Android workload
                           developer_tools\Publish-Local.ps1 publishes from THIS PC (app.json release.publish
                           "script"): signs SHA256SUMS.txt with the local update-signing key and runs
                           Publish-Release.ps1 (draft, upload, download-back hash check, go live, retention).
-                          No signing key, keystore or password is ever stored on GitHub (owner decision
-                          2026-12-01). An interrupted publish is finished by running build.cmd again.
+                          No signing key, keystore or password is ever in this repository or in GitHub
+                          Actions secrets (owner decision 2026-12-01, worded 2026-12-11). An interrupted publish is finished by running build.cmd again.
   dev_build.cmd           LOCAL build of both platforms into compiled\ + unit tests; no git, no GitHub.
                           Incremental. Without signing keys the APK is standalone debug-signed
                           (EmbedAssembliesIntoApk=true) and saved as compiled\RDPVault-debug.apk (it cannot
@@ -153,10 +153,10 @@ Update manifest signing (both platforms; set up 2026-11-08)
     exe and RDPVault.Core). Publish-Release.ps1 verifies its own signature against the same file, so a key
     mismatch fails the release instead of shipping updates nobody can install.
   - Private key: ..\Projects_Sensitive_Data\RDP_Encrypt\rdpvault-update-signing.pem (created by
-    developer_tools\New-UpdateSigningKey.ps1, never printed; back it up offline). It is NEVER stored on GitHub;
+    developer_tools\New-UpdateSigningKey.ps1, never printed; keep a backup). It is NEVER in this repository or in Actions secrets;
     Publish-Local.ps1 passes its path as UPDATE_SIGNING_KEY_PATH for one run. Rotation: add the new public key, ship a
     release signed with the old key, then switch keys and drop the old line in a later release.
-  - The apps refuse a release with no .sig, a bad signature, or no embedded key; the GitHub account alone
+  - The apps refuse a release with no .sig, a bad signature, or no embedded key; access to this repository alone
     cannot push an installable update. Authenticode (optional, below) is only for SmartScreen.
 
 CI (.github\workflows\build-and-release.yml) — details in SECTION 14
@@ -186,7 +186,7 @@ RDP_Encrypt\
 ├── docs\CHANGELOG.md            change history; "Unreleased" + one section per release (SECTION 14)
 ├── .github\workflows\build-and-release.yml
 ├── adb\                         Android platform tools (adb.exe + DLLs, Git LFS)
-├── developer_tools\             Find_and_Remove_Comments.cmd (lists comments, asks y/n; replaces the .py),
+├── developer_tools\             Find_and_Remove_Comments.cmd (lists comments, asks y/n),
 │                                Sanitize_Check.cmd (leak check before every commit),
 │                                Pull_Code_files.py (stages <=10 files for AI chat),
 │                                Build-RDPVault.ps1 (engine of build.cmd / dev_build.cmd),
@@ -772,7 +772,7 @@ Regressions:
     message that claims the previous version was kept when it was not.
   - Counting, waiting for or killing RDP Vault processes of other Windows sessions; closing running copies
     in Program.Main before a window asked.
-  - Storing a signing key, keystore or password on GitHub or inside the project folder (they live only in
+  - Storing a signing key, keystore or password in this repository, in Actions secrets or inside the project folder (they live only in
     ..\Projects_Sensitive_Data\RDP_Encrypt\); publishing from anything but build.cmd on the release PC; a release
     page that shows the "### Technical" section; parsing only the first line of a wrapped changelog bullet.
 

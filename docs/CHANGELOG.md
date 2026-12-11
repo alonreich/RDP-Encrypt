@@ -17,6 +17,7 @@ Each version has two parts:
 ### What's new
 
 ### Technical
+- Shared build tool `build/RepoBuild` updated to the merged master copy kept in the Sanitization project; Dependabot proposes package updates once a month; commits and pushes run the shared leak check.
 
 - Agent rules: `AGENTS.md` now holds the shared order of work
   (docs, changelog, comments, tests, leak check, commit); new

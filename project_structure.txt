@@ -2,7 +2,7 @@
 PROJECT_STRUCTURE.TXT  —  RDP VAULT
 SOURCE OF TRUTH FOR ANY AI AGENT (OR HUMAN) WORKING ON THIS PROJECT
 ================================================================================
-Last updated : 2026-11-08
+Last updated : 2026-12-13
 Version      : version.txt = 2.1.0 (ONE number for Windows and Android; SECTION 14). Not released yet.
 Published    : latest GitHub release is v2026.11.08 (date tag, published by the old CI on the push of
                1499d5a; it already contains the 2026-11-06/07 work). Older: v2026.10.31 (Windows 1.1.0,
@@ -58,7 +58,8 @@ Windows (RDPVault\RDPVault.csproj)
         DllNotFoundException. NEVER delete that folder while the app runs (SECTION 6).
     WHY no AOT/trim: ShellLink.cs COM interop (IShellLinkW/IPersistFile), WinRT projections and
         managed Argon2 break under AOT/trimming. The app is NOT NativeAOT.
-  app.manifest: asInvoker. Nothing ever elevates: install / upgrade / uninstall are per-user
+  app.manifest: asInvoker. The app never elevates itself; the ONLY administrator prompt is the user-clicked
+    Settings button that runs reg.exe (runas) for the .rdp warning policy (SECTION 7). Install / upgrade / uninstall are per-user
     (%LOCALAPPDATA%, HKCU). WHY: elevating with a different admin account (over-the-shoulder UAC) put the
     install into THAT account's profile and registry.
   Windows APIs: AesGcm; KeyCredentialManager (Hello); advapi32 CredWriteW/CredDeleteW/CredEnumerateW/
@@ -99,7 +100,10 @@ Android (RDPVault.Android\RDPVault.Android.csproj)
 
 Build commands (Windows dev machine; prerequisites: .NET 9 SDK, Android workload
 `dotnet workload install android`, Android SDK/JDK under %LOCALAPPDATA%\RdpVaultBuildTools):
-  Both scripts are thin wrappers around developer_tools\Build-RDPVault.ps1 (-Mode Release / -Mode Dev)
+  Both go through build\RepoBuild, which runs developer_tools\Build-RDPVault.ps1: -Mode Dev for dev_build.cmd;
+  for build.cmd first -Mode Preflight as a release check (Android SDK, apksigner, keystores, passwords,
+  lineage, update-signing .pem, pwsh; refuses with exit 3 BEFORE any commit or tag) and then -Mode Official
+  (clean build, Release-signed APK, lineage verified, apksigner required, never a debug fallback)
   and load ..\Projects_Sensitive_Data\RDP_Encrypt\signing-env.cmd themselves when ANDROID_NEXT_KEYSTORE_PATH is
   not set (values are never printed).
   dev.cmd / dev_build.cmd / build.cmd   ONE identical argument-free wrapper -> build\Bootstrap.ps1 (.NET SDK check,
@@ -109,7 +113,7 @@ Build commands (Windows dev machine; prerequisites: .NET 9 SDK, Android workload
                           changed) unless: on main, clean tree, identical to origin/main, tag free, gh signed in,
                           Unreleased has notes, green CI on the commit, leak scan clean. Version: the UTC date
                           YY.MM.DD (one release per day; the installed updater and the Android versionCode
-                          formula accept it unchanged). Then unit tests, Prepare-Release.ps1 cuts the release,
+                          formula accept it unchanged). Then unit tests + the signing preflight, Prepare-Release.ps1 cuts the release,
                           commit "release: vX.Y.Z" + annotated tag (undone if the build fails), the build of both
                           platforms into compiled\ (APK signed with the keystores in
                           ..\Projects_Sensitive_Data\RDP_Encrypt), one atomic push of main and the tag, then
@@ -364,7 +368,9 @@ Updates (UpdateCoordinator, MainWindow UpdateBar, Settings > Maintenance & Priva
 First run: "Create a new vault" -> Dialogs.CreateVaultAsync (confirmation, 10-char minimum, strength),
   then the Recovery Code screen, which cannot be dismissed until acknowledged. The unlock box NEVER
   creates a vault.
-Unlock: password -> Task.Run(SessionManager.UnlockWithPassword) -> cooldown check -> VaultCrypto.Open.
+Unlock: password -> Task.Run(SessionManager.UnlockWithPassword) -> cooldown check -> writability check
+  (SecurityEnforcer.AttemptBlockedReason: a vault that cannot record a failed attempt refuses unlock
+  attempts, fail closed) -> VaultCrypto.Open.
   Recovery Code -> UnlockWithRecoveryCode; sets UnlockedViaRecovery and immediately offers a password
   change WITHOUT asking for the old password (the 256-bit code already proved ownership — demanding the
   forgotten password here was a shipped bug), then offers a fresh code. Declining leaves a warning strip.
@@ -375,6 +381,10 @@ Hello prompt focus: KeyCredentialManager cannot take an owner HWND, so its broke
   ("Credential Dialog Xaml Host" / known broker processes only) topmost + focused. The window that may
   raise the prompt calls SystemPromptFocus.SetOwner(hwnd) first. Never call KeyCredentialManager off the
   UI thread or outside that scope.
+Vault writes (Windows): one async writer queue (SessionManager.SaveAsync(mutate, rollback) / RunWriterAsync,
+  a SemaphoreSlim). UI code applies its change INSIDE the queue on the UI thread, the disk write and every
+  Argon2 job (password change, Recovery Code, Hello seal, Hello removal) run on the thread pool; on failure the
+  rollback runs. The UI thread never does a synchronous vault write.
 Concurrency: SessionManager._gate (Monitor) covers unlock, Save, ChangePassword, Recovery Code, Hello seal
   and Lock/Dispose, so a lock can never wipe the key or payload under a running save. The auto-lock tick
   uses Monitor.TryEnter and retries next second rather than blocking the UI thread.
@@ -400,6 +410,10 @@ Single instance: mutex Local\RDPVault_SingleInstance_<InstanceScopeId>; pipe RDP
   (CurrentUserOnly; session + exe-dir scope keeps installed and portable copies apart). A second instance
   sends "SHOW" or "LAUNCH:<profileId>" and exits. Server: at most 4 instances, 1 KiB message, 2 s read
   deadline, cancelled on Dispose; LAUNCH accepts only an exact 32-hex profile id and at most one per 2 s.
+After connect: VaultSettings.AfterConnect (Settings > Connection & Display): Minimize (default; minimise +
+  HWND_BOTTOM), CloseAndLock (same as "Close anyway": hide, lock, stay running invisibly for session cleanup,
+  exit when the last session ends; starting RDPVault.exe again shows the window), KeepOpen (window launches
+  only). Applied once the connection check passed (MainWindow.ApplyAfterConnect).
 Shortcuts: real .lnk -> RDPVault.exe --launch <profileId>; .rdpvlink -> RDPVault.Link kept for legacy.
   Unlocked: connect, then minimise the vault (SW_MINIMIZE + HWND_BOTTOM) so mstsc keeps the foreground.
   Locked: show the vault, connect after unlock, then minimise. Shortcut launches never steal focus back.
@@ -451,29 +465,23 @@ Knock (IcmpKnock.cs): ICMP echo with a 97-223-byte payload (never a multiple of 
   per profile; redirectdrives + drivestoredirect:s:* only if AllowDrives; username (password NEVER);
   gatewayhostname/usagemethod; enablecredsspsupport:i:1; negotiate security layer:i:1;
   prompt for credentials:i:0; autoreconnection enabled:i:1.
-  authentication level: 2 by default (warn; accepted thumbprints pinned in the vault and pre-seeded into
-  HKCU\...\Terminal Server Client\Servers\<host>\CertHash before launch), 0 when SuppressCertWarnings
-  resolves true. mstsc meaning: 0 connect without warning, 1 refuse unverified, 2 warn and let user choose.
-  PRODUCT DECISION (2026-12-01), NOT YET IMPLEMENTED ON WINDOWS: both connection warnings below are pure
-  annoyance for this app (it builds every .rdp itself from the user's own vault) and are to be OFF by
-  default on Windows, as they already are on Android (SECTION 9 "Certificates"):
-    a) Legacy server-certificate warning ("The identity of the remote computer cannot be verified").
-       Planned: VaultSettings.SuppressCertWarnings defaults to true for new vaults (authentication level 0);
-       a per-connection override can still turn checking on.
-    b) The new .rdp-file warning added by the April 2026 Windows update (CVE-2026-26151, e.g. KB5083769;
-       Windows 10 and Windows 11 23H2+): a one-time educational prompt, then on every launch of an
-       unsigned .rdp a "Caution: Unknown remote connection" dialog that lists the requested local
-       resources, all unticked. It also hits our temp .rdp because it is unsigned.
-       Options found (to be decided and verified before coding):
-       - Sign each generated .rdp (rdpsign / the .rdp signature fields) with a certificate the user's
-         machine trusts. Keeps the Windows check; needs a per-user certificate in CurrentUser\My and
-         trust for it. Preferred if it works without elevation.
-       - HKLM\Software\Policies\Microsoft\Windows NT\Terminal Services\Client
-         RedirectionWarningDialogVersion=1 (DWORD) restores the old dialog behaviour. Machine-wide, needs
-         admin (conflicts with the never-elevate rule, SECTION 2) and Microsoft says it may be removed.
-       - An HKCU value (reported as RdpLaunchConsentAccepted) for the one-time prompt: unconfirmed in
-         Microsoft documentation; verify on a patched PC before relying on it.
-       Until implemented, Windows users still see both dialogs.
+  authentication level: 0 when SuppressCertWarnings resolves true (DEFAULT since 2026-12, product decision
+  2026-12-01: this app builds every .rdp from the user's own vault, so the warning is pure annoyance); 2 when
+  the user turns checking on (globally or per profile): accepted thumbprints are pinned in the vault and
+  pre-seeded into HKCU\...\Terminal Server Client\Servers\<host>\CertHash before launch. mstsc meaning: 0
+  connect without warning, 1 refuse unverified, 2 warn and let user choose. Existing vaults are switched to
+  SuppressCertWarnings=true ONCE at the first unlock (VaultSettings.CertWarningDefaultApplied marks it; new
+  vaults write it at creation), with a status line saying where to turn it back on.
+  .rdp file warning (April 2026 update, CVE-2026-26151, KB5083769/KB5082142; "Caution: Unknown remote
+  connection" on every unsigned .rdp): no per-user switch exists. VaultSettings.SuppressRdpFileWarning
+  (default true) writes HKCU\Software\Microsoft\Terminal Server Client RdpLaunchConsentAccepted=1 before each
+  launch (community-reported consent flag, harmless if ignored). The PC-wide fix is
+  HKLM\SOFTWARE\Policies\Microsoft\Windows NT\Terminal Services\Client RedirectionWarningDialogVersion=1
+  (DWORD; restores the pre-April behaviour). RdpFileWarning.cs reads it (no admin) and Settings >
+  Connection & Display offers "Turn off the warning on this PC" / "Turn the Windows warning back on", which
+  runs %SystemRoot%\System32\reg.exe with Verb=runas and fixed arguments (one UAC prompt, user-initiated,
+  nothing else elevated). Community-sourced, not Microsoft-documented; Microsoft may remove it. Signing each
+  .rdp (rdpsign + trusted publisher) was rejected: the trust step needs HKLM policy too.
 Session credential: CredWriteW GENERIC, TERMSRV/{Host} plus TERMSRV/{Host}:{Port} (and full address)
   when non-default, UTF-16LE blob, CRED_PERSIST_SESSION, reference-counted by
   SessionCredentialCoordinator. A target held by another session with DIFFERENT credentials aborts the
@@ -551,7 +559,10 @@ Hardware seal (AndroidHardwareKeyStore): AES-256-GCM key in Keystore / StrongBox
   (OverlayRepairBiometrics) before re-sealing after a password unlock. Keys from builds that did not
   invalidate are re-sealed after the next unlock (old key deleted only after the new seal is saved).
 Unlock & lock: password (UnlockThrottle, same curve as Windows), biometric, Recovery Code (resets the
-  password, issues a new code, deletes stale aliases). KDF-heavy saves (password change, recovery reset,
+  password, issues a new code, deletes stale aliases). Every vault write goes through ONE async writer
+  (MainView._vaultWriter, SemaphoreSlim): profile save/delete, settings, sign-in and certificate-pin
+  persistence enter it, change the payload on the UI thread and write on the thread pool, so a UI change can
+  never race a KDF save and the UI thread never waits on SaveLock. KDF-heavy saves (password change, recovery reset,
   Recovery Code regenerate) run on the thread pool (RunVaultSaveAsync); a LockVault during one detaches
   key + payload and wipes them when it finishes (_lockGeneration stops re-population). Lock policy is
   APP-wide: MainActivity and RdpSessionActivity report OnStart/OnStop (MainActivity.NotifyActivityStarted /
@@ -612,6 +623,11 @@ FreeRDP session (NativeFreeRdp.cs / RdpSessionActivity.cs):
     detection. ChannelConnected (WinPR PubSub on context->pubSub, slot 18) hands the RDPGFX channel to
     gdi_graphics_pipeline_init (FreeRdpSession.Channels.cs), so GFX output reaches the same BeginPaint /
     EndPaint hooks.
+  - Native lifetime: the session thread OWNS the FreeRDP instance. Other threads may only call
+    freerdp_abort_connect (Disconnect/Dispose) and input / redraw / clipboard-announce calls, all under
+    FreeRdpSession._nativeGate with an alive flag; the session thread alone calls freerdp_disconnect and frees
+    gdi / context / instance (CleanupNative, which clears the clipboard channel first). Never call
+    freerdp_disconnect or free from the UI thread (use-after-free -> SIGSEGV).
   - Password: copied from char[] into a native UTF-8 buffer, set as FreeRDP_Password, buffer zeroed and
     freed. No saved password -> OnAuthenticate asks via CredentialPrompt (2-minute timeout; typed
     password is session-only and cleared after a sign-in failure).
@@ -691,11 +707,11 @@ SECTION 10 — SECURITY MODEL
 Protects against: forensic discovery of RDP targets on the launch PC (SECTION 6 scope); drive theft
   (AES-256-GCM + Argon2id 64 MiB; BitLocker status reported honestly); offline brute force (memory-hard
   KDF); in-app brute force (escalating delay, counter in the vault); credentials at rest (never in the
-  .rdp file; session credentials Persist=SESSION, deleted on exit); server impersonation (Windows: cert
-  warnings + pinning by default; Android: only when the user turns certificate checking on); shoulder-surfing / screen capture (no reveal toggles, FLAG_SECURE on Android);
+  .rdp file; session credentials Persist=SESSION, deleted on exit); server impersonation (both
+  platforms: only when the user turns certificate checking on; then warnings + pinning); shoulder-surfing / screen capture (no reveal toggles, FLAG_SECURE on Android);
   biometric enrolment by a third party (Android seal invalidates).
 Does NOT protect against: a man-in-the-middle on the network path while certificate checking is off
-  (the Android default, and the planned Windows default; SECTION 7); an attacker in the user's unlocked Windows session on a Hello-enrolled PC; a
+  (the default on both platforms; SECTION 7); an attacker in the user's unlocked Windows session on a Hello-enrolled PC; a
   process running as the same user (it can read HKCU, call DPAPI, use the pipe); memory forensics of a
   running unlocked instance (.NET strings cannot be reliably zeroed; VaultMemoryGuard narrows the window);
   event log / EDR telemetry of mstsc; deleted-file carving on SSD / CoW volumes; anyone who copies
@@ -719,8 +735,8 @@ Rules:
      pending_certs.dat (DPAPI, no host names).
   3. File names / paths only through AppPaths.
   4. Never weaken: Argon2 params, AES-256-GCM, KeyId match, seal wipe on password change, atomic save +
-     .bak, deny-by-default drive/printer/smart-card redirection, authentication level >= 1 unless the user
-     opted out, scoped sweeping as the default.
+     .bak, deny-by-default drive/printer/smart-card redirection, scoped sweeping as the default, fail-closed
+     failure counting. (Authentication level 0 is the default since the 2026-12-01 product decision.)
   5. Destructive actions need confirmation; irreversible ones typed confirmation; anything that can destroy
      user data is off by default.
   6. No settings control without the code that enforces it (placebo security toggles are worse than none).
@@ -733,6 +749,12 @@ Rules:
  11. Never auto-type passwords into mstsc (SendKeys) or into another Android app: Windows uses
      CredWrite session credentials; Android passes the password to its own FreeRDP engine.
 Regressions:
+  - Calling freerdp_disconnect / freeing the FreeRDP instance from any thread but the session thread, or input
+    calls outside FreeRdpSession._nativeGate.
+  - A synchronous vault write on a UI thread, or a payload change outside the vault writer queue (both
+    platforms); swallowing a failed failure-counter write (it must block further attempts).
+  - A release build that can fall back to a debug APK or that checks signing material only after the
+    release commit / tag exist.
   - Deleting vault.rdpv without typed confirmation; uninstall that does not keep the vault by default.
   - A hard-coded vault file name; a brute-force counter stored outside the vault.
   - A settings control with no enforcing code; reading mstsc's temp .rdp back into the profile.
@@ -823,7 +845,9 @@ Vault file       : vault.rdpv JSON V=2; write-through tmp + Move; rolling .bak
 Single instance  : mutex Local\RDPVault_SingleInstance_<scope> + pipe RDPVault_Show_<session>_<scope>
 Auto-lock        : Windows 60 min default (0 = never); Android new vaults 1 min + lock on background
 Brute force      : delay from 5th failure, 2..60 s; self-destruct OFF by default
-Cert warnings    : Windows ON (mstsc level 2 + pin; planned OFF, SECTION 7) / Android OFF by default
+Cert warnings    : OFF by default on both platforms (Windows level 0; opt-in level 2 + pin, SECTION 7)
+.rdp warning     : HKCU consent flag per launch; PC-wide HKLM policy via user-clicked Settings button (UAC)
+After connect    : minimise (default) / close + lock / keep open
 Connect order    : WOL -> knock -> probe -> launch
 Session cred     : CredWriteW TERMSRV/{host}[:port], Persist=SESSION
 Outputs          : compiled\RDPVault.exe (~115 MB, uncompressed for <600 ms start),

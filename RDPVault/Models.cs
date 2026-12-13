@@ -216,6 +216,13 @@ public enum SweepScope
     Everything = 1
 }
 
+public enum AfterConnectAction
+{
+    Minimize = 0,
+    CloseAndLock = 1,
+    KeepOpen = 2
+}
+
 public class VaultSettings
 {
     public int LockMinutes { get; set; } = 60;
@@ -224,7 +231,13 @@ public class VaultSettings
     public bool KillSessionsOnUsbRemoval { get; set; } = true;
     public bool ForceMultiMon { get; set; } = false;
 
-    public bool SuppressCertWarnings { get; set; } = false;
+    public bool SuppressCertWarnings { get; set; } = true;
+
+    public bool CertWarningDefaultApplied { get; set; } = false;
+
+    public bool SuppressRdpFileWarning { get; set; } = true;
+
+    public AfterConnectAction AfterConnect { get; set; } = AfterConnectAction.Minimize;
 
     public bool DefaultFullScreen { get; set; } = true;
 

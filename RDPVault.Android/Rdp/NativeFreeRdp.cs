@@ -326,7 +326,10 @@ public sealed partial class FreeRdpSession : IDisposable
     public bool CredentialsCancelled { get; private set; }
 
     public RdpSessionConfig Config { get; }
-    public bool IsConnected { get; private set; }
+    private volatile bool _isConnected;
+    private volatile bool _nativeAlive;
+    private readonly object _nativeGate = new();
+    public bool IsConnected { get => _isConnected; private set => _isConnected = value; }
     public uint LastErrorCode { get; private set; }
     public uint ErrorInfo { get; private set; }
     public event Action<int, int>? Reconnecting;
@@ -365,11 +368,17 @@ public sealed partial class FreeRdpSession : IDisposable
         {
             NativeFreeRdp.EnsureNativeLibrariesLoaded();
 
-            _instance = NativeFreeRdp.freerdp_new();
-            if (_instance == IntPtr.Zero)
+            IntPtr created = NativeFreeRdp.freerdp_new();
+            if (created == IntPtr.Zero)
             {
                 throw new InvalidOperationException("Failed to allocate FreeRDP native instance.");
             }
+            lock (_nativeGate)
+            {
+                _instance = created;
+                _nativeAlive = true;
+            }
+            if (_stopRequested) return;
 
             Marshal.WriteIntPtr(_instance, 48 * IntPtr.Size, Marshal.GetFunctionPointerForDelegate(_preConnect));
             Marshal.WriteIntPtr(_instance, 49 * IntPtr.Size, Marshal.GetFunctionPointerForDelegate(_postConnect));
@@ -466,6 +475,13 @@ public sealed partial class FreeRdpSession : IDisposable
         finally
         {
             IsConnected = false;
+            lock (_nativeGate)
+            {
+                if (_instance != IntPtr.Zero && _context != IntPtr.Zero)
+                {
+                    try { NativeFreeRdp.freerdp_disconnect(_instance); } catch (Exception ex) { AppLog.Warn("freerdp_disconnect: " + ex.GetType().Name); }
+                }
+            }
             CleanupNative();
             if (!failureReported) Disconnected?.Invoke();
         }
@@ -1291,7 +1307,16 @@ public sealed partial class FreeRdpSession : IDisposable
 
     public void RequestRedraw()
     {
-        if (_isDisposed || _context == IntPtr.Zero) return;
+        if (_isDisposed) return;
+        lock (_nativeGate)
+        {
+            if (!_nativeAlive || _context == IntPtr.Zero) return;
+            RequestRedrawLocked();
+        }
+    }
+
+    private void RequestRedrawLocked()
+    {
         try
         {
             IntPtr gdi = Marshal.ReadIntPtr(_context, 33 * IntPtr.Size);
@@ -1317,6 +1342,7 @@ public sealed partial class FreeRdpSession : IDisposable
 
     private IntPtr EnsureInputResolved()
     {
+        if (!_nativeAlive) return IntPtr.Zero;
         if (_input == IntPtr.Zero && _context != IntPtr.Zero)
         {
             _input = ResolveInput(_instance, _context, _settings);
@@ -1324,44 +1350,44 @@ public sealed partial class FreeRdpSession : IDisposable
         return _input;
     }
 
-    public void SendMouseMove(ushort x, ushort y)
+    private void WithInput(Action<IntPtr> send)
     {
-        IntPtr input = EnsureInputResolved();
-        if (input == IntPtr.Zero || !IsConnected) return;
-        _ = NativeFreeRdp.freerdp_input_send_mouse_event(input, NativeFreeRdp.PTR_FLAGS_MOVE, x, y);
+        if (!IsConnected || _isDisposed) return;
+        lock (_nativeGate)
+        {
+            IntPtr input = EnsureInputResolved();
+            if (input == IntPtr.Zero || !IsConnected) return;
+            send(input);
+        }
     }
+
+    public void SendMouseMove(ushort x, ushort y)
+        => WithInput(input => NativeFreeRdp.freerdp_input_send_mouse_event(input, NativeFreeRdp.PTR_FLAGS_MOVE, x, y));
 
     public void SendMouseButton(ushort buttonFlag, bool down, ushort x, ushort y)
     {
-        IntPtr input = EnsureInputResolved();
-        if (input == IntPtr.Zero || !IsConnected) return;
         ushort flags = (ushort)(buttonFlag | (down ? NativeFreeRdp.PTR_FLAGS_DOWN : 0));
-        _ = NativeFreeRdp.freerdp_input_send_mouse_event(input, flags, x, y);
+        WithInput(input => NativeFreeRdp.freerdp_input_send_mouse_event(input, flags, x, y));
     }
 
     public void SendMouseWheel(bool up, ushort step, ushort x, ushort y)
     {
-        IntPtr input = EnsureInputResolved();
-        if (input == IntPtr.Zero || !IsConnected) return;
         ushort flags = (ushort)(NativeFreeRdp.PTR_FLAGS_WHEEL | (up ? 0 : NativeFreeRdp.PTR_FLAGS_WHEEL_NEGATIVE) | (step & 0xFF));
-        NativeFreeRdp.freerdp_input_send_mouse_event(input, flags, x, y);
+        WithInput(input => NativeFreeRdp.freerdp_input_send_mouse_event(input, flags, x, y));
     }
 
     public void SendKeyboardScanCode(ushort code, bool down, bool extended)
     {
-        IntPtr input = EnsureInputResolved();
-        if (input == IntPtr.Zero || !IsConnected) return;
         ushort flags = (ushort)((down ? NativeFreeRdp.KBD_FLAGS_DOWN : NativeFreeRdp.KBD_FLAGS_RELEASE) | (extended ? NativeFreeRdp.KBD_FLAGS_EXTENDED : 0));
-        NativeFreeRdp.freerdp_input_send_keyboard_event(input, flags, code);
+        WithInput(input => NativeFreeRdp.freerdp_input_send_keyboard_event(input, flags, code));
     }
 
     public void SendUnicodeChar(char c)
-    {
-        IntPtr input = EnsureInputResolved();
-        if (input == IntPtr.Zero || !IsConnected) return;
-        NativeFreeRdp.freerdp_input_send_unicode_keyboard_event(input, 0, (ushort)c);
-        NativeFreeRdp.freerdp_input_send_unicode_keyboard_event(input, NativeFreeRdp.KBD_FLAGS_RELEASE, (ushort)c);
-    }
+        => WithInput(input =>
+        {
+            NativeFreeRdp.freerdp_input_send_unicode_keyboard_event(input, 0, (ushort)c);
+            NativeFreeRdp.freerdp_input_send_unicode_keyboard_event(input, NativeFreeRdp.KBD_FLAGS_RELEASE, (ushort)c);
+        });
 
     public const int MaxReconnectAttempts = 5;
     private static readonly TimeSpan NetworkWaitLimit = TimeSpan.FromMinutes(2);
@@ -1415,7 +1441,7 @@ public sealed partial class FreeRdpSession : IDisposable
                 IsConnected = true;
                 ErrorInfo = 0;
                 try { Reconnected?.Invoke(); } catch { }
-                RequestRedraw();
+                RequestRedrawLocked();
                 return true;
             }
             for (int i = 0; i < 30 && !_stopRequested && !_isDisposed; i++) Thread.Sleep(100);
@@ -1428,31 +1454,37 @@ public sealed partial class FreeRdpSession : IDisposable
         if (_stopRequested) return;
         _stopRequested = true;
 
-        if (_instance != IntPtr.Zero)
+        lock (_nativeGate)
         {
-            try { NativeFreeRdp.freerdp_abort_connect(_instance); } catch { }
-            try { NativeFreeRdp.freerdp_disconnect(_instance); } catch { }
+            if (_nativeAlive && _instance != IntPtr.Zero)
+            {
+                try { NativeFreeRdp.freerdp_abort_connect(_instance); } catch (Exception ex) { AppLog.Warn("freerdp_abort_connect: " + ex.GetType().Name); }
+            }
         }
     }
 
     private void CleanupNative()
     {
-        if (_instance != IntPtr.Zero)
-        {
-            try { NativeFreeRdp.gdi_free(_instance); } catch { }
-            try { NativeFreeRdp.freerdp_context_free(_instance); } catch { }
-            try { NativeFreeRdp.freerdp_free(_instance); } catch { }
-            _instance = IntPtr.Zero;
-            _context = IntPtr.Zero;
-            _settings = IntPtr.Zero;
-            _input = IntPtr.Zero;
-            _update = IntPtr.Zero;
-        }
-        _subscribedPubSub = IntPtr.Zero;
         lock (_clipLock)
         {
             _cliprdr = IntPtr.Zero;
             _clipboardReady = false;
+        }
+        lock (_nativeGate)
+        {
+            _nativeAlive = false;
+            if (_instance != IntPtr.Zero)
+            {
+                try { NativeFreeRdp.gdi_free(_instance); } catch { }
+                try { NativeFreeRdp.freerdp_context_free(_instance); } catch { }
+                try { NativeFreeRdp.freerdp_free(_instance); } catch { }
+                _instance = IntPtr.Zero;
+                _context = IntPtr.Zero;
+                _settings = IntPtr.Zero;
+                _input = IntPtr.Zero;
+                _update = IntPtr.Zero;
+            }
+            _subscribedPubSub = IntPtr.Zero;
         }
     }
 

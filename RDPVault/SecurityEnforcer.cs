@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.IO;
 using System.Security.Cryptography;
@@ -14,6 +15,7 @@ public readonly struct FailureOutcome
     public int AttemptsAllowed { get; init; }
     public bool SelfDestructArmed { get; init; }
     public TimeSpan Cooldown { get; init; }
+    public bool CounterSaved { get; init; }
 }
 
 public static class SecurityEnforcer
@@ -24,6 +26,11 @@ public static class SecurityEnforcer
     {
         try { if (File.Exists(LegacyFailsFile)) File.Delete(LegacyFailsFile); } catch { }
     }
+
+    public const string CounterNotWritableMessage =
+        "RDP Vault cannot write to the vault file, so failed attempts cannot be counted. Unlocking is blocked until the file and its drive are writable again (not read-only, not full, not open in another program).";
+
+    private static readonly ConcurrentDictionary<string, bool> UnrecordedFailures = new(StringComparer.OrdinalIgnoreCase);
 
     private static long _lastFailureTick = 0;
     private static double _inProcessCooldownSeconds = 0;
@@ -83,13 +90,23 @@ public static class SecurityEnforcer
 
         bool destroy = policy.SelfDestructEnabled && file.Fails.Count >= policy.MaxAttempts;
 
+        bool saved = true;
         if (destroy)
         {
             ShredVault(vaultPath);
         }
         else
         {
-            try { VaultCrypto.SaveEnvelopeOnly(file, vaultPath); } catch { }
+            try
+            {
+                VaultCrypto.SaveEnvelopeOnly(file, vaultPath);
+                UnrecordedFailures.TryRemove(Key(vaultPath), out _);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                saved = false;
+                UnrecordedFailures[Key(vaultPath)] = true;
+            }
         }
 
         return new FailureOutcome
@@ -98,7 +115,8 @@ public static class SecurityEnforcer
             AttemptsUsed = file.Fails.Count,
             AttemptsAllowed = policy.MaxAttempts,
             SelfDestructArmed = policy.SelfDestructEnabled,
-            Cooldown = CooldownRemaining(file)
+            Cooldown = CooldownRemaining(file),
+            CounterSaved = saved
         };
     }
 
@@ -108,7 +126,44 @@ public static class SecurityEnforcer
         _inProcessCooldownSeconds = 0;
         if (file.Fails.Count == 0 && file.Fails.FirstFailUtc == DateTime.MinValue) return;
         file.Fails = new FailState();
-        try { VaultCrypto.SaveEnvelopeOnly(file, vaultPath); } catch { }
+        try
+        {
+            VaultCrypto.SaveEnvelopeOnly(file, vaultPath);
+            UnrecordedFailures.TryRemove(Key(vaultPath), out _);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+
+    public static string? AttemptBlockedReason(VaultFile file, string vaultPath)
+    {
+        if (!file.Policy.ThrottleEnabled && !file.Policy.SelfDestructEnabled) return null;
+        if (UnrecordedFailures.ContainsKey(Key(vaultPath))) return CounterNotWritableMessage;
+        return CanWriteCounter(vaultPath) ? null : CounterNotWritableMessage;
+    }
+
+    public static bool CanWriteCounter(string vaultPath)
+    {
+        try
+        {
+            if (!File.Exists(vaultPath)) return false;
+            if ((File.GetAttributes(vaultPath) & FileAttributes.ReadOnly) != 0) return false;
+            using (new FileStream(vaultPath, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete)) { }
+            string probe = vaultPath + AppPaths.TempSuffix;
+            bool existed = File.Exists(probe);
+            using (new FileStream(probe, FileMode.OpenOrCreate, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete)) { }
+            if (!existed) File.Delete(probe);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            return false;
+        }
+    }
+
+    private static string Key(string vaultPath)
+    {
+        try { return Path.GetFullPath(vaultPath); }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { return vaultPath; }
     }
 
     public static void ShredVault(string vaultPath)

@@ -1,23 +1,5 @@
-<#
-.SYNOPSIS
-  One build for both platforms, used by build.cmd (-Mode Release) and dev_build.cmd (-Mode Dev).
-
-.DESCRIPTION
-  Dev     : builds Windows (compiled\RDPVault.exe) and Android (compiled\RDPVault.apk), runs the unit
-            tests. Touches nothing in git or on GitHub.
-  Release : the same build after checking that main is clean and pushed, with the next version
-            (version.txt is bumped by Prepare-Release.ps1 when the current version is already tagged).
-            build.cmd (build\RepoBuild) drives releases: it calls this script with -Mode Dev to build
-            and sign on this PC, pushes the release commit and tag, then Publish-Local.ps1 publishes
-            (project_structure.txt SECTION 14). No signing secret is ever stored on GitHub.
-
-  Logs (overwritten on every run, never accumulated): logs\build.log or logs\dev_build.log (written by the
-  .cmd wrapper), logs\tests.log and logs\TestResults\results.trx.
-
-  Exit codes: 0 ok, 1 build/test failure, 3 release refused before anything was changed.
-#>
 param(
-    [ValidateSet('Dev', 'Release')][string]$Mode = 'Dev'
+    [ValidateSet('Dev', 'Release', 'Official', 'Preflight')][string]$Mode = 'Dev'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -49,8 +31,6 @@ $Jdk = Resolve-FirstExistingPath @(
     $env:JAVA_HOME,
     'C:\Program Files\Microsoft\jdk-17'
 )
-# Signing material lives OUTSIDE the repository, in the sibling Projects_Sensitive_Data\RDP_Encrypt folder
-# (never inside the project, so no clean-up or sanitizer run can delete it).
 $SigningEnv = Join-Path (Join-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) 'Projects_Sensitive_Data\RDP_Encrypt') 'signing-env.cmd'
 $Repo = if ($env:GITHUB_REPOSITORY) { $env:GITHUB_REPOSITORY } else { (([string](git -C (Split-Path $PSScriptRoot -Parent) remote get-url origin 2>$null)) -replace '^.*github\.com[:/]', '' -replace '\.git/?$', '').Trim() }
 if (-not $Repo) { throw 'Cannot tell the GitHub repository: no GITHUB_REPOSITORY and no github.com origin remote.' }
@@ -115,7 +95,6 @@ function Stop-CompiledCopies {
     }
 }
 
-# ------------------------------------------------------------------ release preflight
 function Get-ReleasePlan {
     Banner 'CHECKING THAT A RELEASE CAN BE MADE...'
     try { Invoke-Native git.exe --version | Out-Null } catch { throw (New-Refusal 'git is not installed or not on PATH.') }
@@ -192,7 +171,6 @@ function Get-ReleasePlan {
     return [pscustomobject]@{ Version = $next; Prepare = $prepare }
 }
 
-# ------------------------------------------------------------------ build steps
 function Build-Windows([bool]$Clean) {
     Banner 'BUILDING RDP Vault: Windows (self-contained single file, win-x64)'
     if ($Clean) {
@@ -228,6 +206,36 @@ function Invoke-Tests {
     if ($code -ne 0) { throw "Unit tests failed (exit $code). Details: $testLog" }
 }
 
+$UpdateSigningKey = Join-Path (Split-Path $SigningEnv -Parent) 'rdpvault-update-signing.pem'
+
+function Get-Apksigner {
+    if (-not $AndroidSdk) { return $null }
+    return Get-ChildItem -Path (Join-Path $AndroidSdk 'build-tools') -Filter 'apksigner.bat' -Recurse -ErrorAction SilentlyContinue |
+           Sort-Object FullName -Descending | Select-Object -First 1
+}
+
+function Assert-OfficialReady {
+    $missing = @()
+    if (-not $AndroidSdk) { $missing += "the Android SDK ($BuildTools\android-sdk or ANDROID_HOME)" }
+    elseif (-not (Get-Apksigner)) { $missing += 'apksigner from the Android SDK build-tools' }
+    if (-not (Import-SigningEnvironment)) {
+        $missing += "the Android signing environment ($SigningEnv)"
+    } else {
+        foreach ($name in 'ANDROID_KEYSTORE_PATH', 'ANDROID_NEXT_KEYSTORE_PATH', 'ANDROID_SIGNING_LINEAGE') {
+            $value = [Environment]::GetEnvironmentVariable($name)
+            if (-not $value -or -not (Test-Path -LiteralPath $value)) { $missing += "$name (file not found)" }
+        }
+        foreach ($name in 'ANDROID_KEYSTORE_PASS', 'ANDROID_NEXT_KEYSTORE_PASS') {
+            if (-not [Environment]::GetEnvironmentVariable($name)) { $missing += "$name (not set)" }
+        }
+    }
+    if (-not (Test-Path -LiteralPath $UpdateSigningKey)) { $missing += "the update-signing key ($UpdateSigningKey)" }
+    if (-not (Get-Command pwsh -ErrorAction SilentlyContinue)) { $missing += 'PowerShell 7 (pwsh)' }
+    if ($missing.Count -gt 0) {
+        throw (New-Refusal ("An official release needs: " + ($missing -join '; ') + '. Nothing was built, committed, tagged or published.'))
+    }
+}
+
 function Build-Android([bool]$Clean, [bool]$RequireRelease) {
     Banner 'BUILDING RDP Vault: Android APK (arm64-v8a / x86_64)'
     if (-not $AndroidSdk) {
@@ -254,8 +262,8 @@ function Build-Android([bool]$Clean, [bool]$RequireRelease) {
     $target = if ($signed) { $ApkOut } else { $DebugApkOut }
     Copy-Item -LiteralPath $apk -Destination $target -Force
 
-    $apksigner = Get-ChildItem -Path (Join-Path $AndroidSdk 'build-tools') -Filter 'apksigner.bat' -Recurse -ErrorAction SilentlyContinue |
-                 Sort-Object FullName -Descending | Select-Object -First 1
+    $apksigner = Get-Apksigner
+    if (-not $apksigner -and $RequireRelease) { throw 'apksigner was not found, so the release APK signature and lineage cannot be verified.' }
     if ($apksigner) {
         Write-Host '[ANDROID] Verifying the APK signature:'
         Run $apksigner.FullName verify --print-certs $target
@@ -270,7 +278,17 @@ function Build-Android([bool]$Clean, [bool]$RequireRelease) {
     Write-Host "Android: $target"
 }
 
-# ------------------------------------------------------------------ main
+if ($Mode -eq 'Preflight') {
+    try {
+        Assert-OfficialReady
+        Write-Host '[PREFLIGHT] Android SDK, apksigner, keystores, lineage, update-signing key and pwsh are all present.'
+        exit 0
+    } catch {
+        Write-Host "[RELEASE REFUSED] $($_.Exception.Message)"
+        exit 3
+    }
+}
+
 $exitCode = 0
 $backupDir = Join-Path $Root 'obj\release-backup'
 $prepared = $false
@@ -292,10 +310,12 @@ try {
     Stop-CompiledCopies
     foreach ($item in @(Get-ChildItem -LiteralPath $Compiled -Force)) { Remove-PathQuietly $item.FullName }
 
-    $clean = ($Mode -eq 'Release')
+    $official = ($Mode -in 'Release', 'Official')
+    if ($Mode -eq 'Official') { Assert-OfficialReady }
+    $clean = $official
     Build-Windows $clean
     Invoke-Tests
-    Build-Android $clean ($Mode -eq 'Release')
+    Build-Android $clean $official
 
     if ($plan) {
         $v = $plan.Version

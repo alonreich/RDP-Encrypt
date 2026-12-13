@@ -83,7 +83,7 @@ public static class UpdateCoordinator
         {
             case UpdateCheckOutcome.UpdateAvailable:
                 Release = result.Release;
-                if (manual && Release != null) await Dispatcher.UIThread.InvokeAsync(() => ForgetSkip(Release.Version));
+                if (manual && Release != null) await Dispatcher.UIThread.InvokeAsync(() => ForgetSkipAsync(Release.Version));
                 Set(UpdateStage.Available, result.Message);
                 break;
             case UpdateCheckOutcome.UpToDate:
@@ -109,22 +109,23 @@ public static class UpdateCoordinator
         Dispatcher.UIThread.Post(() => Changed?.Invoke());
     }
 
-    public static void Skip()
+    public static async Task SkipAsync()
     {
         var settings = SessionManager.Current.Payload?.Settings;
         if (settings == null || Release == null) return;
         string previous = settings.SkippedUpdateVersion;
-        settings.SkippedUpdateVersion = Release.Version.ToString();
-        if (!SessionManager.Current.TrySave(out _)) settings.SkippedUpdateVersion = previous;
+        string skipped = Release.Version.ToString();
+        await SessionManager.Current.SaveAsync(() => settings.SkippedUpdateVersion = skipped,
+                                               () => settings.SkippedUpdateVersion = previous);
         Dispatcher.UIThread.Post(() => Changed?.Invoke());
     }
 
-    private static void ForgetSkip(AppVersion version)
+    private static async Task ForgetSkipAsync(AppVersion version)
     {
         var settings = SessionManager.Current.Payload?.Settings;
         if (settings == null || !string.Equals(settings.SkippedUpdateVersion, version.ToString(), StringComparison.Ordinal)) return;
-        settings.SkippedUpdateVersion = "";
-        if (!SessionManager.Current.TrySave(out _)) settings.SkippedUpdateVersion = version.ToString();
+        await SessionManager.Current.SaveAsync(() => settings.SkippedUpdateVersion = "",
+                                               () => settings.SkippedUpdateVersion = version.ToString());
     }
 
     public static async Task DownloadAsync()

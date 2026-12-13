@@ -39,7 +39,10 @@ public partial class SettingsWindow : Window
             ChkDefaultMultiMon.IsChecked = settings.DefaultUseMultiMon;
             ChkDefaultAllowClipboard.IsChecked = settings.DefaultAllowClipboard;
             ChkAutoUpdate.IsChecked = settings.CheckForUpdatesAutomatically;
+            ChkSuppressRdpFileWarning.IsChecked = settings.SuppressRdpFileWarning;
+            CmbAfterConnect.SelectedIndex = Math.Clamp((int)settings.AfterConnect, 0, 2);
         }
+        UpdateRdpWarningUI();
 
         string commit = string.IsNullOrEmpty(AppVersion.CurrentCommit) ? "" : $", build {AppVersion.CurrentCommit}";
         TxtAppVersion.Text = $"You have RDP Vault {AppVersion.Current}{commit} ({(AppPaths.IsInstalledRuntime ? "installed copy" : "portable copy")}).";
@@ -64,8 +67,40 @@ public partial class SettingsWindow : Window
         TxtLockMinutes.Text, ChkKillSessions.IsChecked, ChkDeepSweep.IsChecked, ChkWarnBitLocker.IsChecked,
         CmbSweepScope.SelectedIndex, ChkSuppressCertWarnings.IsChecked, ChkDefaultFullScreen.IsChecked,
         ChkDefaultMultiMon.IsChecked, ChkDefaultAllowClipboard.IsChecked, ChkSelfDestruct.IsChecked,
-        TxtSelfDestructAttempts.Text, TxtSelfDestructWindow.Text, ChkAutoUpdate.IsChecked
+        TxtSelfDestructAttempts.Text, TxtSelfDestructWindow.Text, ChkAutoUpdate.IsChecked,
+        ChkSuppressRdpFileWarning.IsChecked, CmbAfterConnect.SelectedIndex
     });
+
+    private void UpdateRdpWarningUI()
+    {
+        var state = RdpFileWarning.PolicyState();
+        TxtRdpWarningStatus.Text = state switch
+        {
+            RdpFileWarningState.TurnedOff => "The Windows .rdp file warning is turned off on this PC.",
+            RdpFileWarningState.Unknown => "RDP Vault could not read whether the Windows .rdp file warning is on.",
+            _ => "Windows still shows its .rdp file warning on this PC. Use the button below to turn it off."
+        };
+        BtnRdpWarningPolicy.Content = state == RdpFileWarningState.TurnedOff
+            ? "Turn the Windows warning back on"
+            : "Turn off the warning on this PC";
+    }
+
+    private async void BtnRdpWarningPolicy_Click(object? sender, RoutedEventArgs e)
+    {
+        bool turnOff = RdpFileWarning.PolicyState() != RdpFileWarningState.TurnedOff;
+        BtnRdpWarningPolicy.IsEnabled = false;
+        try
+        {
+            string? error = await RdpFileWarning.SetPolicyElevatedAsync(turnOff);
+            if (error != null)
+                await Dialogs.MessageAsync(this, "Nothing was changed", error, isError: true);
+        }
+        finally
+        {
+            BtnRdpWarningPolicy.IsEnabled = true;
+            UpdateRdpWarningUI();
+        }
+    }
 
     private void ShowUpdateStatus()
     {
@@ -199,7 +234,7 @@ public partial class SettingsWindow : Window
 
         try
         {
-            await Task.Run(() => SessionManager.Current.ChangePassword(
+            await SessionManager.Current.RunWriterAsync(() => SessionManager.Current.ChangePassword(
                 needOld ? result.Value.Old : null, result.Value.New));
             UpdateHelloUI();
             await Dialogs.MessageAsync(this, "Password changed",
@@ -225,9 +260,9 @@ public partial class SettingsWindow : Window
 
         try
         {
-            string code = await Task.Run(() => SessionManager.Current.RegenerateRecoveryCode());
+            string code = await SessionManager.Current.RunWriterAsync(() => SessionManager.Current.RegenerateRecoveryCode());
             if (await Dialogs.ShowRecoveryCodeAsync(this, code))
-                SessionManager.Current.AcknowledgeRecoveryCode();
+                await SessionManager.Current.AcknowledgeRecoveryCodeAsync();
             UpdateRecoveryUI();
         }
         catch (Exception ex)
@@ -248,7 +283,7 @@ public partial class SettingsWindow : Window
         {
             if (SessionManager.Current.HelloSealAvailable())
             {
-                SessionManager.Current.DisableHelloSeal();
+                await SessionManager.Current.RunWriterAsync(SessionManager.Current.DisableHelloSeal);
             }
             else
             {
@@ -346,28 +381,36 @@ public partial class SettingsWindow : Window
         var payload = SessionManager.Current.Payload!;
         var previousSettings = settings.Clone();
         var previousPolicy = file.Policy.Clone();
+        bool suppressRdpFileWarning = ChkSuppressRdpFileWarning.IsChecked == true;
+        var afterConnect = (AfterConnectAction)Math.Clamp(CmbAfterConnect.SelectedIndex, 0, 2);
 
-        settings.LockMinutes = lockMinutes;
-        settings.KillSessionsOnUsbRemoval = ChkKillSessions.IsChecked == true;
-        settings.DeepSweep = ChkDeepSweep.IsChecked == true;
-        settings.WarnIfDriveNotEncrypted = ChkWarnBitLocker.IsChecked == true;
-        settings.SweepScope = CmbSweepScope.SelectedIndex == 1 ? SweepScope.Everything : SweepScope.OwnHostsOnly;
-        settings.SuppressCertWarnings = ChkSuppressCertWarnings.IsChecked == true;
-        settings.DefaultFullScreen = ChkDefaultFullScreen.IsChecked == true;
-        settings.DefaultUseMultiMon = ChkDefaultMultiMon.IsChecked == true;
-        settings.DefaultAllowClipboard = ChkDefaultAllowClipboard.IsChecked == true;
-        settings.CheckForUpdatesAutomatically = ChkAutoUpdate.IsChecked == true;
+        string? error = await SessionManager.Current.SaveAsync(() =>
+        {
+            settings.LockMinutes = lockMinutes;
+            settings.KillSessionsOnUsbRemoval = ChkKillSessions.IsChecked == true;
+            settings.DeepSweep = ChkDeepSweep.IsChecked == true;
+            settings.WarnIfDriveNotEncrypted = ChkWarnBitLocker.IsChecked == true;
+            settings.SweepScope = CmbSweepScope.SelectedIndex == 1 ? SweepScope.Everything : SweepScope.OwnHostsOnly;
+            settings.SuppressCertWarnings = ChkSuppressCertWarnings.IsChecked == true;
+            settings.DefaultFullScreen = ChkDefaultFullScreen.IsChecked == true;
+            settings.DefaultUseMultiMon = ChkDefaultMultiMon.IsChecked == true;
+            settings.DefaultAllowClipboard = ChkDefaultAllowClipboard.IsChecked == true;
+            settings.CheckForUpdatesAutomatically = ChkAutoUpdate.IsChecked == true;
 
-        file.Policy.SelfDestructEnabled = armed;
-        file.Policy.MaxAttempts = attempts;
-        file.Policy.WindowMinutes = window;
-
-        if (!SessionManager.Current.TrySave(out string? error))
+            file.Policy.SelfDestructEnabled = armed;
+            file.Policy.MaxAttempts = attempts;
+            file.Policy.WindowMinutes = window;
+            settings.SuppressRdpFileWarning = suppressRdpFileWarning;
+            settings.AfterConnect = afterConnect;
+        }, () =>
         {
             payload.Settings = previousSettings;
             file.Policy = previousPolicy;
-            await Dialogs.MessageAsync(this, "Settings were not saved",
-                error ?? "The vault could not be saved.", isError: true);
+        });
+
+        if (error != null)
+        {
+            await Dialogs.MessageAsync(this, "Settings were not saved", error, isError: true);
             return;
         }
         _allowClose = true;

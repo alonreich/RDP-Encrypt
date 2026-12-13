@@ -186,6 +186,9 @@ public sealed class SessionManager : IDisposable
             throw new InvalidOperationException(
                 $"Too many failed attempts. Try again in {Math.Ceiling(cooldown.TotalSeconds)} seconds.");
 
+        string? blocked = SecurityEnforcer.AttemptBlockedReason(File!, VaultPath);
+        if (blocked != null) throw new InvalidOperationException(blocked);
+
         try
         {
             (Master, Payload) = VaultCrypto.Open(File!, password);
@@ -215,6 +218,9 @@ public sealed class SessionManager : IDisposable
         if (cooldown > TimeSpan.Zero)
             throw new InvalidOperationException(
                 $"Too many failed attempts. Try again in {Math.Ceiling(cooldown.TotalSeconds)} seconds.");
+
+        string? blocked = SecurityEnforcer.AttemptBlockedReason(File!, VaultPath);
+        if (blocked != null) throw new InvalidOperationException(blocked);
 
         if (File!.Recovery == null)
             throw new InvalidOperationException(
@@ -374,6 +380,40 @@ public sealed class SessionManager : IDisposable
         catch (Exception ex) { error = ex.Message; return false; }
     }
 
+    private readonly SemaphoreSlim _writer = new(1, 1);
+
+    public async Task<string?> SaveAsync(Action? mutate = null, Action? rollback = null)
+    {
+        await _writer.WaitAsync().ConfigureAwait(true);
+        try
+        {
+            mutate?.Invoke();
+            try
+            {
+                await Task.Run(() => Save()).ConfigureAwait(true);
+                return null;
+            }
+            catch (Exception ex)
+            {
+                rollback?.Invoke();
+                return ex.Message;
+            }
+        }
+        finally
+        {
+            _writer.Release();
+        }
+    }
+
+    public async Task<T> RunWriterAsync<T>(Func<T> work)
+    {
+        await _writer.WaitAsync().ConfigureAwait(true);
+        try { return await Task.Run(work).ConfigureAwait(true); }
+        finally { _writer.Release(); }
+    }
+
+    public Task RunWriterAsync(Action work) => RunWriterAsync(() => { work(); return true; });
+
     public string RegenerateRecoveryCode()
     {
         lock (_gate)
@@ -390,7 +430,7 @@ public sealed class SessionManager : IDisposable
 
     public bool HasRecoveryCode => File?.Recovery != null;
 
-    public void AcknowledgeRecoveryCode()
+    public Task AcknowledgeRecoveryCodeAsync() => RunWriterAsync(() =>
     {
         lock (_gate)
         {
@@ -398,7 +438,7 @@ public sealed class SessionManager : IDisposable
             Payload.PendingRecoveryCode = "";
             TrySave(out _);
         }
-    }
+    });
 
     public void ChangePassword(string? oldPassword, string newPassword)
     {
@@ -541,7 +581,10 @@ public sealed class SessionManager : IDisposable
 
         try
         {
-            lock (_gate) return SealHelloLocked(keyId, signature);
+            return await RunWriterAsync(() =>
+            {
+                lock (_gate) return SealHelloLocked(keyId, signature);
+            });
         }
         finally
         {

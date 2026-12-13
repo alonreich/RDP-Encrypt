@@ -7,12 +7,14 @@
     "promote": { "title": "Cut the release in version.txt and docs/CHANGELOG.md", "run": ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "developer_tools/Prepare-Release.ps1", "-Version", "{version}"] }
   },
   "checks": [
-    { "title": "Unit tests", "run": ["dotnet", "test", "RDPVault.Tests/RDPVault.Tests.csproj", "-c", "Release", "--nologo"] }
+    { "title": "Unit tests", "run": ["dotnet", "test", "RDPVault.Tests/RDPVault.Tests.csproj", "-c", "Release", "--nologo"] },
+    { "title": "Release signing material present (keystores, lineage, update key, apksigner)", "when": "release", "run": ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "developer_tools/Build-RDPVault.ps1", "-Mode", "Preflight"] }
   ],
   "clean": [],
   "outputDir": "compiled",
   "build": [
-    { "title": "Windows + Android build (RDPVault.exe, APK)", "run": ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "developer_tools/Build-RDPVault.ps1", "-Mode", "Dev"] }
+    { "title": "Windows + Android build (RDPVault.exe, APK)", "when": "dev", "run": ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "developer_tools/Build-RDPVault.ps1", "-Mode", "Dev"] },
+    { "title": "Official clean build, release-signed APK (RDPVault.exe, RDPVault.apk)", "when": "release", "run": ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "developer_tools/Build-RDPVault.ps1", "-Mode", "Official"] }
   ],
   "outputs": ["compiled/RDPVault.exe", "compiled/*.apk"],
   "release": {

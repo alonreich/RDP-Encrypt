@@ -302,7 +302,7 @@ public partial class MainWindow : Window
             "can install this one any time from Settings > Maintenance & Privacy > Check for updates now.",
             confirmText: "Skip this version");
         if (!go) return;
-        UpdateCoordinator.Skip();
+        await UpdateCoordinator.SkipAsync();
     }
 
     private void BtnUpdateDismiss_Click(object? sender, RoutedEventArgs e) => UpdateCoordinator.Dismiss();
@@ -317,12 +317,8 @@ public partial class MainWindow : Window
 
         bool existingUser = (mgr.Payload?.Profiles.Count ?? 0) > 0;
         string previous = settings.LastSeenVersion;
-        settings.LastSeenVersion = current;
-        if (!mgr.TrySave(out _))
-        {
-            settings.LastSeenVersion = previous;
+        if (await mgr.SaveAsync(() => settings.LastSeenVersion = current, () => settings.LastSeenVersion = previous) != null)
             return;
-        }
         if (!existingUser) return;
 
         await Dialogs.MessageAsync(this, $"What's new in RDP Vault {current}",
@@ -433,8 +429,22 @@ public partial class MainWindow : Window
     {
         await ShowPendingRecoveryCodeIfAnyAsync();
         if (!SessionManager.Current.IsUnlocked) return;
+        await ApplyCertWarningDefaultAsync();
+        if (!SessionManager.Current.IsUnlocked) return;
         await ShowWhatsNewIfUpgradedAsync();
         UpdateCoordinator.MaybeCheckAutomatically();
+    }
+
+    private async Task ApplyCertWarningDefaultAsync()
+    {
+        var settings = SessionManager.Current.Payload?.Settings;
+        if (settings == null || settings.CertWarningDefaultApplied) return;
+        bool previousSuppress = settings.SuppressCertWarnings;
+        string? error = await SessionManager.Current.SaveAsync(
+            () => { settings.SuppressCertWarnings = true; settings.CertWarningDefaultApplied = true; },
+            () => { settings.SuppressCertWarnings = previousSuppress; settings.CertWarningDefaultApplied = false; });
+        if (error == null && !previousSuppress)
+            SetStatus("Remote Desktop certificate warnings are now off. Turn them back on in Settings > Connection & Display.");
     }
 
     private async Task ShowPendingRecoveryCodeIfAnyAsync()
@@ -447,7 +457,7 @@ public partial class MainWindow : Window
         {
             string formatted = RecoveryCode.Format(pending);
             if (await Dialogs.ShowRecoveryCodeAsync(this, formatted))
-                SessionManager.Current.AcknowledgeRecoveryCode();
+                await SessionManager.Current.AcknowledgeRecoveryCodeAsync();
         }
         finally
         {
@@ -526,6 +536,7 @@ public partial class MainWindow : Window
         {
             var payload = new VaultPayload();
             payload.Settings.DefaultAllowClipboard = false;
+            payload.Settings.CertWarningDefaultApplied = true;
             recoveryCode = await Task.Run(() => { try { return SessionManager.Current.CreateNew(password, payload); } catch { _showingRecoveryDialog = false; throw; } });
         }
         catch (Exception ex)
@@ -540,7 +551,7 @@ public partial class MainWindow : Window
         try
         {
             if (await Dialogs.ShowRecoveryCodeAsync(this, recoveryCode))
-                SessionManager.Current.AcknowledgeRecoveryCode();
+                await SessionManager.Current.AcknowledgeRecoveryCodeAsync();
         }
         finally
         {
@@ -568,7 +579,7 @@ public partial class MainWindow : Window
             string? pending = SessionManager.Current.Payload?.PendingRecoveryCode;
             if (!string.IsNullOrWhiteSpace(pending) && SessionManager.Current.IsUnlocked &&
                 await Dialogs.ShowRecoveryCodeAsync(this, RecoveryCode.Format(pending)))
-                SessionManager.Current.AcknowledgeRecoveryCode();
+                await SessionManager.Current.AcknowledgeRecoveryCodeAsync();
 
             _showingRecoveryDialog = false;
             if (!SessionManager.Current.IsUnlocked) return;
@@ -604,7 +615,7 @@ public partial class MainWindow : Window
 
         try
         {
-            await Task.Run(() => SessionManager.Current.ChangePassword(null, result.Value.New));
+            await SessionManager.Current.RunWriterAsync(() => SessionManager.Current.ChangePassword(null, result.Value.New));
         }
         catch (Exception ex)
         {
@@ -621,12 +632,12 @@ public partial class MainWindow : Window
         {
             try
             {
-                string code = await Task.Run(() => SessionManager.Current.RegenerateRecoveryCode());
+                string code = await SessionManager.Current.RunWriterAsync(() => SessionManager.Current.RegenerateRecoveryCode());
                 _showingRecoveryDialog = true;
                 try
                 {
                     if (await Dialogs.ShowRecoveryCodeAsync(this, code))
-                        SessionManager.Current.AcknowledgeRecoveryCode();
+                        await SessionManager.Current.AcknowledgeRecoveryCodeAsync();
                 }
                 finally
                 {
@@ -756,10 +767,8 @@ public partial class MainWindow : Window
         var payload = SessionManager.Current.Payload;
         if (payload == null) return;
 
-        payload.Profiles.Add(editor.Profile);
-        if (!await SaveOrReport())
+        if (!await SaveOrReport(() => payload.Profiles.Add(editor.Profile), () => payload.Profiles.Remove(editor.Profile)))
         {
-            payload.Profiles.Remove(editor.Profile);
             RefreshProfiles();
             SetStatus($"Profile \"{editor.Profile.Name}\" was NOT created - the vault could not be saved.", isError: true);
             return;
@@ -780,11 +789,12 @@ public partial class MainWindow : Window
         if (payload == null) return;
 
         var before = p.Clone();
-        editor.ApplyTo(p);
-        if (!await SaveOrReport())
+        if (!await SaveOrReport(() => editor.ApplyTo(p), () =>
+            {
+                int idx = payload.Profiles.IndexOf(p);
+                if (idx >= 0) payload.Profiles[idx] = before;
+            }))
         {
-            int idx = payload.Profiles.IndexOf(p);
-            if (idx >= 0) payload.Profiles[idx] = before;
             RefreshProfiles();
             SetStatus($"Changes to \"{before.Name}\" were NOT saved - the vault could not be written.", isError: true);
             return;
@@ -808,11 +818,10 @@ public partial class MainWindow : Window
         var payload = SessionManager.Current.Payload;
         if (payload == null) return;
         string removedName = string.IsNullOrWhiteSpace(p.Name) ? p.Host : p.Name;
-        int index = payload.Profiles.IndexOf(p);
-        payload.Profiles.Remove(p);
-        if (!await SaveOrReport())
+        int index = -1;
+        if (!await SaveOrReport(() => { index = payload.Profiles.IndexOf(p); payload.Profiles.Remove(p); },
+                                () => { if (index >= 0 && !payload.Profiles.Contains(p)) payload.Profiles.Insert(Math.Min(index, payload.Profiles.Count), p); }))
         {
-            payload.Profiles.Insert(Math.Max(0, Math.Min(index, payload.Profiles.Count)), p);
             RefreshProfiles();
             SetStatus($"Profile \"{removedName}\" was NOT deleted - the vault could not be saved.", isError: true);
             return;
@@ -1045,23 +1054,41 @@ public partial class MainWindow : Window
 
         if (!fromShortcut) await Task.Delay(350);
         HideLaunchOverlay();
+        ApplyAfterConnect(p, fromShortcut);
+    }
 
-        if (fromShortcut)
+    private void ApplyAfterConnect(RdpProfile p, bool fromShortcut)
+    {
+        var action = SessionManager.Current.Payload?.Settings.AfterConnect ?? AfterConnectAction.Minimize;
+        SetStatus($"Connected to {p.Name}. Session active.");
+
+        if (action == AfterConnectAction.CloseAndLock)
         {
-            Dispatcher.UIThread.Post(() =>
+            CloseToBackground();
+            return;
+        }
+        if (action == AfterConnectAction.KeepOpen && !fromShortcut) return;
+
+        Dispatcher.UIThread.Post(() =>
+        {
+            WindowState = WindowState.Minimized;
+            var handle = TryGetPlatformHandle()?.Handle ?? IntPtr.Zero;
+            if (handle != IntPtr.Zero)
             {
-                WindowState = WindowState.Minimized;
-                var handle = TryGetPlatformHandle()?.Handle ?? IntPtr.Zero;
-                if (handle != IntPtr.Zero)
-                {
-                    SystemPromptFocus.SendToBackground(handle);
-                }
-            });
-        }
-        else
-        {
-            SetStatus($"Connected to {p.Name}. Session active.");
-        }
+                SystemPromptFocus.SendToBackground(handle);
+            }
+        });
+    }
+
+    private void CloseToBackground()
+    {
+        _closing = true;
+        _uiTimer.Stop();
+        Hide();
+        SessionManager.Current.Lock(killSessions: false);
+        RdpLauncher.SessionEnded -= CheckExitOnAllSessionsEnded;
+        RdpLauncher.SessionEnded += CheckExitOnAllSessionsEnded;
+        CheckExitOnAllSessionsEnded("");
     }
 
     private void ShowLaunchFailure(RdpProfile p, string reason, bool fromShortcut, string? details = null)
@@ -1151,9 +1178,10 @@ public partial class MainWindow : Window
             await Dialogs.MessageAsync(this, "Shortcut not created", result.Message, isError: true);
     }
 
-    private async Task<bool> SaveOrReport()
+    private async Task<bool> SaveOrReport(Action mutate, Action rollback)
     {
-        if (SessionManager.Current.TrySave(out string? error)) return true;
+        string? error = await SessionManager.Current.SaveAsync(mutate, rollback);
+        if (error == null) return true;
         await Dialogs.MessageAsync(this, "Changes were not saved",
             (error ?? "The vault could not be saved.") + " Your change has been undone.", isError: true);
         return false;
@@ -1180,13 +1208,7 @@ public partial class MainWindow : Window
             confirmText: "Close anyway");
         if (!go) return;
 
-        _closing = true;
-        _uiTimer.Stop();
-        Hide();
-        SessionManager.Current.Lock(killSessions: false);
-        RdpLauncher.SessionEnded -= CheckExitOnAllSessionsEnded;
-        RdpLauncher.SessionEnded += CheckExitOnAllSessionsEnded;
-        CheckExitOnAllSessionsEnded("");
+        CloseToBackground();
     }
 
     protected override void OnClosed(EventArgs e)

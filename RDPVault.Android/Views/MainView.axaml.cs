@@ -681,13 +681,20 @@ public partial class MainView : UserControl
     private void FinishRecoveryAcknowledgement()
     {
         _activeRecoveryCode = "";
-        if (_payload != null)
-        {
-            _payload.PendingRecoveryCode = "";
-            SaveVault();
-        }
+        _ = AcknowledgeRecoveryCodeAsync();
         PanelRecoveryDisplay.IsVisible = false;
         SwitchToUnlocked();
+    }
+
+    private async Task AcknowledgeRecoveryCodeAsync()
+    {
+        string? error = await SaveVaultAsync(() =>
+        {
+            if (_payload == null || string.IsNullOrEmpty(_payload.PendingRecoveryCode)) return false;
+            _payload.PendingRecoveryCode = "";
+            return true;
+        });
+        if (error != null) ShowToast("Changes were not saved: " + error);
     }
 
     public bool IsVaultUnlocked => _masterKey != null;
@@ -856,7 +863,7 @@ public partial class MainView : UserControl
                             TpmBlob = enroll.Seal
                         }
                     };
-                    VaultCrypto.Save(file, masterKey, payload, VaultPath, newSeals: seals);
+                    await RunVaultSaveAsync(() => VaultCrypto.Save(file, masterKey, payload, VaultPath, newSeals: seals));
                     file.Seals = seals;
                     _vaultFile = file;
                 }
@@ -1148,6 +1155,12 @@ public partial class MainView : UserControl
                 TxtLockError.IsVisible = true;
                 return;
             }
+            if (_unlockThrottle.BlockedReason(file, VaultPath) is { } blockedReason)
+            {
+                TxtLockError.Text = blockedReason;
+                TxtLockError.IsVisible = true;
+                return;
+            }
 
             var (master, payload) = await Task.Run(() => VaultCrypto.Open(file, password));
             _unlockThrottle.Clear(file, VaultPath);
@@ -1269,7 +1282,10 @@ public partial class MainView : UserControl
             {
                 var seals = (_vaultFile.Seals ?? new List<SealEntry>()).Where(s => s.MachineId != machineId).ToList();
                 seals.Add(new SealEntry { MachineId = machineId, KeyId = enroll.KeyId, TpmBlob = enroll.Seal });
-                VaultCrypto.Save(_vaultFile, _masterKey, _payload, VaultPath, newSeals: seals);
+                var repairFile = _vaultFile;
+                var repairKey = _masterKey;
+                var repairPayload = _payload;
+                await RunVaultSaveAsync(() => VaultCrypto.Save(repairFile, repairKey, repairPayload, VaultPath, newSeals: seals));
                 if (oldKeyId != null && oldKeyId != enroll.KeyId) AndroidHardwareKeyStore.DeleteHardwareKey(oldKeyId);
                 TxtUnlockedStatus.Text = "Vault Unlocked (Fingerprint / Face Protected)";
                 AppLog.Info("[Biometrics] Successfully repaired biometric seal.");
@@ -1351,6 +1367,12 @@ public partial class MainView : UserControl
             {
                 int sec = (int)Math.Ceiling(remaining.TotalSeconds);
                 TxtRecoveryUnlockError.Text = $"Too many failed attempts. Please wait {sec} second{(sec == 1 ? "" : "s")}.";
+                TxtRecoveryUnlockError.IsVisible = true;
+                return;
+            }
+            if (_unlockThrottle.BlockedReason(_vaultFile, VaultPath) is { } recoveryBlocked)
+            {
+                TxtRecoveryUnlockError.Text = recoveryBlocked;
                 TxtRecoveryUnlockError.IsVisible = true;
                 return;
             }
@@ -1450,7 +1472,7 @@ public partial class MainView : UserControl
         _biometricPromptPending = false;
         NotifySessionLockStateChanged();
 
-        ApplyPendingCertPins();
+        _ = ApplyPendingCertPinsAsync();
 
         if (_pendingResumeAfterUnlock)
         {
@@ -1553,7 +1575,30 @@ public partial class MainView : UserControl
         if (key != null) CryptographicOperations.ZeroMemory(key);
     }
 
+    private readonly SemaphoreSlim _vaultWriter = new(1, 1);
+
+    private sealed class VaultWriterLease : IDisposable
+    {
+        private SemaphoreSlim? _gate;
+        public VaultWriterLease(SemaphoreSlim gate) => _gate = gate;
+        public void Dispose() => Interlocked.Exchange(ref _gate, null)?.Release();
+    }
+
+    private async Task<IDisposable> EnterVaultWriterAsync()
+    {
+        await _vaultWriter.WaitAsync();
+        return new VaultWriterLease(_vaultWriter);
+    }
+
     private async Task RunVaultSaveAsync(Action save)
+    {
+        using (await EnterVaultWriterAsync())
+        {
+            await RunVaultSaveHeldAsync(save);
+        }
+    }
+
+    private async Task RunVaultSaveHeldAsync(Action save)
     {
         _vaultSavesInFlight++;
         try
@@ -1574,33 +1619,35 @@ public partial class MainView : UserControl
         }
     }
 
-    private bool TrySaveVault(out string? error)
+    private async Task<string?> SaveVaultHeldAsync()
     {
-        error = null;
-        if (_payload == null || _vaultFile == null || _masterKey == null)
-        {
-            error = "The vault is locked.";
-            return false;
-        }
+        var file = _vaultFile;
+        var key = _masterKey;
+        var payload = _payload;
+        if (payload == null || file == null || key == null) return "The vault is locked.";
         try
         {
-            VaultCrypto.Save(_vaultFile, _masterKey, _payload, VaultPath);
+            await RunVaultSaveHeldAsync(() => VaultCrypto.Save(file, key, payload, VaultPath));
         }
         catch (Exception ex)
         {
-            error = ex.Message;
-            return false;
+            return ex.Message;
         }
         AppPrefs.MarkVaultChanged();
         RefreshBackupReminder();
-        return true;
+        return null;
     }
 
-    private bool SaveVault()
+    private async Task<string?> SaveVaultAsync(Func<bool> mutate, Action? rollback = null)
     {
-        if (TrySaveVault(out string? error)) return true;
-        ShowToast("Changes were not saved: " + error);
-        return false;
+        using (await EnterVaultWriterAsync())
+        {
+            if (_payload == null || _vaultFile == null || _masterKey == null) return "The vault is locked.";
+            if (!mutate()) return null;
+            string? error = await SaveVaultHeldAsync();
+            if (error != null) rollback?.Invoke();
+            return error;
+        }
     }
 
     private static void ShowToast(string message)
@@ -1618,11 +1665,12 @@ public partial class MainView : UserControl
         string key = isGateway ? profileId + GatewayPinSuffix : profileId;
         PendingCertPins[key] = fingerprint;
         AppPrefs.StagePendingCertPin(key, fingerprint);
-        ApplyPendingCertPins();
+        _ = ApplyPendingCertPinsAsync();
     }
 
-    private void ApplyPendingCertPins()
+    private async Task ApplyPendingCertPinsAsync()
     {
+        using var writer = await EnterVaultWriterAsync();
         if (_payload?.Profiles == null) return;
 
         foreach (var (id, fp) in AppPrefs.GetStagedCertPins())
@@ -1661,7 +1709,7 @@ public partial class MainView : UserControl
             return;
         }
 
-        if (TrySaveVault(out _))
+        if (await SaveVaultHeldAsync() == null)
         {
             PendingCertPins.Clear();
             AppPrefs.ClearStagedCertPins();
@@ -1676,8 +1724,9 @@ public partial class MainView : UserControl
         }
     }
 
-    public bool PersistProfileSignIn(string profileId, string userName, char[] password)
+    public async Task<bool> PersistProfileSignInAsync(string profileId, string userName, char[] password)
     {
+        using var writer = await EnterVaultWriterAsync();
         if (_payload?.Profiles == null || password.Length == 0) return false;
         var target = _payload.Profiles.FirstOrDefault(p => p.Id == profileId);
         if (target == null) return false;
@@ -1687,11 +1736,7 @@ public partial class MainView : UserControl
         target.Password = new string(password);
         if (!string.IsNullOrWhiteSpace(userName)) target.Username = userName;
 
-        if (TrySaveVault(out _))
-        {
-            AppPrefs.MarkVaultChanged();
-            return true;
-        }
+        if (await SaveVaultHeldAsync() == null) return true;
         target.Password = previousPassword;
         target.Username = previousUser;
         return false;
@@ -2033,7 +2078,7 @@ public partial class MainView : UserControl
         ShowPanel(PanelProfileEditor);
     }
 
-    private void SaveProfile()
+    private async void SaveProfile()
     {
         string name = TxtProfileName.Text?.Trim() ?? "";
         string host = TxtProfileHost.Text?.Trim() ?? "";
@@ -2202,6 +2247,10 @@ public partial class MainView : UserControl
             _ => TriStateOverride.InheritGlobal
         };
 
+        using var writer = await EnterVaultWriterAsync();
+        if (_payload == null || _vaultFile == null || _masterKey == null) return;
+        var payload = _payload;
+
         RdpProfile? added = null;
         RdpProfile? before = null;
         int editIndex = -1;
@@ -2276,15 +2325,16 @@ public partial class MainView : UserControl
             _editingProfile.SuppressCertWarningsOverride = certOverride;
         }
 
-        if (!TrySaveVault(out string? saveError))
+        string? saveError = await SaveVaultHeldAsync();
+        if (saveError != null)
         {
             if (added != null)
             {
-                _payload.Profiles.Remove(added);
+                payload.Profiles.Remove(added);
             }
-            else if (before != null && editIndex >= 0)
+            else if (before != null && editIndex >= 0 && editIndex < payload.Profiles.Count)
             {
-                _payload.Profiles[editIndex] = before;
+                payload.Profiles[editIndex] = before;
                 _editingProfile = before;
             }
             ShowProfileError("The connection was NOT saved: " + saveError, false);
@@ -2308,15 +2358,19 @@ public partial class MainView : UserControl
         }, DispatcherPriority.Background);
     }
 
-    private void ConfirmDeleteProfile()
+    private async void ConfirmDeleteProfile()
     {
+        using var writer = await EnterVaultWriterAsync();
         if (_editingProfile != null && _payload != null && _vaultFile != null && _masterKey != null)
         {
-            int index = _payload.Profiles.IndexOf(_editingProfile);
-            _payload.Profiles.Remove(_editingProfile);
-            if (!TrySaveVault(out string? deleteError))
+            var payload = _payload;
+            var removed = _editingProfile;
+            int index = payload.Profiles.IndexOf(removed);
+            payload.Profiles.Remove(removed);
+            string? deleteError = await SaveVaultHeldAsync();
+            if (deleteError != null)
             {
-                _payload.Profiles.Insert(Math.Clamp(index, 0, _payload.Profiles.Count), _editingProfile);
+                payload.Profiles.Insert(Math.Clamp(index, 0, payload.Profiles.Count), removed);
                 ShowProfileError("The connection was NOT deleted: " + deleteError, false);
                 return;
             }
@@ -2440,9 +2494,10 @@ public partial class MainView : UserControl
         }
     }
 
-    private void SaveSettingsDefaults()
+    private async void SaveSettingsDefaults()
     {
         if (_suppressSettingsSave) return;
+        using var writer = await EnterVaultWriterAsync();
         if (_payload?.Settings == null || _vaultFile == null || _masterKey == null) return;
 
         var previous = _payload.Settings.Clone();
@@ -2487,7 +2542,8 @@ public partial class MainView : UserControl
         _payload.Settings.DefaultAllowClipboard = ChkSettingsAllowClipboard.IsChecked == true;
         _payload.Settings.DefaultSmartSizing = ChkSettingsPreserveNative.IsChecked != true;
 
-        if (!TrySaveVault(out string? error))
+        string? error = await SaveVaultHeldAsync();
+        if (error != null && _payload != null)
         {
             _payload.Settings = previous;
             ApplyLockSettingsToActivity();
@@ -2508,7 +2564,10 @@ public partial class MainView : UserControl
             var updated = (_vaultFile.Seals ?? new List<SealEntry>()).Where(s => s.MachineId != machineId).ToList();
             try
             {
-                VaultCrypto.Save(_vaultFile, _masterKey, _payload, VaultPath, newSeals: updated);
+                var saveFile = _vaultFile;
+                var saveKey = _masterKey;
+                var savePayload = _payload;
+                await RunVaultSaveAsync(() => VaultCrypto.Save(saveFile, saveKey, savePayload, VaultPath, newSeals: updated));
             }
             catch (Exception ex)
             {
@@ -2535,7 +2594,10 @@ public partial class MainView : UserControl
             seals.Add(new SealEntry { MachineId = machineId, KeyId = enroll.KeyId, TpmBlob = enroll.Seal });
             try
             {
-                VaultCrypto.Save(_vaultFile, _masterKey, _payload, VaultPath, newSeals: seals);
+                var saveFile = _vaultFile;
+                var saveKey = _masterKey;
+                var savePayload = _payload;
+                await RunVaultSaveAsync(() => VaultCrypto.Save(saveFile, saveKey, savePayload, VaultPath, newSeals: seals));
             }
             catch (Exception ex)
             {

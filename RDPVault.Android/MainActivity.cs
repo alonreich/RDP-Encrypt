@@ -499,10 +499,14 @@ public class MainActivity : AvaloniaMainActivity<App>
             done(false);
             return;
         }
-        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        Avalonia.Threading.Dispatcher.UIThread.Post(async () =>
         {
             bool saved = false;
-            try { saved = ResolveMainView()?.PersistProfileSignIn(profile.Id, userName, password) == true; }
+            try
+            {
+                var view = ResolveMainView();
+                if (view != null) saved = await view.PersistProfileSignInAsync(profile.Id, userName, password);
+            }
             catch (Exception ex) { AppLog.Warn("Saving sign-in failed: " + ex.GetType().Name); }
             finally { Array.Clear(password); }
             done(saved);

@@ -8,5 +8,7 @@ public sealed class UnlockThrottle
 
     public FailureOutcome Record(VaultFile file, string path) => SecurityEnforcer.RecordFailure(file, path);
 
+    public string? BlockedReason(VaultFile file, string path) => SecurityEnforcer.AttemptBlockedReason(file, path);
+
     public void Clear(VaultFile file, string path) => SecurityEnforcer.ClearFailures(file, path);
 }

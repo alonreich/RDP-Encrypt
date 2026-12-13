@@ -15,8 +15,22 @@ Each version has two parts:
 ## [Unreleased]
 
 ### What's new
+- Windows: after a connection succeeds, the vault window now minimizes itself. In Settings > Connection & Display you can choose to close it instead (the vault locks and RDP Vault cleans up quietly in the background) or keep it open.
+- Windows: the "identity of the remote computer cannot be verified" certificate warning is now off by default, also for existing vaults (switched once at the next unlock). You can turn it back on in Settings.
+- Windows: a new Settings button turns off Windows' "Caution: Unknown remote connection" warning on this PC. Windows asks for administrator permission once.
+- Windows: saving changes, setting up Windows Hello and other vault writes no longer freeze the window, even on a slow USB stick.
+- If the vault file cannot be written (read-only drive, locked file, full disk), unlocking now stops with a clear message, so failed attempts are always counted.
+- Android: fixed a crash when cancelling, retrying or leaving a remote desktop while it was connecting or reconnecting.
+- Android: saving a password or certificate from a session while the master password was being changed could freeze the app or lose the change; vault saves now happen one at a time in the background.
 
 ### Technical
+- Windows: `VaultSettings.AfterConnect` (Minimize / CloseAndLock / KeepOpen), applied by `MainWindow.ApplyAfterConnect` after the connection check; `CloseToBackground` is shared with "Close anyway".
+- Windows: `SuppressCertWarnings` defaults to true; `CertWarningDefaultApplied` flips existing vaults once on unlock. New `RdpFileWarning.cs`: per-launch HKCU `RdpLaunchConsentAccepted=1` (`SuppressRdpFileWarning`, default on) and a user-clicked elevated `reg.exe` for HKLM `RedirectionWarningDialogVersion=1`.
+- Windows: `SessionManager.SaveAsync(mutate, rollback)` / `RunWriterAsync` single-writer queue; all UI saves, Hello enrol/remove (Argon2 off the UI thread), password change, Recovery Code and update skip go through it.
+- `SecurityEnforcer.AttemptBlockedReason` / `CanWriteCounter`: unlock attempts fail closed when the failure counter cannot be persisted; `FailureOutcome.CounterSaved`. Tests in `FailureCounterAndSettingsTests`.
+- Android: `FreeRdpSession` now has one owner thread for the native instance; other threads only `freerdp_abort_connect` and send input/redraw/clipboard under `_nativeGate`; `freerdp_disconnect` and frees run on the session thread.
+- Android: `MainView` single vault writer (`_vaultWriter`); `PersistProfileSignInAsync`, `ApplyPendingCertPinsAsync`, profile/settings/biometric saves no longer write synchronously on the UI thread.
+- Release: `build.cmd` runs `Build-RDPVault.ps1 -Mode Preflight` as a release check (keystores, passwords, lineage, update-signing key, apksigner, pwsh) before any commit or tag, and builds with the new `-Mode Official` (clean, release signing required, no debug fallback).
 - Shared build tool `build/RepoBuild` updated to the merged master copy kept in the Sanitization project; Dependabot proposes package updates once a month; commits and pushes run the shared leak check.
 
 - Agent rules: `AGENTS.md` now holds the shared order of work

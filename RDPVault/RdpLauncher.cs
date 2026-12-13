@@ -579,6 +579,8 @@ public static class RdpLauncher
         }
 
         RestoreCertPin(p);
+        if (SessionManager.Current.Payload?.Settings.SuppressRdpFileWarning != false)
+            RdpFileWarning.AcceptUserConsent();
 
         progress?.Invoke(new LaunchProgressUpdate
         {
@@ -1055,7 +1057,7 @@ public static class RdpLauncher
         string thumb = seen;
         string launchEndpoint = ConnectionEndpoint.FromProfile(p).ToString();
 
-        Dispatcher.UIThread.Post(() =>
+        Dispatcher.UIThread.Post(async () =>
         {
             try
             {
@@ -1078,9 +1080,12 @@ public static class RdpLauncher
                 if (!string.Equals(currentEndpoint, launchEndpoint, StringComparison.OrdinalIgnoreCase))
                     return;
 
-                target.CertThumbprint = thumb;
-                p.CertThumbprint = thumb;
-                if (!mgr.TrySave(out _))
+                string previousTarget = target.CertThumbprint;
+                string previousLaunch = p.CertThumbprint;
+                string? error = await mgr.SaveAsync(
+                    () => { target.CertThumbprint = thumb; p.CertThumbprint = thumb; },
+                    () => { target.CertThumbprint = previousTarget; p.CertThumbprint = previousLaunch; });
+                if (error != null)
                 {
                     lock (CertUpdatesLock)
                     {

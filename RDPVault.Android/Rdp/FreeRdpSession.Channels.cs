@@ -261,7 +261,15 @@ public sealed partial class FreeRdpSession
         {
             string? text = LocalClipboardProvider?.Invoke();
             if (text != null && text == _lastRemoteClipboardText) return;
-            SendFormatList(ctx, text != null);
+            lock (_nativeGate)
+            {
+                if (!_nativeAlive || !IsConnected) return;
+                lock (_clipLock)
+                {
+                    if (_cliprdr != ctx) return;
+                }
+                SendFormatList(ctx, text != null);
+            }
         }
         catch (Exception ex)
         {

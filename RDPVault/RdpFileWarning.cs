@@ -48,7 +48,7 @@ public static class RdpFileWarning
         ? $"add \"HKLM\\{PolicyKeyPath}\" /v {PolicyValueName} /t REG_DWORD /d 1 /f"
         : $"delete \"HKLM\\{PolicyKeyPath}\" /v {PolicyValueName} /f";
 
-    public static async Task<string?> SetPolicyElevatedAsync(bool turnOff)
+    public static async Task<string?> SetPolicyElevatedAsync(bool turnOff, IntPtr owner)
     {
         if (turnOff) AcceptUserConsent();
         var psi = new ProcessStartInfo
@@ -57,7 +57,9 @@ public static class RdpFileWarning
             Arguments = PolicyCommandArguments(turnOff),
             UseShellExecute = true,
             Verb = "runas",
-            WindowStyle = ProcessWindowStyle.Hidden
+            WindowStyle = ProcessWindowStyle.Hidden,
+            ErrorDialog = owner != IntPtr.Zero,
+            ErrorDialogParentHandle = owner
         };
         try
         {

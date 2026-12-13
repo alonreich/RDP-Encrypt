@@ -81,7 +81,7 @@ public sealed class FailureCounterAndSettingsTests : IDisposable
     {
         var settings = new VaultSettings();
         Assert.True(settings.SuppressCertWarnings);
-        Assert.True(settings.SuppressRdpFileWarning);
+        Assert.Equal(-1, settings.LockMinutesAndroid);
         Assert.False(settings.CertWarningDefaultApplied);
         Assert.Equal(AfterConnectAction.Minimize, settings.AfterConnect);
     }
@@ -102,5 +102,46 @@ public sealed class FailureCounterAndSettingsTests : IDisposable
             VaultJsonContext.Default.VaultPayload)!;
         Assert.Equal(AfterConnectAction.CloseAndLock, round.Settings.AfterConnect);
         Assert.True(round.Settings.CertWarningDefaultApplied);
+    }
+
+    [Fact]
+    public void AndroidAutoLockFallsBackToSharedValueUntilSetThenStaysSeparate()
+    {
+        var payload = JsonSerializer.Deserialize("{\"Profiles\":[],\"Settings\":{\"LockMinutes\":1}}", VaultJsonContext.Default.VaultPayload)!;
+        Assert.Equal(1, payload.Settings.ResolveAndroidLockMinutes());
+
+        payload.Settings.LockMinutes = 60;
+        payload.Settings.LockMinutesAndroid = 0;
+        var round = JsonSerializer.Deserialize(
+            JsonSerializer.SerializeToUtf8Bytes(payload, VaultJsonContext.Default.VaultPayload),
+            VaultJsonContext.Default.VaultPayload)!;
+        Assert.Equal(60, round.Settings.LockMinutes);
+        Assert.Equal(0, round.Settings.ResolveAndroidLockMinutes());
+    }
+
+    [Fact]
+    public void RemovedSettingsInOldVaultsAreIgnored()
+    {
+        const string oldJson = "{\"Profiles\":[],\"Settings\":{\"ForceMultiMon\":true,\"SuppressRdpFileWarning\":false,\"LockMinutes\":30}}";
+        var payload = JsonSerializer.Deserialize(oldJson, VaultJsonContext.Default.VaultPayload)!;
+        Assert.Equal(30, payload.Settings.LockMinutes);
+    }
+
+    [Theory]
+    [InlineData("2560x1440", 2560, 1440)]
+    [InlineData("3840x2160", 3840, 2160)]
+    [InlineData("1440x900", 1440, 900)]
+    [InlineData("1280x720", 1280, 720)]
+    [InlineData("1920x1080", 1920, 1080)]
+    [InlineData("Device", 1920, 1080)]
+    public void DefaultResolutionPresetSetsMatchingSize(string preset, int width, int height)
+    {
+        var settings = new VaultSettings();
+        settings.ApplyDefaultResolution(preset);
+        Assert.Equal(preset, settings.DefaultResolution);
+        Assert.Equal(width, settings.DefaultWidth);
+        Assert.Equal(height, settings.DefaultHeight);
+        var profile = new RdpProfile { ResolutionPreset = "InheritGlobal" };
+        if (preset != "Device") Assert.Equal((width, height, false), profile.ResolveResolution(settings));
     }
 }

@@ -18,14 +18,14 @@ What changed in each version is in [docs/CHANGELOG.md](docs/CHANGELOG.md) and on
 [releases page](https://github.com/dev-user/RDP-Encrypt/releases).
 
 > **Android: never uninstall to update.** Open the new `RDPVault.apk` and tap **Update**. Uninstalling RDP
-> Vault deletes the vault stored on the phone. Make a backup first (**Settings → Vault Backup → Share
+> Vault deletes the vault stored on the phone. Make a backup first (**Settings → Backup → Share
 > backup**) if you are unsure. The old v2026.10.31 APK cannot be installed over newer builds, because the
 > app's signing key was replaced.
 
 ## Updates
 
 RDP Vault checks for a newer version once a day after you unlock it, and you can check at any time
-(**Windows:** Settings → Maintenance & Privacy → *Check for updates now*; **Android:** Settings → App
+(**Windows:** Settings → Privacy & Updates → *Check now*; **Android:** Settings → App
 Updates → *Check now*). The check only asks GitHub which release is newest; nothing about you or your
 vault is sent. Turn the automatic check off in the same place.
 
@@ -60,9 +60,9 @@ reports that it cannot see any release.
 - **If you forget your master password**, use *I forgot my master password* on the lock screen and enter the Recovery Code. RDP Vault then takes you straight to setting a new master password, and does **not** ask for the old one — you obviously do not have it.
 - **Windows Hello quick unlock.** Optional, per PC. The key is created and held by that machine's TPM; the vault key is derived from a TPM signature, so it never leaves the hardware. Enrollment verifies the signature is reproducible before trusting it, and refuses rather than silently creating a quick unlock that could never work.
 - **Trace cleaning.** After each session, and on lock, RDP Vault removes the Remote Desktop registry history, `Default.rdp`, jump-list and Recent-items entries, and its own temporary files. By default it only removes entries that mention a host stored in *your vault* — your own separate Remote Desktop history is left alone. If any file is locked by Windows Explorer, RDP Vault reports it honestly and queues it for the next sweep. Settings has an opt-in "clean everything" mode that also clears UserAssist, Prefetch and every saved `TERMSRV/*` credential.
-- **No connection warnings.** RDP Vault builds every connection file itself from your own vault, so Windows' prompts add nothing. The certificate warning ("identity of the remote computer cannot be verified") is off by default; vaults from older versions are switched over once at the next unlock, and *Settings > Connection & Display* turns it back on. The "Caution: Unknown remote connection" dialog that Windows added in April 2026 can only be stopped PC-wide: click *Turn off the warning on this PC* in the same Settings tab and allow the one administrator prompt (RDP Vault itself still never runs as administrator). Windows may stop honouring that setting in a later update.
-- **After connecting.** Once Remote Desktop has connected, the vault window minimizes itself. In *Settings > Connection & Display* you can instead have it close (the vault locks, the window disappears, and RDP Vault quietly cleans up after your sessions and exits when the last one ends) or stay open.
-- **Auto-lock.** The vault re-locks after a period of inactivity (60 minutes by default). Open Remote Desktop windows are never closed by this, and it waits while a connection is still being made (Wake-on-LAN countdown, port knock, connection check).
+- **No connection warnings.** RDP Vault builds every connection file itself from your own vault, so Windows' prompts add nothing. The certificate warning ("identity of the remote computer cannot be verified") is off by default; vaults from older versions are switched over once at the next unlock, and *Settings > Connections* turns it back on. The "Caution: Unknown remote connection" dialog that Windows added in April 2026 can only be stopped PC-wide: click *Turn off the warning on this PC* in the same Settings tab and allow the one administrator prompt (RDP Vault itself still never runs as administrator). Windows may stop honouring that setting in a later update.
+- **After connecting.** Once Remote Desktop has connected, the vault window minimizes itself. In *Settings > Connections* you can instead have it close (the vault locks, the window disappears, and RDP Vault quietly cleans up after your sessions and exits when the last one ends) or stay open.
+- **Auto-lock.** The vault re-locks after a period of inactivity (60 minutes by default on Windows, 1 minute on Android; each device keeps its own time). Open Remote Desktop windows are never closed by this, and it waits while a connection is still being made (Wake-on-LAN countdown, port knock, connection check).
 - **Removable-drive safety.** If you run it from a USB stick and pull the stick, the vault locks, optionally closes the open sessions, and the app exits. The drive has to stay missing for about six seconds first, so a momentary hiccup — an antivirus scan, waking from sleep — does not drop your open desktops.
 - **Optional server identity check.** With certificate warnings turned back on (Settings, or per profile), Windows verifies host certificates (`authentication level: 2`). RDP Vault remembers your answer *inside the encrypted vault* and replays it, so you are asked once per host rather than on every connection, and nothing is left on the PC. If a host's certificate ever changes you are warned again. With the check off (the default), an attacker on the network path between you and the PC would not be detected and would receive your saved password.
 - **Failed attempts are always counted.** If the vault file cannot be written (read-only drive, file locked, disk full), RDP Vault refuses further unlock attempts instead of letting the delay and self-destruct counter silently stop working.
@@ -85,9 +85,9 @@ If a `vault.rdpv` already sits next to the `.exe`, it opens straight into that v
 
 ## Backups
 
-Every save writes `vault.rdpv.bak` next to the vault — the previous good copy. Copy `vault.rdpv` somewhere safe anyway. Losing both the file and your Recovery Code means losing the contents; there is no reset and no support line.
+Every save writes `vault.rdpv.bak` next to the vault — the previous good copy. On Windows, **Settings → Privacy & Updates → Back up vault...** saves an encrypted copy wherever you choose (the Android app can restore it). Losing both the file and your Recovery Code means losing the contents; there is no reset and no support line.
 
-On Android the vault lives inside the app's private storage, which **Android deletes when the app is uninstalled** or the phone is reset. Use **Settings → Vault Backup → Share backup** to send the encrypted file to your PC or cloud drive. The backup is still encrypted; it is useless to anyone without your master password.
+On Android the vault lives inside the app's private storage, which **Android deletes when the app is uninstalled** or the phone is reset. Use **Settings → Backup → Share backup** to send the encrypted file to your PC or cloud drive. The backup is still encrypted; it is useless to anyone without your master password.
 
 ## What it does not protect against
 

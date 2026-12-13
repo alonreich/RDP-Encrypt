@@ -579,8 +579,7 @@ public static class RdpLauncher
         }
 
         RestoreCertPin(p);
-        if (SessionManager.Current.Payload?.Settings.SuppressRdpFileWarning != false)
-            RdpFileWarning.AcceptUserConsent();
+        RdpFileWarning.AcceptUserConsent();
 
         progress?.Invoke(new LaunchProgressUpdate
         {

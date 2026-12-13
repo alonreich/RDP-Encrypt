@@ -11,6 +11,7 @@ public partial class MainWindow : Window
 {
     private readonly DispatcherTimer _uiTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     private bool _busy;
+    private SettingsWindow? _settingsWindow;
     private bool _closing;
     private bool _installingUpdate;
     private System.Threading.CancellationTokenSource? _connectCts;
@@ -299,7 +300,7 @@ public partial class MainWindow : Window
         if (release == null) return;
         bool go = await Dialogs.ConfirmAsync(this, $"Skip version {release.Version}?",
             "RDP Vault will not remind you about this version again. You are still told about the next one, and you " +
-            "can install this one any time from Settings > Maintenance & Privacy > Check for updates now.",
+            "can install this one any time from Settings > Privacy & Updates > Check now.",
             confirmText: "Skip this version");
         if (!go) return;
         await UpdateCoordinator.SkipAsync();
@@ -444,7 +445,7 @@ public partial class MainWindow : Window
             () => { settings.SuppressCertWarnings = true; settings.CertWarningDefaultApplied = true; },
             () => { settings.SuppressCertWarnings = previousSuppress; settings.CertWarningDefaultApplied = false; });
         if (error == null && !previousSuppress)
-            SetStatus("Remote Desktop certificate warnings are now off. Turn them back on in Settings > Connection & Display.");
+            SetStatus("Remote Desktop certificate warnings are now off. Turn them back on in Settings > Connections.");
     }
 
     private async Task ShowPendingRecoveryCodeIfAnyAsync()
@@ -750,8 +751,12 @@ public partial class MainWindow : Window
     private async void BtnSettings_Click(object? sender, RoutedEventArgs e)
     {
         if (_busy) return;
+        if (_settingsWindow != null) { _settingsWindow.Activate(); return; }
         SessionManager.Current.Touch();
-        bool saved = await new SettingsWindow().ShowDialog<bool>(this);
+        bool saved;
+        _settingsWindow = new SettingsWindow();
+        try { saved = await _settingsWindow.ShowDialog<bool>(this); }
+        finally { _settingsWindow = null; }
         SystemPromptFocus.SetOwner(TryGetPlatformHandle()?.Handle ?? IntPtr.Zero);
         if (!SessionManager.Current.IsUnlocked) return;
         UpdateUIState();
@@ -853,6 +858,13 @@ public partial class MainWindow : Window
                     await Task.Delay(100);
             }
             if (_busy || _installingUpdate) return;
+        }
+        if (_settingsWindow != null)
+        {
+            SetStatus($"Connecting to {p.Name} as soon as Settings is closed.");
+            _settingsWindow.Activate();
+            while (_settingsWindow != null) await Task.Delay(200);
+            if (!SessionManager.Current.IsUnlocked || _busy || _installingUpdate) return;
         }
         SessionManager.Current.Touch();
 
@@ -1062,7 +1074,7 @@ public partial class MainWindow : Window
         var action = SessionManager.Current.Payload?.Settings.AfterConnect ?? AfterConnectAction.Minimize;
         SetStatus($"Connected to {p.Name}. Session active.");
 
-        if (action == AfterConnectAction.CloseAndLock)
+        if (action == AfterConnectAction.CloseAndLock && OwnedWindows.Count == 0)
         {
             CloseToBackground();
             return;

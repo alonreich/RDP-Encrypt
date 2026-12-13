@@ -179,6 +179,7 @@ public class RdpProfile
             "1280x720" or "720p" => (1280, 720, false),
             "1600x900" or "900p" => (1600, 900, false),
             "1366x768" => (1366, 768, false),
+            "1440x900" => (1440, 900, false),
             "2560x1440" or "1440p" or "2k" => (2560, 1440, false),
             "3840x2160" or "4k" => (3840, 2160, false),
             "custom" => (Width > 0 ? Width : 1920, Height > 0 ? Height : 1080, false),
@@ -229,13 +230,12 @@ public class VaultSettings
 
     public bool LockImmediatelyOnBackground { get; set; } = false;
     public bool KillSessionsOnUsbRemoval { get; set; } = true;
-    public bool ForceMultiMon { get; set; } = false;
+
+    public int LockMinutesAndroid { get; set; } = -1;
 
     public bool SuppressCertWarnings { get; set; } = true;
 
     public bool CertWarningDefaultApplied { get; set; } = false;
-
-    public bool SuppressRdpFileWarning { get; set; } = true;
 
     public AfterConnectAction AfterConnect { get; set; } = AfterConnectAction.Minimize;
 
@@ -264,6 +264,21 @@ public class VaultSettings
     public string SkippedUpdateVersion { get; set; } = "";
 
     public string LastSeenVersion { get; set; } = "";
+
+    public int ResolveAndroidLockMinutes() => LockMinutesAndroid >= 0 ? LockMinutesAndroid : LockMinutes;
+
+    public void ApplyDefaultResolution(string preset)
+    {
+        DefaultResolution = preset;
+        (DefaultWidth, DefaultHeight) = preset.Trim().ToLowerInvariant() switch
+        {
+            "2560x1440" => (2560, 1440),
+            "3840x2160" => (3840, 2160),
+            "1440x900" => (1440, 900),
+            "1280x720" => (1280, 720),
+            _ => (1920, 1080)
+        };
+    }
 
     public VaultSettings Clone() => (VaultSettings)MemberwiseClone();
 }

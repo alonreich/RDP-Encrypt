@@ -304,11 +304,14 @@ Payload: { Profiles:[RdpProfile], Settings:VaultSettings, PendingRecoveryCode }
     WolPort 9, WolWaitSeconds 5 (0-300);
     knock: EnableIcmpKnock, KnockProtocol "ICMP"|"TCP", KnockTcpPort 7777, KnockDelaySeconds 2,
     IcmpKnockSignature. Changing host/port clears both certificate pins.
-  VaultSettings: LockMinutes 60 (0 = never; Android new vaults write 1), LockImmediatelyOnBackground
-    false (Android new vaults write true), KillSessionsOnUsbRemoval true, SuppressCertWarnings false,
-    DefaultFullScreen true, DefaultUseMultiMon true, ForceMultiMon false, DefaultAllowClipboard true
+  VaultSettings: LockMinutes 60 (Windows auto-lock; 0 = never), LockMinutesAndroid -1 (Android auto-lock;
+    -1 = not set yet, ResolveAndroidLockMinutes falls back to LockMinutes; Android new vaults write 1),
+    LockImmediatelyOnBackground false (Android new vaults write true), KillSessionsOnUsbRemoval true,
+    SuppressCertWarnings true, CertWarningDefaultApplied, AfterConnect Minimize,
+    DefaultFullScreen true, DefaultUseMultiMon true, DefaultAllowClipboard true
     (property default for old vaults; every new vault writes false),
-    DefaultResolution 1920x1080, DefaultSmartSizing false, DeepSweep false, SweepScope OwnHostsOnly,
+    DefaultResolution 1920x1080 (+ DefaultWidth/Height, always set together via ApplyDefaultResolution;
+    edited on both platforms), DefaultSmartSizing false, DeepSweep false, SweepScope OwnHostsOnly,
     WarnIfDriveNotEncrypted false.
 Errors: Wrap tag failure -> WrongPasswordException ("Wrong password.", subclass of InvalidDataException);
   Data/JSON failure -> plain InvalidDataException, one sentence pointing at the .bak. ONLY
@@ -346,7 +349,7 @@ Install / upgrade (SetupWindow + InstallerService): shows installed vs this file
   Program.Main never closes copies for --setup / --upgrade / --uninstall (it runs without the mutex).
   --upgrade starts at once; --relaunch waits up to 15 s for the old window to exit and starts the
   installed copy when done (used by the in-app updater).
-Updates (UpdateCoordinator, MainWindow UpdateBar, Settings > Maintenance & Privacy > Updates):
+Updates (UpdateCoordinator, MainWindow UpdateBar, Settings > Privacy & Updates > Updates):
   automatic check after unlock and then at most once per 24 h while running, only if
   VaultSettings.CheckForUpdatesAutomatically (default on; the last-check time is NOT persisted so the vault
   is not rewritten daily). GET api.github.com/repos/dev-user/RDP-Encrypt/releases/latest, 20 s timeout;
@@ -390,7 +393,8 @@ Concurrency: SessionManager._gate (Monitor) covers unlock, Save, ChangePassword,
   uses Monitor.TryEnter and retries next second rather than blocking the UI thread.
 Auto-lock: 1 s DispatcherTimer created ON THE UI THREAD. Activity = unlock, connect, shortcut creation,
   opening/saving Settings or the editor, pointer/key input in the window. IPC messages are NOT activity.
-  Locking never closes RDP windows; the header shows "locks in mm:ss". LockMinutes 0 = never.
+  Locking never closes RDP windows; the header shows "locks in mm:ss". LockMinutes 0 = never. Settings
+  offers 1/5/15/30/60/120/240 min and Never; any other stored value appears as "Custom (N minutes)".
   A connection in progress holds auto-lock off (SessionManager.BeginConnecting / EndConnecting around
   RdpLauncher.LaunchAsync and MainWindow's launch + connection check); the idle clock restarts when it ends.
   RdpProfile.Clone() deep-copies the encrypted password buffers, so a lock wiping the vault copy can never
@@ -410,10 +414,12 @@ Single instance: mutex Local\RDPVault_SingleInstance_<InstanceScopeId>; pipe RDP
   (CurrentUserOnly; session + exe-dir scope keeps installed and portable copies apart). A second instance
   sends "SHOW" or "LAUNCH:<profileId>" and exits. Server: at most 4 instances, 1 KiB message, 2 s read
   deadline, cancelled on Dispose; LAUNCH accepts only an exact 32-hex profile id and at most one per 2 s.
-After connect: VaultSettings.AfterConnect (Settings > Connection & Display): Minimize (default; minimise +
+After connect: VaultSettings.AfterConnect (Settings > Connections): Minimize (default; minimise +
   HWND_BOTTOM), CloseAndLock (same as "Close anyway": hide, lock, stay running invisibly for session cleanup,
   exit when the last session ends; starting RDPVault.exe again shows the window), KeepOpen (window launches
-  only). Applied once the connection check passed (MainWindow.ApplyAfterConnect).
+  only). Applied once the connection check passed (MainWindow.ApplyAfterConnect). CloseAndLock falls back to
+  Minimize while a dialog is open (OwnedWindows). A launch requested while Settings is open waits until
+  Settings closes (MainWindow._settingsWindow), so unsaved Settings edits are never thrown away.
 Shortcuts: real .lnk -> RDPVault.exe --launch <profileId>; .rdpvlink -> RDPVault.Link kept for legacy.
   Unlocked: connect, then minimise the vault (SW_MINIMIZE + HWND_BOTTOM) so mstsc keeps the foreground.
   Locked: show the vault, connect after unlock, then minimise. Shortcut launches never steal focus back.
@@ -473,14 +479,14 @@ Knock (IcmpKnock.cs): ICMP echo with a 97-223-byte payload (never a multiple of 
   SuppressCertWarnings=true ONCE at the first unlock (VaultSettings.CertWarningDefaultApplied marks it; new
   vaults write it at creation), with a status line saying where to turn it back on.
   .rdp file warning (April 2026 update, CVE-2026-26151, KB5083769/KB5082142; "Caution: Unknown remote
-  connection" on every unsigned .rdp): no per-user switch exists. VaultSettings.SuppressRdpFileWarning
-  (default true) writes HKCU\Software\Microsoft\Terminal Server Client RdpLaunchConsentAccepted=1 before each
-  launch (community-reported consent flag, harmless if ignored). The PC-wide fix is
+  connection" on every unsigned .rdp): no per-user switch exists. Every launch writes
+  HKCU\Software\Microsoft\Terminal Server Client RdpLaunchConsentAccepted=1 (community-reported consent
+  flag, harmless if ignored; no setting). The PC-wide fix is
   HKLM\SOFTWARE\Policies\Microsoft\Windows NT\Terminal Services\Client RedirectionWarningDialogVersion=1
   (DWORD; restores the pre-April behaviour). RdpFileWarning.cs reads it (no admin) and Settings >
-  Connection & Display offers "Turn off the warning on this PC" / "Turn the Windows warning back on", which
+  Connections offers "Turn off the warning on this PC" / "Turn the Windows warning back on", which
   runs %SystemRoot%\System32\reg.exe with Verb=runas and fixed arguments (one UAC prompt, user-initiated,
-  nothing else elevated). Community-sourced, not Microsoft-documented; Microsoft may remove it. Signing each
+  nothing else elevated; owned by the Settings window via ErrorDialogParentHandle so it opens in front). Community-sourced, not Microsoft-documented; Microsoft may remove it. Signing each
   .rdp (rdpsign + trusted publisher) was rejected: the trust step needs HKLM policy too.
 Session credential: CredWriteW GENERIC, TERMSRV/{Host} plus TERMSRV/{Host}:{Port} (and full address)
   when non-default, UTF-16LE blob, CRED_PERSIST_SESSION, reference-counted by
@@ -516,9 +522,17 @@ ProfileEditorWindow edits a CLONE (ApplyTo(target)); never changes Id; "Discard 
   host (no spaces), port 1-65535, permanently masked password, Notes, Advanced (RD Gateway, display mode
   incl. "Use Settings defaults" (index 0, keeps InheritGlobal), overrides, WOL, port knock, local
   resources).
-SettingsWindow: tabs Security & Unlock / Connection & Display / Maintenance & Privacy. Returns true only
-  on Save; Hello / password / Recovery Code actions are labelled "Applies immediately"; "Discard
-  changes?" when a Save-able value changed; failed save restores Settings + Policy clones.
+SettingsWindow: tabs Security (auto-lock, Hello, password + Recovery Code, red Danger Zone with
+  self-destruct) / Connections (after connecting, display incl. window size + shrink-to-fit, clipboard,
+  warnings) / Privacy & Updates (trace cleaning, disk encryption, Backup, updates). Returns true only on
+  Save; Hello / password / Recovery Code / Windows-warning actions say "Changes right away"; "Discard
+  changes?" when a Save-able value changed; failed save restores Settings + Policy clones. Footer
+  "Restore defaults" (confirm) only refills the controls; nothing is stored until Save. Self-destruct
+  numbers are NumericUpDown (5-500, 1-10080) with an inline error. Window size is disabled while full
+  screen is on (it only applies to windowed sessions). The USB-removal option is disabled on the
+  installed copy. "Back up vault..." copies vault.rdpv (read under the writer queue, checked with
+  VaultValidation.Read) to a file the user picks; restore stays Android-only. Last tab and size are kept
+  in memory until the app exits. Every control has ToolTip.Tip and an accessible name.
 Dialogs.cs: ConfirmAsync (danger: Cancel is default + focused; optional type-to-confirm),
   MessageAsync, CreateVaultAsync, ShowRecoveryCodeAsync (cannot be closed via title bar), AskRecoveryCodeAsync,
   ChangePasswordAsync. Every input has a persistent caption + accessible name. No password field has a
@@ -582,8 +596,12 @@ Unlock & lock: password (UnlockThrottle, same curve as Windows), biometric, Reco
   and one at a time (_biometricInFlight); requested in the background it waits for OnAppResumed. The
   notification's Resume action is consumed in OnNewIntent (handled once); HandleResumeRemoteDesktopIntent
   never resumes a session before the vault screen exists. A re-attached MainView with an open vault
-  locks (CheckInitialVaultState). Unlisted Windows LockMinutes values are shown as
-  "N minutes (set on Windows)" and saved back unchanged; DefaultUseMultiMon is never rewritten.
+  locks (CheckInitialVaultState). Android auto-lock reads and writes VaultSettings.LockMinutesAndroid only
+  (ResolveAndroidLockMinutes falls back to the shared LockMinutes for older vaults), so the phone and PC
+  never change each other's auto-lock. Unlisted values are shown as "Custom (N minutes)" and saved back
+  unchanged; DefaultUseMultiMon is never rewritten.
+Settings screen order: Auto-lock, Fingerprint, Connections, Display, Updates, Backup (share / save to file),
+  Screen privacy, then a red DANGER ZONE card (Restore backup, new Recovery Code, change password).
 Screen privacy: FLAG_SECURE on by default (blank recents thumbnail, no screenshots); opt-out in Settings.
 Clipboard: stored passwords NEVER touch the clipboard. Recovery Code copies are flagged IS_SENSITIVE
   (API 33+) and wiped on resume after expiry (ClearPrimaryClip).
@@ -593,8 +611,8 @@ Clipboard: stored passwords NEVER touch the clipboard. Recovery Code copies are 
   writes DefaultAllowClipboard = false, i.e. OFF by default on both platforms. The property default stays
   true only so vaults created by older Windows builds (no explicit value) keep what they had until the
   user changes it in Settings. Both Settings screens show and edit the same vault-wide value.
-Passwords are never revealed: every password field is permanently masked (SetupPasswordToggle hides all
-  eye toggles); no view / copy / share / log of a stored password anywhere. To change one, type a new
+Passwords are never revealed: every password field is permanently masked and has no eye toggle (the
+  hidden toggle buttons were removed entirely); no view / copy / share / log of a stored password anywhere. To change one, type a new
   one in the profile editor. WHY: every viewing surface is another leak path (shoulder, screenshot,
   recorder, clipboard monitor, keyboard history).
 Vault UI (MainView): first-run wizard (create or restore a backup), lock screen, connection cards (tap a
@@ -758,6 +776,7 @@ Regressions:
   - Deleting vault.rdpv without typed confirmation; uninstall that does not keep the vault by default.
   - A hard-coded vault file name; a brute-force counter stored outside the vault.
   - A settings control with no enforcing code; reading mstsc's temp .rdp back into the profile.
+  - Android Settings writing LockMinutes (Windows auto-lock) or Windows Settings writing LockMinutesAndroid.
   - Creating / starting a DispatcherTimer off the UI thread; `dynamic` / WScript.Shell shortcuts.
   - Calling KeyCredentialManager without SystemPromptFocus.
   - Deleting %TEMP%\.net extraction folders while running; UAC or killing processes on portable start.

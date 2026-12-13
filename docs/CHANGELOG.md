@@ -15,18 +15,29 @@ Each version has two parts:
 ## [Unreleased]
 
 ### What's new
-- Windows: after a connection succeeds, the vault window now minimizes itself. In Settings > Connection & Display you can choose to close it instead (the vault locks and RDP Vault cleans up quietly in the background) or keep it open.
+- Windows: after a connection succeeds, the vault window now minimizes itself. In Settings > Connections you can choose to close it instead (the vault locks and RDP Vault cleans up quietly in the background) or keep it open.
 - Windows: the "identity of the remote computer cannot be verified" certificate warning is now off by default, also for existing vaults (switched once at the next unlock). You can turn it back on in Settings.
 - Windows: a new Settings button turns off Windows' "Caution: Unknown remote connection" warning on this PC. Windows asks for administrator permission once.
 - Windows: saving changes, setting up Windows Hello and other vault writes no longer freeze the window, even on a slow USB stick.
 - If the vault file cannot be written (read-only drive, locked file, full disk), unlocking now stops with a clear message, so failed attempts are always counted.
 - Android: fixed a crash when cancelling, retrying or leaving a remote desktop while it was connecting or reconnecting.
 - Android: saving a password or certificate from a session while the master password was being changed could freeze the app or lose the change; vault saves now happen one at a time in the background.
+- Windows: Settings is easier to use: three clear tabs (Security, Connections, Privacy & Updates), short labels, a help tip on every option, auto-lock as a simple list, number boxes with arrows for self-destruct, a red Danger Zone, and a "Restore defaults" button.
+- Windows: Settings now lets you pick the window size and "Shrink to fit the window" for connections that use the defaults.
+- Windows: new "Back up vault..." button saves an encrypted copy of your vault anywhere you choose (the Android app can restore it).
+- Windows: Settings reopens on the tab and at the size you last used, and the administrator prompt for the Windows warning now opens in front.
+- Windows: clicking a desktop shortcut while Settings is open now waits for you to close Settings instead of throwing away your changes.
+- The phone and the PC now each keep their own auto-lock time, so a strict phone setting no longer locks your PC every minute.
+- Fixed: connections set to use the default 1440 x 900 size opened at the wrong size.
+- Android: Settings is reordered (auto-lock first), labels are shorter, and restoring a backup, a new Recovery Code and changing the password sit together in a red Danger Zone at the bottom.
 
 ### Technical
 - Windows: `VaultSettings.AfterConnect` (Minimize / CloseAndLock / KeepOpen), applied by `MainWindow.ApplyAfterConnect` after the connection check; `CloseToBackground` is shared with "Close anyway".
-- Windows: `SuppressCertWarnings` defaults to true; `CertWarningDefaultApplied` flips existing vaults once on unlock. New `RdpFileWarning.cs`: per-launch HKCU `RdpLaunchConsentAccepted=1` (`SuppressRdpFileWarning`, default on) and a user-clicked elevated `reg.exe` for HKLM `RedirectionWarningDialogVersion=1`.
+- Windows: `SuppressCertWarnings` defaults to true; `CertWarningDefaultApplied` flips existing vaults once on unlock. New `RdpFileWarning.cs`: per-launch HKCU `RdpLaunchConsentAccepted=1` and a user-clicked elevated `reg.exe` for HKLM `RedirectionWarningDialogVersion=1`.
 - Windows: `SessionManager.SaveAsync(mutate, rollback)` / `RunWriterAsync` single-writer queue; all UI saves, Hello enrol/remove (Argon2 off the UI thread), password change, Recovery Code and update skip go through it.
+- Settings audit: removed placebo `VaultSettings.SuppressRdpFileWarning` (consent flag is now always written) and dead `ForceMultiMon`; old JSON still loads. New `LockMinutesAndroid` + `ResolveAndroidLockMinutes()` (Android only; falls back to `LockMinutes`). New `VaultSettings.ApplyDefaultResolution` shared by both Settings screens; `RdpProfile.ResolveResolution` now maps `1440x900`. Tests added.
+- Windows `SettingsWindow` rewritten: tabs Security / Connections / Privacy & Updates, `CmbLockMinutes`, `CmbDefaultResolution` (disabled while full screen) + `ChkDefaultSmartSizing`, `NumericUpDown` self-destruct fields with inline error, `BtnRestoreDefaults`, `BtnBackupVault` (writer queue + `VaultValidation.Read`), static last tab/size, `ToolTip.Tip` + `AutomationProperties.Name/HelpText` on every control, hint text 12 px #9A9AA3. `RdpFileWarning.SetPolicyElevatedAsync(turnOff, owner)` sets `ErrorDialogParentHandle`. `MainWindow._settingsWindow` single instance; launches wait while it is open; `CloseAndLock` falls back to Minimize while `OwnedWindows` is non-empty.
+- Android Settings: cards reordered, Danger Zone card (`BtnImportVault`, Recovery Code, password change), shorter labels, tooltips and `AutomationProperties.HelpText`; removed the hidden `BtnToggle*Pass` buttons and `SetupPasswordToggle`.
 - `SecurityEnforcer.AttemptBlockedReason` / `CanWriteCounter`: unlock attempts fail closed when the failure counter cannot be persisted; `FailureOutcome.CounterSaved`. Tests in `FailureCounterAndSettingsTests`.
 - Android: `FreeRdpSession` now has one owner thread for the native instance; other threads only `freerdp_abort_connect` and send input/redraw/clipboard under `_nativeGate`; `freerdp_disconnect` and frees run on the session thread.
 - Android: `MainView` single vault writer (`_vaultWriter`); `PersistProfileSignInAsync`, `ApplyPendingCertPinsAsync`, profile/settings/biometric saves no longer write synchronously on the UI thread.

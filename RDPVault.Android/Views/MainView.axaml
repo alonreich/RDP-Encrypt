@@ -4,12 +4,6 @@
              Background="#0E0E10"
              Foreground="#EDEDED">
 
-    <!--
-      SIZING POLICY (audit item 9):
-      Interactive controls use MinHeight, never a fixed Height, so that a phone set to a
-      large system font size grows the control instead of clipping the text inside it.
-      No user-facing text is below 12px; body copy is 13px.
-    -->
     <UserControl.Styles>
         <Style Selector="Button">
             <Setter Property="VerticalContentAlignment" Value="Center"/>
@@ -31,15 +25,12 @@
             <Setter Property="MinHeight" Value="40"/>
             <Setter Property="FontSize" Value="14"/>
         </Style>
-        <!-- Long checkbox labels are supplied as explicit wrapping TextBlocks rather than
-             bare strings, because a bare string content is laid out on a single line. -->
         <Style Selector="CheckBox TextBlock">
             <Setter Property="TextWrapping" Value="Wrap"/>
         </Style>
     </UserControl.Styles>
 
     <Grid>
-        <!-- ==================== 1. FIRST-TIME SETUP WIZARD ==================== -->
         <ScrollViewer Name="PanelFirstRun" IsVisible="False" HorizontalScrollBarVisibility="Disabled">
             <StackPanel Margin="20,54,20,32" Spacing="16">
                 <StackPanel HorizontalAlignment="Center" Spacing="6" Margin="0,8,0,12">
@@ -48,7 +39,6 @@
                     <TextBlock Text="Welcome! Create a secure master vault to protect your remote connections." FontSize="13" Foreground="#8A8A93" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"/>
                 </StackPanel>
 
-                <!-- Master Password Card -->
                 <Border Background="#141417" CornerRadius="8" BorderBrush="#2E2E35" BorderThickness="1" Padding="16">
                     <StackPanel Spacing="10">
                         <TextBlock Text="CREATE MASTER PASSWORD" FontSize="12" FontWeight="Bold" Foreground="#9A9AA3" LetterSpacing="1"/>
@@ -61,7 +51,6 @@
                     </StackPanel>
                 </Border>
 
-                <!-- Hardware Security Card -->
                 <Border Background="#141417" CornerRadius="8" BorderBrush="#2E2E35" BorderThickness="1" Padding="16">
                     <StackPanel Spacing="8">
                         <TextBlock Text="BIOMETRICS &amp; SECURITY" FontSize="12" FontWeight="Bold" Foreground="#9A9AA3" LetterSpacing="1"/>
@@ -72,7 +61,6 @@
                     </StackPanel>
                 </Border>
 
-                <!-- Built-in Remote Desktop notice -->
                 <Border Background="#141A22" BorderBrush="#24405C" BorderThickness="1" CornerRadius="8" Padding="14">
                     <StackPanel Spacing="4">
                         <TextBlock Text="BUILT-IN REMOTE DESKTOP" FontSize="12" FontWeight="Bold" Foreground="#8AB4F8" LetterSpacing="1"/>
@@ -97,7 +85,6 @@
             </StackPanel>
         </ScrollViewer>
 
-        <!-- ==================== 2. RECOVERY CODE DISPLAY PANEL ==================== -->
         <ScrollViewer Name="PanelRecoveryDisplay" IsVisible="False" HorizontalScrollBarVisibility="Disabled">
             <StackPanel Margin="20,54,20,32" Spacing="16">
                 <StackPanel HorizontalAlignment="Center" Spacing="6" Margin="0,8,0,12">
@@ -112,14 +99,12 @@
                                Foreground="#E8A030" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" TextAlignment="Center"/>
                 </Border>
 
-                <!-- Code Display Box (Full 52 Crockford-32 Characters) -->
                 <Border Background="#141417" CornerRadius="8" BorderBrush="#2E2E35" BorderThickness="1" Padding="16">
                     <SelectableTextBlock Name="TxtRecoveryDisplayCode" Text="---- ---- ---- ---- ---- ---- ---- ---- ---- ---- ---- ---- ----"
                                          FontFamily="Consolas, Courier New, monospace" FontSize="16" FontWeight="Bold"
                                          Foreground="#26A0DA" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"/>
                 </Border>
 
-                <!-- Three independent escape routes, so the clipboard is never the only one -->
                 <TextBlock Text="SAVE IT USING ANY OF THESE" FontSize="12" FontWeight="Bold" Foreground="#9A9AA3" LetterSpacing="1"/>
                 <Grid ColumnDefinitions="*,8,*">
                     <Button Grid.Column="0" Name="BtnSaveRecoveryCodeFile" Content="💾 Save as file" Background="#2E2E35" Foreground="#EDEDED"
@@ -143,7 +128,6 @@
             </StackPanel>
         </ScrollViewer>
 
-        <!-- ==================== 3. LOCKED PANEL (VAULT EXISTS) ==================== -->
         <ScrollViewer Name="PanelLocked" IsVisible="False" HorizontalScrollBarVisibility="Disabled">
             <StackPanel Margin="20,56,20,28" Spacing="16">
                 <StackPanel HorizontalAlignment="Center" Spacing="8" Margin="0,16,0,16">
@@ -151,7 +135,6 @@
                     <TextBlock Text="Hardware-Encrypted Mobile Remote Desktop" FontSize="13" Foreground="#8A8A93" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"/>
                 </StackPanel>
 
-                <!-- Hardware Biometric Card (Only visible when enrolled) -->
                 <Border Name="PnlBiometricCard" Background="#141417" CornerRadius="8" BorderBrush="#2E2E35" BorderThickness="1" Padding="16" IsVisible="False">
                     <StackPanel Spacing="10">
                         <TextBlock Text="DEVICE BIOMETRICS" FontSize="12" FontWeight="Bold" Foreground="#9A9AA3" LetterSpacing="1"/>
@@ -167,7 +150,6 @@
                     </StackPanel>
                 </Border>
 
-                <!-- Master Password Unlock Card -->
                 <Border Name="CardPasswordUnlock" Background="#141417" CornerRadius="8" BorderBrush="#2E2E35" BorderThickness="1" Padding="16">
                     <StackPanel Spacing="12">
                         <TextBlock Text="MASTER PASSWORD" FontSize="12" FontWeight="Bold" Foreground="#9A9AA3" LetterSpacing="1"/>
@@ -192,7 +174,6 @@
                     </StackPanel>
                 </Border>
 
-                <!-- Recovery Code & Restore Backup links -->
                 <StackPanel Spacing="6" HorizontalAlignment="Center">
                     <Button Name="BtnShowRecovery" Content="Forgot Master Password? Use Recovery Code"
                             Background="Transparent" Foreground="#9A9AA3" FontSize="13" HorizontalAlignment="Center"/>
@@ -202,7 +183,6 @@
             </StackPanel>
         </ScrollViewer>
 
-        <!-- ==================== 4. RECOVERY UNLOCK PANEL ==================== -->
         <ScrollViewer Name="PanelRecoveryUnlock" IsVisible="False" HorizontalScrollBarVisibility="Disabled">
             <StackPanel Margin="20,54,20,32" Spacing="16">
                 <StackPanel HorizontalAlignment="Center" Spacing="6" Margin="0,8,0,12">
@@ -229,17 +209,13 @@
                         </Grid>
 
                         <TextBlock Text="NEW MASTER PASSWORD" FontSize="12" FontWeight="Bold" Foreground="#9A9AA3" LetterSpacing="1" Margin="0,4,0,0"/>
-                        <Grid ColumnDefinitions="*,Auto">
+                        <Grid ColumnDefinitions="*">
                             <TextBox Grid.Column="0" Name="TxtRecoveryNewPass" AutomationProperties.Name="New Master Password" PasswordChar="●" Watermark="New master password (min 10 chars)..."
                                      Background="#1C1C21" Foreground="#EDEDED" BorderBrush="#2E2E35"/>
-                            <Button Grid.Column="1" Name="BtnToggleRecoveryNewPass" Content="👁" Background="#1C1C21" Foreground="#9A9AA3"
-                                    BorderBrush="#2E2E35" MinWidth="48" Margin="6,0,0,0"/>
                         </Grid>
-                        <Grid ColumnDefinitions="*,Auto">
+                        <Grid ColumnDefinitions="*">
                             <TextBox Grid.Column="0" Name="TxtRecoveryConfirmPass" AutomationProperties.Name="Confirm New Master Password" PasswordChar="●" Watermark="Confirm new master password..."
                                      Background="#1C1C21" Foreground="#EDEDED" BorderBrush="#2E2E35"/>
-                            <Button Grid.Column="1" Name="BtnToggleRecoveryConfirmPass" Content="👁" Background="#1C1C21" Foreground="#9A9AA3"
-                                    BorderBrush="#2E2E35" MinWidth="48" Margin="6,0,0,0"/>
                         </Grid>
 
                         <TextBlock Name="TxtRecoveryUnlockError" Foreground="#FF6B6B" FontSize="13" HorizontalAlignment="Center"
@@ -263,9 +239,7 @@
             </StackPanel>
         </ScrollViewer>
 
-        <!-- ==================== 5. UNLOCKED PANEL ==================== -->
         <Grid Name="PanelUnlocked" RowDefinitions="Auto,Auto,Auto,Auto,*" Margin="16,52,16,16" IsVisible="False">
-            <!-- Header Bar -->
             <Grid Grid.Row="0" RowDefinitions="Auto,Auto" Margin="0,0,0,12">
                 <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto,Auto">
                     <TextBlock Grid.Column="0" Text="RDP VAULT" FontSize="20" FontWeight="Bold" Foreground="#FFFFFF" VerticalAlignment="Center"/>
@@ -280,7 +254,6 @@
                            FontSize="12" Foreground="#2FBF71" Margin="0,4,0,0" TextTrimming="CharacterEllipsis"/>
             </Grid>
 
-            <!-- Compact Active Session Bar -->
             <Border Grid.Row="1" Name="BannerActiveSession" Background="#162719" BorderBrush="#2FBF71" BorderThickness="1" CornerRadius="6" Padding="10,6" Margin="0,0,0,8" IsVisible="False">
                 <Grid ColumnDefinitions="Auto,*,Auto,Auto">
                     <TextBlock Grid.Column="0" Name="TxtActiveSessionDot" Text="● " FontSize="12" Foreground="#2FBF71" VerticalAlignment="Center"/>
@@ -297,7 +270,6 @@
             </Border>
 
             <StackPanel Grid.Row="2">
-            <!-- Update available strip (opens OverlayUpdate; never installs anything by itself) -->
             <Border Name="BannerUpdate" Background="#0C1A2A" BorderBrush="#1F4A7A" BorderThickness="1" CornerRadius="6" Padding="10,6" Margin="0,0,0,8" IsVisible="False">
                 <Grid ColumnDefinitions="Auto,*,Auto,Auto">
                     <TextBlock Grid.Column="0" Text="⬆ " FontSize="12" Foreground="#A0D8FF" VerticalAlignment="Center"/>
@@ -307,7 +279,6 @@
                 </Grid>
             </Border>
 
-            <!-- Compact Backup Reminder Strip -->
             <Border Name="BannerBackupReminder" Background="#241C0C" BorderBrush="#5A431A" BorderThickness="1" CornerRadius="6" Padding="10,6" Margin="0,0,0,8" IsVisible="False">
                 <Grid ColumnDefinitions="Auto,*,Auto,Auto">
                     <TextBlock Grid.Column="0" Text="⚠ " FontSize="12" Foreground="#E8A030" VerticalAlignment="Center"/>
@@ -318,7 +289,6 @@
             </Border>
             </StackPanel>
 
-            <!-- Search / Filter Bar -->
             <Grid Grid.Row="3" ColumnDefinitions="*,Auto" Margin="0,0,0,12">
                 <TextBox Grid.Column="0" Name="TxtSearch" AutomationProperties.Name="Search connections by name, host, user, or notes" Watermark="Search connections (name, host, user, notes)..."
                          Background="#141417" Foreground="#EDEDED" BorderBrush="#2E2E35" FontSize="14"/>
@@ -326,7 +296,6 @@
                         BorderBrush="#2E2E35" MinWidth="46" Margin="6,0,0,0"/>
             </Grid>
 
-            <!-- Profiles List -->
             <ScrollViewer Grid.Row="4">
                 <StackPanel Spacing="10">
                     <TextBlock Name="TxtEmptyProfiles" Text="No connections yet. Tap '+ Add' above to configure your first computer."
@@ -336,9 +305,7 @@
             </ScrollViewer>
         </Grid>
 
-        <!-- ==================== 6. PROFILE EDITOR ==================== -->
         <Grid Name="PanelProfileEditor" RowDefinitions="Auto,*,Auto" Margin="16,52,16,16" IsVisible="False">
-            <!-- The ONLY Save / Cancel pair in this screen (audit item 10 / suggestion 5) -->
             <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,12">
                 <Button Grid.Column="0" Name="BtnTopCancelProfile" Content="←" AutomationProperties.Name="Back" Background="#2E2E35" Foreground="#EDEDED"
                         MinWidth="46" CornerRadius="4" FontSize="18"/>
@@ -349,11 +316,7 @@
             </Grid>
 
             <ScrollViewer Grid.Row="1" Name="ScrollProfileEditor" HorizontalScrollBarVisibility="Disabled">
-                <!-- Bottom padding is modest: windowSoftInputMode=adjustResize shrinks the
-                     viewport and BringIntoView scrolls the focused field above the keyboard,
-                     so the old fixed 400px dead zone is gone (suggestion 8). -->
                 <StackPanel Margin="0,0,0,40" Spacing="14">
-                    <!-- THE ESSENTIALS: everything needed to connect, nothing else -->
                     <Border Background="#141417" CornerRadius="8" BorderBrush="#2E2E35" BorderThickness="1" Padding="16">
                         <StackPanel Spacing="10">
                             <TextBlock Text="CONNECTION NAME" FontSize="12" FontWeight="Bold" Foreground="#9A9AA3" LetterSpacing="1"/>
@@ -369,26 +332,19 @@
                             <TextBox Name="TxtProfileUser" AutomationProperties.Name="Username" Watermark="e.g. Administrator or DOMAIN\User" Background="#1C1C21" Foreground="#EDEDED" BorderBrush="#2E2E35"/>
 
                             <TextBlock Text="PASSWORD" FontSize="12" FontWeight="Bold" Foreground="#9A9AA3" LetterSpacing="1"/>
-                            <Grid ColumnDefinitions="*,Auto">
+                            <Grid ColumnDefinitions="*">
                                 <TextBox Grid.Column="0" Name="TxtProfilePass" AutomationProperties.Name="Remote Desktop Password" PasswordChar="●" Watermark="Remote desktop password" Background="#1C1C21" Foreground="#EDEDED" BorderBrush="#2E2E35"/>
-                                <!-- Reveal is available HERE ONLY, inside edit mode, by design.
-                                     Connection cards, the launch overlay and Settings expose no
-                                     way to read or copy a stored password. -->
-                                <Button Grid.Column="1" Name="BtnToggleProfilePass" Content="👁" Background="#1C1C21" Foreground="#9A9AA3"
-                                        BorderBrush="#2E2E35" MinWidth="48" Margin="6,0,0,0"/>
                             </Grid>
                             <TextBlock Text="Always masked. Never shown on the connections list and never copied to the clipboard."
                                        FontSize="12" Foreground="#8A8A93" TextWrapping="Wrap"/>
                         </StackPanel>
                     </Border>
 
-                    <!-- Advanced disclosure -->
                     <Button Name="BtnToggleAdvanced" Content="▸  Advanced options (display, wake-on-LAN, gateway, notes)"
                             HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
                             Background="#1C1C21" Foreground="#C7C7D1" BorderBrush="#2E2E35" BorderThickness="1" CornerRadius="6" FontSize="13"/>
 
                     <StackPanel Name="PnlProfileAdvanced" Spacing="14" IsVisible="False">
-                        <!-- Gateway -->
                         <Border Background="#141417" CornerRadius="8" BorderBrush="#2E2E35" BorderThickness="1" Padding="16">
                             <StackPanel Spacing="10">
                                 <TextBlock Text="RD GATEWAY SERVER (OPTIONAL)" FontSize="12" FontWeight="Bold" Foreground="#9A9AA3" LetterSpacing="1"/>
@@ -398,7 +354,6 @@
                             </StackPanel>
                         </Border>
 
-                        <!-- Remote Display Resolution Card -->
                         <Border Background="#141417" CornerRadius="8" BorderBrush="#2E2E35" BorderThickness="1" Padding="16">
                             <StackPanel Spacing="10">
                                 <TextBlock Text="REMOTE DISPLAY &amp; RESOLUTION" FontSize="12" FontWeight="Bold" Foreground="#9A9AA3" LetterSpacing="1"/>
@@ -435,7 +390,6 @@
                             </StackPanel>
                         </Border>
 
-                        <!-- Wake-on-LAN Settings Card -->
                         <Border Name="CardWol" Background="#141417" CornerRadius="8" BorderBrush="#2E2E35" BorderThickness="1" Padding="16">
                             <StackPanel Spacing="10">
                                 <TextBlock Text="WAKE-ON-LAN (REMOTE POWER ON)" FontSize="12" FontWeight="Bold" Foreground="#9A9AA3" LetterSpacing="1"/>
@@ -459,7 +413,6 @@
                             </StackPanel>
                         </Border>
 
-                        <!-- Port Knocking Card -->
                         <Border Name="CardKnock" Background="#141417" CornerRadius="8" BorderBrush="#2E2E35" BorderThickness="1" Padding="16">
                             <StackPanel Spacing="10">
                                 <TextBlock Text="PORT KNOCKING" FontSize="12" FontWeight="Bold" Foreground="#9A9AA3" LetterSpacing="1"/>
@@ -471,27 +424,23 @@
                                         <ComboBoxItem Content="TCP (Knock Port)"/>
                                     </ComboBox>
 
-                                    <!-- ICMP details -->
                                     <StackPanel Name="PnlProfileKnockIcmp" Spacing="6">
                                         <TextBlock Text="HEXADECIMAL SIGNATURE" FontSize="12" FontWeight="Bold" Foreground="#9A9AA3" LetterSpacing="1"/>
                                         <TextBox Name="TxtProfileKnockSignature" AutomationProperties.Name="Knock hexadecimal signature" Watermark="Generate or enter hexadecimal bytes" Background="#1C1C21" Foreground="#EDEDED" BorderBrush="#2E2E35" TextWrapping="Wrap"/>
                                         <Button Name="BtnGenerateKnockSignature" AutomationProperties.Name="Generate unique knock signature" Content="Generate Unique Signature" Height="44" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Background="#1F1F24" Foreground="#EDEDED" BorderBrush="#2E2E35" BorderThickness="1" CornerRadius="6"/>
                                     </StackPanel>
 
-                                    <!-- TCP details -->
                                     <StackPanel Name="PnlProfileKnockTcp" Spacing="6" IsVisible="False">
                                         <TextBlock Text="TCP KNOCK PORT" FontSize="12" FontWeight="Bold" Foreground="#9A9AA3" LetterSpacing="1"/>
                                         <TextBox Name="TxtProfileKnockTcpPort" AutomationProperties.Name="TCP knock port" Text="7777" Background="#1C1C21" Foreground="#EDEDED" BorderBrush="#2E2E35"/>
                                     </StackPanel>
 
-                                    <!-- Delay -->
                                     <TextBlock Text="DELAY BEFORE CONNECTING (SECONDS)" FontSize="12" FontWeight="Bold" Foreground="#9A9AA3" LetterSpacing="1"/>
                                     <TextBox Name="TxtProfileKnockDelay" AutomationProperties.Name="Delay before connecting in seconds" Text="2" Background="#1C1C21" Foreground="#EDEDED" BorderBrush="#2E2E35"/>
                                 </StackPanel>
                             </StackPanel>
                         </Border>
 
-                        <!-- Security & Certificates Card -->
                         <Border Background="#141417" CornerRadius="8" BorderBrush="#2E2E35" BorderThickness="1" Padding="16">
                             <StackPanel Spacing="8">
                                 <TextBlock Text="SECURITY &amp; CERTIFICATES" FontSize="12" FontWeight="Bold" Foreground="#9A9AA3" LetterSpacing="1"/>
@@ -504,7 +453,6 @@
                             </StackPanel>
                         </Border>
 
-                        <!-- Notes Card -->
                         <Border Background="#141417" CornerRadius="8" BorderBrush="#2E2E35" BorderThickness="1" Padding="16">
                             <StackPanel Spacing="6">
                                 <TextBlock Text="NOTES" FontSize="12" FontWeight="Bold" Foreground="#9A9AA3" LetterSpacing="1"/>
@@ -523,7 +471,6 @@
                 </StackPanel>
             </ScrollViewer>
 
-            <!-- Sticky Bottom Action Controls: always visible while scrolling (Issue 32) -->
             <Border Grid.Row="2" Background="#0E0E10" BorderBrush="#2E2E35" BorderThickness="0,1,0,0" Padding="0,10,0,0">
                 <Grid ColumnDefinitions="*,12,*">
                     <Button Grid.Column="0" Name="BtnBottomCancelProfile" Content="Cancel" Height="48"
@@ -536,7 +483,6 @@
             </Border>
         </Grid>
 
-        <!-- ==================== 7. SETTINGS PANEL ==================== -->
         <Grid Name="PanelSettings" RowDefinitions="Auto,*" Margin="16,52,16,16" IsVisible="False">
             <Grid Grid.Row="0" ColumnDefinitions="Auto,*" Margin="0,0,0,12">
                 <Button Grid.Column="0" Name="BtnTopCloseSettings" Content="← Back" Background="#2E2E35" Foreground="#EDEDED"
@@ -547,35 +493,12 @@
 
             <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
                 <StackPanel Margin="0,0,0,40" Spacing="16">
-                    <!-- Privacy / screen capture -->
-                    <Border Background="#141417" CornerRadius="8" BorderBrush="#2E2E35" BorderThickness="1" Padding="16">
-                        <StackPanel Spacing="10">
-                            <TextBlock Text="SCREEN PRIVACY" FontSize="12" FontWeight="Bold" Foreground="#9A9AA3" LetterSpacing="1"/>
-                            <TextBlock Text="By default RDP Vault blocks screenshots and screen recording, and shows a blank card in the Android app switcher so nobody can read your computer list over your shoulder."
-                                       FontSize="12" Foreground="#8A8A93" TextWrapping="Wrap"/>
-                            <CheckBox Name="ChkSettingsAllowScreenshots" Content="Allow screenshots and screen recording (not recommended)" Foreground="#EDEDED"/>
-                        </StackPanel>
-                    </Border>
-
-                    <!-- Biometric Hardware Card -->
-                    <Border Background="#141417" CornerRadius="8" BorderBrush="#2E2E35" BorderThickness="1" Padding="16">
-                        <StackPanel Spacing="10">
-                            <TextBlock Text="DEVICE BIOMETRICS (FINGERPRINT / FACE UNLOCK)" FontSize="12" FontWeight="Bold" Foreground="#9A9AA3" LetterSpacing="1"/>
-                            <TextBlock Name="TxtBiometricStatus" Text="Biometrics: Not enrolled" FontSize="13" Foreground="#EDEDED" TextWrapping="Wrap"/>
-                            <Button Name="BtnToggleBiometrics" Content="Enroll Biometrics" Background="#005FB8" Foreground="White"
-                                    CornerRadius="6" HorizontalAlignment="Stretch"/>
-                            <TextBlock Text="The master key is sealed inside this phone's security chip and is released only by a Class 3 fingerprint or face check. Enrolling a new fingerprint in Android cancels the seal on purpose - unlock once with your master password to rebuild it."
-                                       FontSize="12" Foreground="#8A8A93" TextWrapping="Wrap"/>
-                        </StackPanel>
-                    </Border>
-
-                    <!-- Auto-Lock Card -->
                     <Border Background="#141417" CornerRadius="8" BorderBrush="#2E2E35" BorderThickness="1" Padding="16">
                         <StackPanel Spacing="10">
                             <TextBlock Text="AUTO-LOCK" FontSize="12" FontWeight="Bold" Foreground="#9A9AA3" LetterSpacing="1"/>
-                            <TextBlock Text="Lock the vault after this much time with nobody touching the screen. This now applies while the app is open and on-screen, not only after it is minimised."
+                            <TextBlock Text="Locks the vault when nobody touches the screen for this long. This phone only: the PC has its own setting."
                                        FontSize="12" Foreground="#8A8A93" TextWrapping="Wrap"/>
-                            <ComboBox Name="CmbSettingsAutoLock" AutomationProperties.Name="Auto-lock time" HorizontalAlignment="Stretch" Background="#1C1C21" BorderBrush="#2E2E35" Foreground="#EDEDED">
+                            <ComboBox Name="CmbSettingsAutoLock" AutomationProperties.Name="Auto-lock time" AutomationProperties.HelpText="How long before the vault locks itself." ToolTip.Tip="How long the vault waits while nobody touches the phone before it locks itself." HorizontalAlignment="Stretch" Background="#1C1C21" BorderBrush="#2E2E35" Foreground="#EDEDED">
                                 <ComboBoxItem Content="1 minute (Recommended)"/>
                                 <ComboBoxItem Content="5 minutes"/>
                                 <ComboBoxItem Content="15 minutes"/>
@@ -583,18 +506,48 @@
                                 <ComboBoxItem Content="60 minutes"/>
                                 <ComboBoxItem Content="Never"/>
                             </ComboBox>
-                            <CheckBox Name="ChkSettingsLockOnBackground" Content="Also lock the instant the app leaves the screen" Foreground="#EDEDED" IsChecked="True"/>
+                            <CheckBox Name="ChkSettingsLockOnBackground" Content="Lock when I leave the app" Foreground="#EDEDED" IsChecked="True"
+                                      AutomationProperties.HelpText="Locks the vault as soon as you switch to another app or turn off the screen."
+                                      ToolTip.Tip="The vault locks the moment you switch to another app or turn off the screen."/>
                             <TextBlock Text="A running remote session never triggers auto-lock, and opening a file picker does not count as leaving."
                                        FontSize="12" Foreground="#8A8A93" TextWrapping="Wrap"/>
                         </StackPanel>
                     </Border>
 
-                    <!-- Remote Display & Resolution Defaults -->
                     <Border Background="#141417" CornerRadius="8" BorderBrush="#2E2E35" BorderThickness="1" Padding="16">
                         <StackPanel Spacing="10">
-                            <TextBlock Text="REMOTE DISPLAY &amp; RESOLUTION DEFAULTS" FontSize="12" FontWeight="Bold" Foreground="#9A9AA3" LetterSpacing="1"/>
-                            <TextBlock Text="Default Display Resolution" FontSize="13" Foreground="#9A9AA3"/>
-                            <ComboBox Name="CmbSettingsResolution" AutomationProperties.Name="Default display resolution" HorizontalAlignment="Stretch" Background="#1C1C21" BorderBrush="#2E2E35" Foreground="#EDEDED">
+                            <TextBlock Text="FINGERPRINT / FACE UNLOCK" FontSize="12" FontWeight="Bold" Foreground="#9A9AA3" LetterSpacing="1"/>
+                            <TextBlock Name="TxtBiometricStatus" Text="Biometrics: Not enrolled" FontSize="13" Foreground="#EDEDED" TextWrapping="Wrap"/>
+                            <Button Name="BtnToggleBiometrics" Content="Enroll Biometrics" Background="#005FB8" Foreground="White"
+                                    CornerRadius="6" HorizontalAlignment="Stretch"
+                                    AutomationProperties.HelpText="Turns fingerprint or face unlock on or off on this phone."
+                                    ToolTip.Tip="Open the vault with your fingerprint or face instead of typing the master password. Your password keeps working too."/>
+                            <TextBlock Text="The key stays in this phone's security chip. Adding a new fingerprint in Android turns this off on purpose: unlock once with your password to turn it back on."
+                                       FontSize="12" Foreground="#8A8A93" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Background="#141417" CornerRadius="8" BorderBrush="#2E2E35" BorderThickness="1" Padding="16">
+                        <StackPanel Spacing="10">
+                            <TextBlock Text="CONNECTIONS" FontSize="12" FontWeight="Bold" Foreground="#9A9AA3" LetterSpacing="1"/>
+                            <CheckBox Name="ChkSettingsVerifyCert" Content="Ask me to verify remote certificates" Foreground="#EDEDED" IsChecked="False"
+                                      AutomationProperties.HelpText="Ask before trusting a PC the first time and warn if its certificate changes."
+                                      ToolTip.Tip="On: the first time you connect to a PC you are asked to trust it, and you are warned if it ever changes. Off: no pop-ups."/>
+                            <TextBlock Text="Off: connections open without certificate pop-ups. On: the first connection to a PC asks you to trust it, and a changed certificate warns you. Each connection can override this."
+                                       FontSize="12" Foreground="#8A8A93" TextWrapping="Wrap"/>
+                            <CheckBox Name="ChkSettingsPreflight" Content="Check PC is awake first" Foreground="#EDEDED" IsChecked="True"
+                                      AutomationProperties.HelpText="A one-second check that tells you at once when the PC is asleep or off."
+                                      ToolTip.Tip="Before connecting, RDP Vault quickly checks the PC answers, so you hear at once if it is asleep or off instead of waiting."/>
+                            <TextBlock Text="A one-second check that tells you at once when the PC is asleep or off, instead of waiting for the connection to time out."
+                                       FontSize="12" Foreground="#8A8A93" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Background="#141417" CornerRadius="8" BorderBrush="#2E2E35" BorderThickness="1" Padding="16">
+                        <StackPanel Spacing="10">
+                            <TextBlock Text="DISPLAY" FontSize="12" FontWeight="Bold" Foreground="#9A9AA3" LetterSpacing="1"/>
+                            <TextBlock Text="Screen size" FontSize="13" Foreground="#9A9AA3"/>
+                            <ComboBox Name="CmbSettingsResolution" AutomationProperties.Name="Screen size" AutomationProperties.HelpText="Size of the remote desktop for connections that use the default." ToolTip.Tip="How big the remote desktop is. Bigger shows more, but everything looks smaller." HorizontalAlignment="Stretch" Background="#1C1C21" BorderBrush="#2E2E35" Foreground="#EDEDED">
                                 <ComboBoxItem Content="1920 x 1080 (1080p Full HD) [Recommended]"/>
                                 <ComboBoxItem Content="2560 x 1440 (2K QHD)"/>
                                 <ComboBoxItem Content="3840 x 2160 (4K Ultra HD)"/>
@@ -603,23 +556,28 @@
                                 <ComboBoxItem Content="Match Phone Screen"/>
                             </ComboBox>
                             <TextBlock Name="TxtSettingsMatchScreenWarning"
-                                       Text="⚠ Will reconfigure Windows desktop geometry and may rearrange desktop icons"
+                                       Text="⚠ May move the desktop icons on your PC"
                                        Foreground="#FFC107" FontSize="12" TextWrapping="Wrap" IsVisible="False"/>
 
-                            <CheckBox Name="ChkSettingsAllowClipboard" Content="Allow Remote Clipboard Access by Default (disabled for security)" Foreground="#EDEDED" IsChecked="False"/>
+                            <CheckBox Name="ChkSettingsAllowClipboard" Content="Share clipboard (default: off)" Foreground="#EDEDED" IsChecked="False"
+                                      AutomationProperties.HelpText="Copy and paste between the phone and the remote PC."
+                                      ToolTip.Tip="Lets you copy on the phone and paste on the remote PC, and back. Leave it off unless you trust the PC."/>
 
-                            <CheckBox Name="ChkSettingsPreserveNative" Content="Keep native size by default (never squash or distort - scroll to view)" Foreground="#EDEDED" IsChecked="True"/>
+                            <CheckBox Name="ChkSettingsPreserveNative" Content="Keep sharp (scroll instead of shrink)" Foreground="#EDEDED" IsChecked="True"
+                                      AutomationProperties.HelpText="Shows the remote desktop at full size; you scroll to see all of it."
+                                      ToolTip.Tip="Shows the remote PC at its real size so text stays sharp. You scroll around to see all of it instead of shrinking it to fit."/>
                             <TextBlock Name="TxtSettingsPreserveNativeHint" Text=""
                                        FontSize="12" Foreground="#2FBF71" TextWrapping="Wrap"/>
                         </StackPanel>
                     </Border>
 
-                    <!-- App Updates Card -->
                     <Border Background="#141417" CornerRadius="8" BorderBrush="#2E2E35" BorderThickness="1" Padding="16">
                         <StackPanel Spacing="10">
                             <TextBlock Text="APP UPDATES" FontSize="12" FontWeight="Bold" Foreground="#9A9AA3" LetterSpacing="1"/>
                             <TextBlock Name="TxtSettingsAppVersion" Text="" FontSize="13" Foreground="#EDEDED" TextWrapping="Wrap"/>
-                            <CheckBox Name="ChkSettingsAutoUpdate" Content="Check for updates automatically (once a day, only contacts github.com)" Foreground="#EDEDED" IsChecked="True"/>
+                            <CheckBox Name="ChkSettingsAutoUpdate" Content="Check for updates daily" Foreground="#EDEDED" IsChecked="True"
+                                      AutomationProperties.HelpText="Once a day, only contacts github.com, sends nothing about you."
+                                      ToolTip.Tip="Once a day RDP Vault asks github.com whether a newer version exists. Nothing about you or your vault is sent."/>
                             <Grid ColumnDefinitions="*,10,*">
                                 <Button Grid.Column="0" Name="BtnSettingsCheckUpdates" Content="Check now" Background="#005FB8" Foreground="White"
                                         CornerRadius="6" HorizontalAlignment="Stretch" FontSize="13"/>
@@ -630,56 +588,67 @@
                         </StackPanel>
                     </Border>
 
-                    <!-- Vault Backup & File Transfer Card -->
                     <Border Background="#141417" CornerRadius="8" BorderBrush="#2E2E35" BorderThickness="1" Padding="16">
                         <StackPanel Spacing="10">
-                            <TextBlock Text="VAULT BACKUP &amp; FILE TRANSFER" FontSize="12" FontWeight="Bold" Foreground="#9A9AA3" LetterSpacing="1"/>
+                            <TextBlock Text="BACKUP" FontSize="12" FontWeight="Bold" Foreground="#9A9AA3" LetterSpacing="1"/>
                             <TextBlock Text="Your vault lives inside this app only. Uninstalling RDP Vault or resetting the phone destroys it. The backup file is the same encrypted vault - it is useless to anyone without your master password."
                                        FontSize="12" Foreground="#8A8A93" TextWrapping="Wrap"/>
                             <Button Name="BtnShareVault" Content="📤 Share backup (Quick Share, Drive, email...)" Background="#005FB8" Foreground="White"
-                                    CornerRadius="6" HorizontalAlignment="Stretch" FontWeight="SemiBold" FontSize="13"/>
-                            <Grid ColumnDefinitions="*,10,*">
-                                <Button Grid.Column="0" Name="BtnExportVault" Content="💾 Save to file" Background="#2E2E35" Foreground="#EDEDED"
-                                        CornerRadius="6" HorizontalAlignment="Stretch" FontSize="13"/>
-                                <Button Grid.Column="2" Name="BtnImportVault" Content="📥 Restore backup" Background="#2E2E35" Foreground="#EDEDED"
-                                        CornerRadius="6" HorizontalAlignment="Stretch" FontSize="13"/>
-                            </Grid>
+                                    CornerRadius="6" HorizontalAlignment="Stretch" FontWeight="SemiBold" FontSize="13"
+                                    AutomationProperties.HelpText="Sends an encrypted copy of the vault with Quick Share, Drive or email."
+                                    ToolTip.Tip="Sends a locked copy of your vault to another app, like Quick Share, Google Drive or email. It opens only with your master password."/>
+                            <Button Name="BtnExportVault" Content="💾 Save to file" Background="#2E2E35" Foreground="#EDEDED"
+                                    CornerRadius="6" HorizontalAlignment="Stretch" FontSize="13"
+                                    AutomationProperties.HelpText="Saves an encrypted copy of the vault to a file you choose."
+                                    ToolTip.Tip="Saves a locked copy of your vault as a file, for example in Downloads or on Google Drive."/>
                             <TextBlock Name="TxtVaultBackupStatus" Text="" FontSize="13" Foreground="#2FBF71" HorizontalAlignment="Center" IsVisible="False" TextWrapping="Wrap" TextAlignment="Center"/>
                         </StackPanel>
                     </Border>
 
-                    <!-- Recovery Code Card -->
                     <Border Background="#141417" CornerRadius="8" BorderBrush="#2E2E35" BorderThickness="1" Padding="16">
                         <StackPanel Spacing="10">
-                            <TextBlock Text="EMERGENCY RECOVERY CODE" FontSize="12" FontWeight="Bold" Foreground="#9A9AA3" LetterSpacing="1"/>
-                            <TextBlock Text="Your recovery code is sealed inside the vault and cannot be read back. If you lost it, generate a fresh one - the old code stops working immediately."
+                            <TextBlock Text="SCREEN PRIVACY" FontSize="12" FontWeight="Bold" Foreground="#9A9AA3" LetterSpacing="1"/>
+                            <TextBlock Text="RDP Vault blocks screenshots and screen recording and shows a blank card in recent apps, so nobody can read your computer list."
                                        FontSize="12" Foreground="#8A8A93" TextWrapping="Wrap"/>
-                            <Button Name="BtnRegenerateRecoveryCode" Content="Generate Fresh Recovery Code" Background="#2E2E35" Foreground="#EDEDED"
-                                    CornerRadius="6" HorizontalAlignment="Stretch"/>
+                            <CheckBox Name="ChkSettingsAllowScreenshots" Content="Allow screenshots (not recommended)" Foreground="#EDEDED"
+                                      AutomationProperties.HelpText="Lets screenshots and screen recording capture RDP Vault."
+                                      ToolTip.Tip="Normally RDP Vault hides its screen from screenshots, recordings and the recent-apps view so nobody can see your computers. Turn this on only if you need a screenshot."/>
                         </StackPanel>
                     </Border>
 
-                    <!-- Change Master Password Card -->
-                    <Border Background="#141417" CornerRadius="8" BorderBrush="#2E2E35" BorderThickness="1" Padding="16">
+                    <Border Background="#1A0A0A" CornerRadius="8" BorderBrush="#4A1A1A" BorderThickness="1" Padding="16">
                         <StackPanel Spacing="10">
-                            <TextBlock Text="CHANGE MASTER PASSWORD" FontSize="12" FontWeight="Bold" Foreground="#9A9AA3" LetterSpacing="1"/>
-                            <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock Text="DANGER ZONE" FontSize="12" FontWeight="Bold" Foreground="#E86060" LetterSpacing="1"/>
+                            <TextBlock Text="These change or replace your vault. Each one asks you to confirm first."
+                                       FontSize="12" Foreground="#9A9AA3" TextWrapping="Wrap"/>
+                            <TextBlock Text="Restore backup" FontSize="13" FontWeight="Bold" Foreground="#EDEDED"/>
+                            <TextBlock Text="Replaces everything in this vault with a backup file. What is in the vault now is lost."
+                                       FontSize="12" Foreground="#9A9AA3" TextWrapping="Wrap"/>
+                            <Button Name="BtnImportVault" Content="📥 Restore backup" Background="#2E2E35" Foreground="#EDEDED"
+                                    CornerRadius="6" HorizontalAlignment="Stretch" FontSize="13"
+                                    AutomationProperties.HelpText="Replaces the current vault with a backup file."
+                                    ToolTip.Tip="Opens a backup file and puts it in place of the vault you have now. Everything currently in the vault is replaced."/>
+                            <Border Height="1" Background="#4A1A1A" Margin="0,6"/>
+                            <TextBlock Text="New Recovery Code" FontSize="13" FontWeight="Bold" Foreground="#EDEDED" LetterSpacing="1"/>
+                            <TextBlock Text="Your recovery code is sealed inside the vault and cannot be read back. If you lost it, generate a fresh one - the old code stops working immediately."
+                                       FontSize="12" Foreground="#8A8A93" TextWrapping="Wrap"/>
+                            <Button Name="BtnRegenerateRecoveryCode" Content="Make a new Recovery Code" Background="#2E2E35" Foreground="#EDEDED"
+                                    CornerRadius="6" HorizontalAlignment="Stretch"
+                                    AutomationProperties.HelpText="Creates a new Recovery Code. The old code stops working."
+                                    ToolTip.Tip="The Recovery Code is a spare key you write on paper in case you forget your password. A new one replaces the old one, which stops working at once."/>
+                            <Border Height="1" Background="#4A1A1A" Margin="0,6"/>
+                            <TextBlock Text="Change master password" FontSize="13" FontWeight="Bold" Foreground="#EDEDED" LetterSpacing="1"/>
+                            <Grid ColumnDefinitions="*">
                                 <TextBox Grid.Column="0" Name="TxtSettingsCurrentPass" AutomationProperties.Name="Current master password" PasswordChar="●" Watermark="Current master password..."
                                          Background="#1C1C21" Foreground="#EDEDED" BorderBrush="#2E2E35"/>
-                                <Button Grid.Column="1" Name="BtnToggleSettingsCurrentPass" Content="👁" Background="#1C1C21" Foreground="#9A9AA3"
-                                         BorderBrush="#2E2E35" MinWidth="48" Margin="6,0,0,0"/>
                             </Grid>
-                            <Grid ColumnDefinitions="*,Auto">
+                            <Grid ColumnDefinitions="*">
                                 <TextBox Grid.Column="0" Name="TxtSettingsNewPass" AutomationProperties.Name="New master password" PasswordChar="●" Watermark="New master password (min 10 chars)..."
                                          Background="#1C1C21" Foreground="#EDEDED" BorderBrush="#2E2E35"/>
-                                <Button Grid.Column="1" Name="BtnToggleSettingsNewPass" Content="👁" Background="#1C1C21" Foreground="#9A9AA3"
-                                         BorderBrush="#2E2E35" MinWidth="48" Margin="6,0,0,0"/>
                             </Grid>
-                            <Grid ColumnDefinitions="*,Auto">
+                            <Grid ColumnDefinitions="*">
                                 <TextBox Grid.Column="0" Name="TxtSettingsConfirmPass" AutomationProperties.Name="Confirm new master password" PasswordChar="●" Watermark="Confirm new master password..."
                                          Background="#1C1C21" Foreground="#EDEDED" BorderBrush="#2E2E35"/>
-                                <Button Grid.Column="1" Name="BtnToggleSettingsConfirmPass" Content="👁" Background="#1C1C21" Foreground="#9A9AA3"
-                                         BorderBrush="#2E2E35" MinWidth="48" Margin="6,0,0,0"/>
                             </Grid>
 
                             <TextBlock Text="Changing the master password also issues a brand new recovery code. Your old recovery code stops working."
@@ -687,8 +656,10 @@
 
                             <TextBlock Name="TxtChangePasswordError" Foreground="#FF6B6B" FontSize="13" HorizontalAlignment="Center" IsVisible="False" TextWrapping="Wrap" TextAlignment="Center"/>
 
-                            <Button Name="BtnChangeMasterPassword" Content="Update Master Password" Background="#2E2E35" Foreground="#EDEDED"
-                                    CornerRadius="6" HorizontalAlignment="Stretch"/>
+                            <Button Name="BtnChangeMasterPassword" Content="Change password" Background="#2E2E35" Foreground="#EDEDED"
+                                    CornerRadius="6" HorizontalAlignment="Stretch"
+                                    AutomationProperties.HelpText="Changes the master password and issues a new Recovery Code."
+                                    ToolTip.Tip="Sets a new master password. You also get a new Recovery Code, and the old one stops working."/>
 
                             <StackPanel Name="PnlChangePassProgress" Spacing="6" Margin="0,4,0,0" IsVisible="False">
                                 <ProgressBar IsIndeterminate="True" Height="4" Foreground="#005FB8" Background="#1C1C21"/>
@@ -697,27 +668,11 @@
                         </StackPanel>
                     </Border>
 
-                    <!-- General Connection & Security Defaults Card -->
-                    <Border Background="#141417" CornerRadius="8" BorderBrush="#2E2E35" BorderThickness="1" Padding="16">
-                        <StackPanel Spacing="10">
-                            <TextBlock Text="CONNECTION &amp; SECURITY DEFAULTS" FontSize="12" FontWeight="Bold" Foreground="#9A9AA3" LetterSpacing="1"/>
-                            <CheckBox Name="ChkSettingsVerifyCert" Content="Ask me to verify remote certificates" Foreground="#EDEDED" IsChecked="False"/>
-                            <TextBlock Text="Off: connections open without certificate pop-ups. On: the first connection to a PC asks you to trust it, and a changed certificate warns you. Each connection can override this."
-                                       FontSize="12" Foreground="#8A8A93" TextWrapping="Wrap"/>
-                            <CheckBox Name="ChkSettingsPreflight" Content="Check the PC is awake before connecting" Foreground="#EDEDED" IsChecked="True"/>
-                            <TextBlock Text="A one-second check that tells you at once when the PC is asleep or off, instead of waiting for the connection to time out."
-                                       FontSize="12" Foreground="#8A8A93" TextWrapping="Wrap"/>
-                        </StackPanel>
-                    </Border>
-
                     <TextBlock Name="TxtSettingsVersion" Text="" FontSize="12" Foreground="#8A8A93" HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center"/>
                 </StackPanel>
             </ScrollViewer>
         </Grid>
 
-        <!-- ==================== 8. MODALS & OVERLAYS ==================== -->
-
-        <!-- Tactical Launch & WOL Progress Overlay -->
         <Border Name="OverlayLaunch" Background="#E00A0A0C" IsVisible="False" ZIndex="200">
             <ScrollViewer MaxHeight="540" HorizontalScrollBarVisibility="Disabled" VerticalAlignment="Center" HorizontalAlignment="Center">
                 <Border Background="#141417" BorderBrush="#2E2E35" BorderThickness="1" CornerRadius="8"
@@ -744,7 +699,6 @@
                             </Grid>
                         </Border>
 
-                        <!-- Host unreachable pre-flight result (suggestion 10) -->
                         <Border Name="CardLaunchUnreachable" Background="#2A1212" BorderBrush="#7A2A2A" BorderThickness="1" CornerRadius="4" Padding="12,10" IsVisible="False">
                             <StackPanel Spacing="8">
                                 <TextBlock Name="TxtLaunchUnreachableTitle" Text="HOST NOT RESPONDING" FontSize="12" FontWeight="Bold" Foreground="#FF8A8A" LetterSpacing="1" TextWrapping="Wrap"/>
@@ -760,7 +714,6 @@
                             </StackPanel>
                         </Border>
 
-                        <!-- Auto-Type / Credential notice -->
                         <Border Name="CardLaunchPasswordTip" Background="#18181D" BorderBrush="#2E2E35" BorderThickness="1" CornerRadius="4" Padding="10,8" IsVisible="False">
                             <StackPanel Spacing="2">
                                 <TextBlock Name="TxtLaunchPasswordTipTitle" Text="ZERO-CLIPBOARD SIGN-IN" FontSize="12" FontWeight="Bold" Foreground="#8AB4F8" TextWrapping="Wrap"/>
@@ -768,7 +721,6 @@
                             </StackPanel>
                         </Border>
 
-                        <!-- Screen Scroll & Pan Guidance (suppressed for minimal clean launch) -->
                         <Border Name="CardLaunchPanTip" Background="#141417" BorderBrush="#24242A" BorderThickness="1" CornerRadius="4" Padding="10,8" IsVisible="False">
                             <Grid ColumnDefinitions="Auto,*">
                                 <TextBlock Text="💡 " FontSize="13" VerticalAlignment="Top"/>
@@ -796,7 +748,6 @@
             </ScrollViewer>
         </Border>
 
-        <!-- Delete Confirmation Modal Overlay -->
         <Border Name="OverlayConfirmDelete" Background="#E00A0A0C" IsVisible="False" ZIndex="250">
             <ScrollViewer MaxHeight="540" HorizontalScrollBarVisibility="Disabled" VerticalAlignment="Center" HorizontalAlignment="Center">
                 <Border Background="#141417" BorderBrush="#2E2E35" BorderThickness="1" CornerRadius="8"
@@ -816,7 +767,6 @@
             </ScrollViewer>
         </Border>
 
-        <!-- Discard Changes Confirmation Modal Overlay -->
         <Border Name="OverlayConfirmDiscardProfile" Background="#E00A0A0C" IsVisible="False" ZIndex="250">
             <ScrollViewer MaxHeight="540" HorizontalScrollBarVisibility="Disabled" VerticalAlignment="Center" HorizontalAlignment="Center">
                 <Border Background="#141417" BorderBrush="#2E2E35" BorderThickness="1" CornerRadius="8"
@@ -836,7 +786,6 @@
             </ScrollViewer>
         </Border>
 
-        <!-- Password Verification Modal for Testing Backup Before Restore (Issue 3) -->
         <Border Name="OverlayVerifyBackupPassword" Background="#E00A0A0C" IsVisible="False" ZIndex="250">
             <ScrollViewer MaxHeight="540" HorizontalScrollBarVisibility="Disabled" VerticalAlignment="Center" HorizontalAlignment="Center">
                 <Border Background="#141417" BorderBrush="#2E2E35" BorderThickness="1" CornerRadius="8"
@@ -845,11 +794,9 @@
                         <TextBlock Text="Verify Backup Password" FontSize="18" FontWeight="Bold" Foreground="#FFFFFF" TextWrapping="Wrap"/>
                         <TextBlock Text="Enter the master password for this backup file to test-open and verify its contents before restoring."
                                    FontSize="13" Foreground="#EDEDED" TextWrapping="Wrap"/>
-                        <Grid ColumnDefinitions="*,Auto">
+                        <Grid ColumnDefinitions="*">
                             <TextBox Grid.Column="0" Name="TxtVerifyBackupPass" AutomationProperties.Name="Backup master password" PasswordChar="●" Watermark="Backup master password..."
                                      Background="#1C1C21" Foreground="#EDEDED" BorderBrush="#2E2E35"/>
-                            <Button Grid.Column="1" Name="BtnToggleVerifyBackupPass" Content="👁" Background="#1C1C21" Foreground="#9A9AA3"
-                                    BorderBrush="#2E2E35" MinWidth="48" Margin="6,0,0,0"/>
                         </Grid>
                         <TextBlock Name="TxtVerifyBackupPassError" Foreground="#FF6B6B" FontSize="13" IsVisible="False" TextWrapping="Wrap"/>
                         <Grid ColumnDefinitions="*,10,*">
@@ -863,7 +810,6 @@
             </ScrollViewer>
         </Border>
 
-        <!-- Update details / What's new overlay -->
         <Border Name="OverlayUpdate" Background="#E00A0A0C" IsVisible="False" ZIndex="250">
             <ScrollViewer MaxHeight="600" HorizontalScrollBarVisibility="Disabled" VerticalAlignment="Center" HorizontalAlignment="Center">
                 <Border Background="#141417" BorderBrush="#1F4A7A" BorderThickness="1" CornerRadius="8"
@@ -898,7 +844,6 @@
             </ScrollViewer>
         </Border>
 
-        <!-- Restore Vault Backup Confirmation Modal Overlay -->
         <Border Name="OverlayConfirmRestoreVault" Background="#E00A0A0C" IsVisible="False" ZIndex="250">
             <ScrollViewer MaxHeight="540" HorizontalScrollBarVisibility="Disabled" VerticalAlignment="Center" HorizontalAlignment="Center">
                 <Border Background="#141417" BorderBrush="#B80000" BorderThickness="1" CornerRadius="8"
@@ -918,7 +863,6 @@
             </ScrollViewer>
         </Border>
 
-        <!-- Password Verification Modal for Generating Fresh Recovery Code -->
         <Border Name="OverlayPromptPasswordForRecovery" Background="#E00A0A0C" IsVisible="False" ZIndex="250">
             <ScrollViewer MaxHeight="540" HorizontalScrollBarVisibility="Disabled" VerticalAlignment="Center" HorizontalAlignment="Center">
                 <Border Background="#141417" BorderBrush="#2E2E35" BorderThickness="1" CornerRadius="8"
@@ -934,8 +878,6 @@
                         <Grid ColumnDefinitions="*,Auto">
                             <TextBox Grid.Column="0" Name="TxtVerifyPassForRecovery" AutomationProperties.Name="Master password" PasswordChar="●" Watermark="Master password..."
                                      Background="#1C1C21" Foreground="#EDEDED" BorderBrush="#2E2E35"/>
-                            <Button Grid.Column="1" Name="BtnToggleVerifyRecoveryPass" Content="👁" Background="#1C1C21" Foreground="#9A9AA3"
-                                    BorderBrush="#2E2E35" MinWidth="48" Margin="6,0,0,0"/>
                         </Grid>
                         <TextBlock Name="TxtVerifyPassForRecoveryError" Foreground="#FF6B6B" FontSize="13" IsVisible="False" TextWrapping="Wrap"/>
                         <Grid ColumnDefinitions="*,10,*">
@@ -949,7 +891,6 @@
             </ScrollViewer>
         </Border>
 
-        <!-- End Session confirmation -->
         <Border Name="OverlayEndSession" Background="#E00A0A0C" IsVisible="False" ZIndex="260">
             <ScrollViewer MaxHeight="540" HorizontalScrollBarVisibility="Disabled" VerticalAlignment="Center" HorizontalAlignment="Center">
                 <Border Background="#141417" BorderBrush="#2E2E35" BorderThickness="1" CornerRadius="8"
@@ -971,7 +912,6 @@
             </ScrollViewer>
         </Border>
 
-        <!-- Switching to another computer while a session is running -->
         <Border Name="OverlayConfirmSwitchSession" Background="#E00A0A0C" IsVisible="False" ZIndex="260">
             <ScrollViewer MaxHeight="540" HorizontalScrollBarVisibility="Disabled" VerticalAlignment="Center" HorizontalAlignment="Center">
                 <Border Background="#141417" BorderBrush="#2E2E35" BorderThickness="1" CornerRadius="8"
@@ -990,7 +930,6 @@
             </ScrollViewer>
         </Border>
 
-        <!-- Biometric seal repair (Finding 3): explicit consent, never silent -->
         <Border Name="OverlayRepairBiometrics" Background="#E00A0A0C" IsVisible="False" ZIndex="260">
             <ScrollViewer MaxHeight="540" HorizontalScrollBarVisibility="Disabled" VerticalAlignment="Center" HorizontalAlignment="Center">
                 <Border Background="#141417" BorderBrush="#2E2E35" BorderThickness="1" CornerRadius="8"

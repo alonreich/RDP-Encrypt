@@ -1,18 +1,27 @@
 ﻿using System;
 using System.IO;
 using System.Threading.Tasks;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
+using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 
 namespace RDPVault;
 
 public partial class SettingsWindow : Window
 {
+    private static readonly int[] LockChoices = { 1, 5, 15, 30, 60, 120, 240, 0 };
+    private static readonly string[] ResolutionChoices = { "1920x1080", "2560x1440", "3840x2160", "1440x900", "1280x720" };
+    private static int? _lastTab;
+    private static Size? _lastSize;
+
     private string _initialState = "";
     private bool _allowClose;
+    private int? _customLockMinutes;
+    private string? _customResolution;
 
     public SettingsWindow()
     {
@@ -24,52 +33,173 @@ public partial class SettingsWindow : Window
         AddHandler(InputElement.KeyDownEvent, (_, _) => SessionManager.Current.Touch(),
                    RoutingStrategies.Tunnel, handledEventsToo: true);
 
-        var settings = SessionManager.Current.Payload?.Settings;
-        var policy = SessionManager.Current.File?.Policy ?? new VaultPolicy();
-
-        if (settings != null)
+        if (_lastSize is { } size)
         {
-            TxtLockMinutes.Text = settings.LockMinutes.ToString();
-            ChkKillSessions.IsChecked = settings.KillSessionsOnUsbRemoval;
-            ChkDeepSweep.IsChecked = settings.DeepSweep;
-            ChkWarnBitLocker.IsChecked = settings.WarnIfDriveNotEncrypted;
-            CmbSweepScope.SelectedIndex = settings.SweepScope == SweepScope.Everything ? 1 : 0;
-            ChkSuppressCertWarnings.IsChecked = settings.SuppressCertWarnings;
-            ChkDefaultFullScreen.IsChecked = settings.DefaultFullScreen;
-            ChkDefaultMultiMon.IsChecked = settings.DefaultUseMultiMon;
-            ChkDefaultAllowClipboard.IsChecked = settings.DefaultAllowClipboard;
-            ChkAutoUpdate.IsChecked = settings.CheckForUpdatesAutomatically;
-            ChkSuppressRdpFileWarning.IsChecked = settings.SuppressRdpFileWarning;
-            CmbAfterConnect.SelectedIndex = Math.Clamp((int)settings.AfterConnect, 0, 2);
+            Width = Math.Max(MinWidth, size.Width);
+            Height = Math.Max(MinHeight, size.Height);
         }
-        UpdateRdpWarningUI();
+        if (_lastTab is { } tab) TabSettings.SelectedIndex = Math.Clamp(tab, 0, TabSettings.ItemCount - 1);
+
+        var settings = SessionManager.Current.Payload?.Settings ?? new VaultSettings();
+        var policy = SessionManager.Current.File?.Policy ?? new VaultPolicy();
+        LoadControls(settings, policy);
+
+        bool portable = !AppPaths.IsInstalledRuntime;
+        ChkKillSessions.IsEnabled = portable;
+        TxtKillSessionsNote.IsVisible = !portable;
 
         string commit = string.IsNullOrEmpty(AppVersion.CurrentCommit) ? "" : $", build {AppVersion.CurrentCommit}";
-        TxtAppVersion.Text = $"You have RDP Vault {AppVersion.Current}{commit} ({(AppPaths.IsInstalledRuntime ? "installed copy" : "portable copy")}).";
+        TxtAppVersion.Text = $"You have RDP Vault {AppVersion.Current}{commit} ({(portable ? "portable copy" : "installed copy")}).";
         ShowUpdateStatus();
-
-        ChkSelfDestruct.IsChecked = policy.SelfDestructEnabled;
-        TxtSelfDestructAttempts.Text = policy.MaxAttempts.ToString();
-        TxtSelfDestructWindow.Text = policy.WindowMinutes.ToString();
+        UpdateRdpWarningUI();
 
         CmbSweepScope.SelectionChanged += (_, _) => UpdateScopeHint();
-        UpdateScopeHint();
+        ChkDefaultFullScreen.IsCheckedChanged += (_, _) => UpdateDisplayDependencies();
+        NumSelfDestructAttempts.ValueChanged += (_, _) => TxtSelfDestructError.IsVisible = false;
+        NumSelfDestructWindow.ValueChanged += (_, _) => TxtSelfDestructError.IsVisible = false;
+
         UpdateHelloUI();
         UpdateRecoveryUI();
-        UpdateSelfDestructNote();
 
         _ = CheckBitLockerAsync();
     }
 
+    private void LoadControls(VaultSettings settings, VaultPolicy policy)
+    {
+        SelectLockMinutes(settings.LockMinutes);
+        ChkKillSessions.IsChecked = settings.KillSessionsOnUsbRemoval;
+        ChkDeepSweep.IsChecked = settings.DeepSweep;
+        ChkWarnBitLocker.IsChecked = settings.WarnIfDriveNotEncrypted;
+        CmbSweepScope.SelectedIndex = settings.SweepScope == SweepScope.Everything ? 1 : 0;
+        ChkSuppressCertWarnings.IsChecked = settings.SuppressCertWarnings;
+        ChkDefaultFullScreen.IsChecked = settings.DefaultFullScreen;
+        ChkDefaultMultiMon.IsChecked = settings.DefaultUseMultiMon;
+        SelectResolution(settings.DefaultResolution);
+        ChkDefaultSmartSizing.IsChecked = settings.DefaultSmartSizing;
+        ChkDefaultAllowClipboard.IsChecked = settings.DefaultAllowClipboard;
+        ChkAutoUpdate.IsChecked = settings.CheckForUpdatesAutomatically;
+        CmbAfterConnect.SelectedIndex = Math.Clamp((int)settings.AfterConnect, 0, 2);
+
+        ChkSelfDestruct.IsChecked = policy.SelfDestructEnabled;
+        NumSelfDestructAttempts.Value = policy.MaxAttempts;
+        NumSelfDestructWindow.Value = policy.WindowMinutes;
+        TxtSelfDestructError.IsVisible = false;
+
+        UpdateScopeHint();
+        UpdateDisplayDependencies();
+        UpdateSelfDestructNote();
+    }
+
+    private void SelectLockMinutes(int minutes)
+    {
+        while (CmbLockMinutes.ItemCount > LockChoices.Length)
+            CmbLockMinutes.Items.RemoveAt(CmbLockMinutes.ItemCount - 1);
+        _customLockMinutes = null;
+        int index = Array.IndexOf(LockChoices, Math.Max(0, minutes));
+        if (index < 0)
+        {
+            _customLockMinutes = minutes;
+            CmbLockMinutes.Items.Add(new ComboBoxItem { Content = $"Custom ({minutes} minutes)" });
+            index = LockChoices.Length;
+        }
+        CmbLockMinutes.SelectedIndex = index;
+    }
+
+    private int SelectedLockMinutes() =>
+        CmbLockMinutes.SelectedIndex >= 0 && CmbLockMinutes.SelectedIndex < LockChoices.Length
+            ? LockChoices[CmbLockMinutes.SelectedIndex]
+            : _customLockMinutes ?? 60;
+
+    private void SelectResolution(string? preset)
+    {
+        while (CmbDefaultResolution.ItemCount > ResolutionChoices.Length)
+            CmbDefaultResolution.Items.RemoveAt(CmbDefaultResolution.ItemCount - 1);
+        _customResolution = null;
+        string value = string.IsNullOrWhiteSpace(preset) ? "1920x1080" : preset.Trim();
+        int index = Array.FindIndex(ResolutionChoices, r => string.Equals(r, value, StringComparison.OrdinalIgnoreCase));
+        if (index < 0)
+        {
+            _customResolution = value;
+            bool device = value.Equals("Device", StringComparison.OrdinalIgnoreCase) ||
+                          value.Equals("Match Device", StringComparison.OrdinalIgnoreCase);
+            CmbDefaultResolution.Items.Add(new ComboBoxItem { Content = device ? "Phone screen size (set on Android)" : $"{value} (set elsewhere)" });
+            index = ResolutionChoices.Length;
+        }
+        CmbDefaultResolution.SelectedIndex = index;
+    }
+
+    private string SelectedResolution() =>
+        CmbDefaultResolution.SelectedIndex >= 0 && CmbDefaultResolution.SelectedIndex < ResolutionChoices.Length
+            ? ResolutionChoices[CmbDefaultResolution.SelectedIndex]
+            : _customResolution ?? "1920x1080";
+
+    private void UpdateDisplayDependencies()
+    {
+        CmbDefaultResolution.IsEnabled = ChkDefaultFullScreen.IsChecked != true;
+    }
 
     private string CaptureState() => string.Join("\u001f", new object?[]
     {
-        TxtLockMinutes.Text, ChkKillSessions.IsChecked, ChkDeepSweep.IsChecked, ChkWarnBitLocker.IsChecked,
+        SelectedLockMinutes(), ChkKillSessions.IsChecked, ChkDeepSweep.IsChecked, ChkWarnBitLocker.IsChecked,
         CmbSweepScope.SelectedIndex, ChkSuppressCertWarnings.IsChecked, ChkDefaultFullScreen.IsChecked,
-        ChkDefaultMultiMon.IsChecked, ChkDefaultAllowClipboard.IsChecked, ChkSelfDestruct.IsChecked,
-        TxtSelfDestructAttempts.Text, TxtSelfDestructWindow.Text, ChkAutoUpdate.IsChecked,
-        ChkSuppressRdpFileWarning.IsChecked, CmbAfterConnect.SelectedIndex
+        ChkDefaultMultiMon.IsChecked, SelectedResolution(), ChkDefaultSmartSizing.IsChecked,
+        ChkDefaultAllowClipboard.IsChecked, ChkSelfDestruct.IsChecked,
+        NumSelfDestructAttempts.Value, NumSelfDestructWindow.Value, ChkAutoUpdate.IsChecked, CmbAfterConnect.SelectedIndex
     });
+
+    private async void BtnRestoreDefaults_Click(object? sender, RoutedEventArgs e)
+    {
+        bool go = await Dialogs.ConfirmAsync(this, "Restore default settings?",
+            "Every option on these tabs goes back to how RDP Vault ships. Nothing is stored until you press Save. " +
+            "Your password, Recovery Code, Windows Hello and the Windows warning switch are not changed.",
+            confirmText: "Restore defaults");
+        if (!go) return;
+        var defaults = new VaultSettings { DefaultAllowClipboard = false };
+        LoadControls(defaults, new VaultPolicy());
+    }
+
+    private async void BtnBackupVault_Click(object? sender, RoutedEventArgs e)
+    {
+        SessionManager.Current.Touch();
+        BtnBackupVault.IsEnabled = false;
+        try
+        {
+            var target = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+            {
+                Title = "Back up the vault",
+                SuggestedFileName = $"rdp_vault_backup_{DateTime.Now:yyyyMMdd_HHmm}.rdpv",
+                DefaultExtension = "rdpv",
+                ShowOverwritePrompt = true,
+                FileTypeChoices = new[] { new FilePickerFileType("RDP Vault backup") { Patterns = new[] { "*.rdpv" } } }
+            });
+            if (target == null) return;
+
+            string path = SessionManager.Current.VaultPath;
+            byte[] data = await SessionManager.Current.RunWriterAsync(() => File.ReadAllBytes(path));
+            VaultValidation.Read(data);
+            await using (var stream = await target.OpenWriteAsync())
+            {
+                stream.SetLength(0);
+                await stream.WriteAsync(data);
+            }
+            ShowBackupStatus($"Backup saved as {target.Name}.", ok: true);
+        }
+        catch (Exception ex)
+        {
+            ShowBackupStatus("Backup NOT saved: " + ex.Message, ok: false);
+        }
+        finally
+        {
+            BtnBackupVault.IsEnabled = true;
+        }
+    }
+
+    private void ShowBackupStatus(string text, bool ok)
+    {
+        TxtBackupStatus.Text = text;
+        TxtBackupStatus.Foreground = new SolidColorBrush(Color.Parse(ok ? "#2FBF71" : "#FF6B6B"));
+        TxtBackupStatus.IsVisible = true;
+    }
 
     private void UpdateRdpWarningUI()
     {
@@ -91,7 +221,7 @@ public partial class SettingsWindow : Window
         BtnRdpWarningPolicy.IsEnabled = false;
         try
         {
-            string? error = await RdpFileWarning.SetPolicyElevatedAsync(turnOff);
+            string? error = await RdpFileWarning.SetPolicyElevatedAsync(turnOff, TryGetPlatformHandle()?.Handle ?? IntPtr.Zero);
             if (error != null)
                 await Dialogs.MessageAsync(this, "Nothing was changed", error, isError: true);
         }
@@ -144,6 +274,8 @@ public partial class SettingsWindow : Window
             _ = ConfirmDiscardAsync();
             return;
         }
+        _lastTab = TabSettings.SelectedIndex;
+        if (WindowState == WindowState.Normal) _lastSize = ClientSize;
         base.OnClosing(e);
     }
 
@@ -179,7 +311,7 @@ public partial class SettingsWindow : Window
     private void UpdateHelloUI()
     {
         bool enrolled = SessionManager.Current.HelloSealAvailable();
-        BtnToggleHello.Content = enrolled ? "Turn off quick unlock" : "Enable quick unlock";
+        BtnToggleHello.Content = enrolled ? "Turn off quick unlock" : "Turn on quick unlock";
         TxtHelloStatus.Text = enrolled
             ? "On for this PC and this Windows account."
             : "Not set up on this PC.";
@@ -191,8 +323,8 @@ public partial class SettingsWindow : Window
         bool armed = ChkSelfDestruct.IsChecked == true;
         bool hasRecovery = SessionManager.Current.HasRecoveryCode;
 
-        TxtSelfDestructAttempts.IsEnabled = armed;
-        TxtSelfDestructWindow.IsEnabled = armed;
+        NumSelfDestructAttempts.IsEnabled = armed;
+        NumSelfDestructWindow.IsEnabled = armed;
 
         TxtSelfDestructNote.Text = !armed
             ? "Off. Wrong attempts are only slowed down - nothing is deleted."
@@ -345,14 +477,8 @@ public partial class SettingsWindow : Window
         var file = SessionManager.Current.File;
         if (settings == null || file == null) { _allowClose = true; Close(false); return; }
 
-        if (!int.TryParse((TxtLockMinutes.Text ?? "").Trim(), out int lockMinutes) ||
-            lockMinutes < 0 || lockMinutes > 1440)
-        {
-            TabSettings.SelectedIndex = 0;
-            TxtLockMinutes.Focus();
-            ShowError("Auto-lock must be a whole number of minutes between 1 and 1440, or 0 to never auto-lock.");
-            return;
-        }
+        int lockMinutes = SelectedLockMinutes();
+        string resolution = SelectedResolution();
 
         int attempts = file.Policy.MaxAttempts;
         int window = file.Policy.WindowMinutes;
@@ -360,28 +486,23 @@ public partial class SettingsWindow : Window
 
         if (armed)
         {
-            if (!int.TryParse((TxtSelfDestructAttempts.Text ?? "").Trim(), out attempts) ||
-                attempts < 5 || attempts > 500)
+            if (NumSelfDestructAttempts.Value is not { } a || a < 5 || a > 500 || a != decimal.Truncate(a))
             {
-                TabSettings.SelectedIndex = 0;
-                TxtSelfDestructAttempts.Focus();
-                ShowError("Self-destruct needs an attempt limit between 5 and 500.");
+                ShowSelfDestructError(NumSelfDestructAttempts, "Wrong tries allowed must be a whole number from 5 to 500.");
                 return;
             }
-            if (!int.TryParse((TxtSelfDestructWindow.Text ?? "").Trim(), out window) ||
-                window < 1 || window > 10080)
+            if (NumSelfDestructWindow.Value is not { } w || w < 1 || w > 10080 || w != decimal.Truncate(w))
             {
-                TabSettings.SelectedIndex = 0;
-                TxtSelfDestructWindow.Focus();
-                ShowError("The counting window must be between 1 and 10080 minutes (7 days).");
+                ShowSelfDestructError(NumSelfDestructWindow, "Minutes must be a whole number from 1 to 10080 (7 days).");
                 return;
             }
+            attempts = (int)a;
+            window = (int)w;
         }
 
         var payload = SessionManager.Current.Payload!;
         var previousSettings = settings.Clone();
         var previousPolicy = file.Policy.Clone();
-        bool suppressRdpFileWarning = ChkSuppressRdpFileWarning.IsChecked == true;
         var afterConnect = (AfterConnectAction)Math.Clamp(CmbAfterConnect.SelectedIndex, 0, 2);
 
         string? error = await SessionManager.Current.SaveAsync(() =>
@@ -394,13 +515,14 @@ public partial class SettingsWindow : Window
             settings.SuppressCertWarnings = ChkSuppressCertWarnings.IsChecked == true;
             settings.DefaultFullScreen = ChkDefaultFullScreen.IsChecked == true;
             settings.DefaultUseMultiMon = ChkDefaultMultiMon.IsChecked == true;
+            settings.ApplyDefaultResolution(resolution);
+            settings.DefaultSmartSizing = ChkDefaultSmartSizing.IsChecked == true;
             settings.DefaultAllowClipboard = ChkDefaultAllowClipboard.IsChecked == true;
             settings.CheckForUpdatesAutomatically = ChkAutoUpdate.IsChecked == true;
 
             file.Policy.SelfDestructEnabled = armed;
             file.Policy.MaxAttempts = attempts;
             file.Policy.WindowMinutes = window;
-            settings.SuppressRdpFileWarning = suppressRdpFileWarning;
             settings.AfterConnect = afterConnect;
         }, () =>
         {
@@ -417,10 +539,12 @@ public partial class SettingsWindow : Window
         Close(true);
     }
 
-    private void ShowError(string message)
+    private void ShowSelfDestructError(Control field, string message)
     {
-        TxtError.Text = message;
-        TxtError.IsVisible = true;
+        TabSettings.SelectedIndex = 0;
+        TxtSelfDestructError.Text = message;
+        TxtSelfDestructError.IsVisible = true;
+        field.Focus();
     }
 
     private void BtnCancel_Click(object? sender, RoutedEventArgs e) => Close(false);

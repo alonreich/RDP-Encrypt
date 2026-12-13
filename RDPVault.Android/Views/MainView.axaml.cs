@@ -173,7 +173,7 @@ public partial class MainView : UserControl
         if (_masterKey == null) return;
         if (OverlayLaunch.IsVisible && !CardLaunchUnreachable.IsVisible) return;
 
-        int minutes = _payload?.Settings?.LockMinutes ?? 0;
+        int minutes = _payload?.Settings?.ResolveAndroidLockMinutes() ?? 0;
         if (minutes <= 0) return;
 
         if ((DateTime.UtcNow - _lastActivityUtc).TotalMinutes >= minutes)
@@ -187,14 +187,6 @@ public partial class MainView : UserControl
 
     private void WireEvents()
     {
-        SetupPasswordToggle(TxtRecoveryNewPass, BtnToggleRecoveryNewPass);
-        SetupPasswordToggle(TxtSettingsCurrentPass, BtnToggleSettingsCurrentPass);
-        SetupPasswordToggle(TxtSettingsNewPass, BtnToggleSettingsNewPass);
-        SetupPasswordToggle(TxtSettingsConfirmPass, BtnToggleSettingsConfirmPass);
-        SetupPasswordToggle(TxtVerifyPassForRecovery, BtnToggleVerifyRecoveryPass);
-        SetupPasswordToggle(TxtRecoveryConfirmPass, BtnToggleRecoveryConfirmPass);
-        SetupPasswordToggle(TxtProfilePass, BtnToggleProfilePass);
-        SetupPasswordToggle(TxtVerifyBackupPass, BtnToggleVerifyBackupPass);
 
         RestrictToDigits(TxtProfilePort);
         RestrictToDigits(TxtProfileWolPort);
@@ -520,8 +512,8 @@ public partial class MainView : UserControl
         bool deviceNative = CmbSettingsResolution.SelectedIndex == 5;
 
         ChkSettingsPreserveNative.Content = deviceNative
-            ? "Keep native size by default (not applicable when matching the phone screen)"
-            : $"Keep native {res} by default (never squash or distort - scroll to view)";
+            ? "Keep sharp (not used when matching the phone screen)"
+            : $"Keep sharp at {res} (scroll instead of shrink)";
 
         if (ChkSettingsPreserveNative.IsChecked == true)
         {
@@ -537,24 +529,6 @@ public partial class MainView : UserControl
                 : $"Auto-fit: scales {res} remote desktop to fit phone screen. Apps and icons will appear smaller.";
             TxtSettingsPreserveNativeHint.Foreground = new SolidColorBrush(Color.Parse("#E5A93C"));
         }
-    }
-
-    private void SetupPasswordToggle(TextBox tb, Button btn)
-    {
-        btn.IsVisible = false;
-        btn.Click += (_, _) =>
-        {
-            if (tb.PasswordChar == '\0')
-            {
-                tb.PasswordChar = '●';
-                btn.Content = "👁";
-            }
-            else
-            {
-                tb.PasswordChar = '\0';
-                btn.Content = "🙈";
-            }
-        };
     }
 
     private static void RestrictToDigits(TextBox tb)
@@ -830,7 +804,7 @@ public partial class MainView : UserControl
         payload.Settings.DefaultUseMultiMon = false;
         payload.Settings.DefaultAllowClipboard = false;
 
-        payload.Settings.LockMinutes = 1;
+        payload.Settings.LockMinutesAndroid = 1;
         payload.Settings.LockImmediatelyOnBackground = true;
 
         try
@@ -1312,10 +1286,8 @@ public partial class MainView : UserControl
         TxtRecoveryCharCount.Foreground = new SolidColorBrush(Color.Parse("#9A9AA3"));
         TxtRecoveryNewPass.Text = "";
         TxtRecoveryNewPass.PasswordChar = '●';
-        BtnToggleRecoveryNewPass.Content = "👁";
         TxtRecoveryConfirmPass.Text = "";
         TxtRecoveryConfirmPass.PasswordChar = '●';
-        BtnToggleRecoveryConfirmPass.Content = "👁";
         TxtRecoveryUnlockError.IsVisible = false;
         PnlRecoveryUnlockProgress.IsVisible = false;
     }
@@ -1454,7 +1426,7 @@ public partial class MainView : UserControl
     private void ApplyLockSettingsToActivity()
     {
         if (_payload?.Settings == null) return;
-        MainActivity.ConfiguredLockMinutes = _payload.Settings.LockMinutes;
+        MainActivity.ConfiguredLockMinutes = _payload.Settings.ResolveAndroidLockMinutes();
         MainActivity.LockImmediatelyOnBackground = _payload.Settings.LockImmediatelyOnBackground;
     }
 
@@ -1962,7 +1934,6 @@ public partial class MainView : UserControl
         _editingProfile = profile;
         TxtProfileError.IsVisible = false;
         TxtProfilePass.PasswordChar = '●';
-        BtnToggleProfilePass.Content = "👁";
 
         if (profile == null)
         {
@@ -2396,13 +2367,10 @@ public partial class MainView : UserControl
         {
             TxtSettingsCurrentPass.Text = "";
             TxtSettingsCurrentPass.PasswordChar = '●';
-            BtnToggleSettingsCurrentPass.Content = "👁";
             TxtSettingsNewPass.Text = "";
             TxtSettingsNewPass.PasswordChar = '●';
-            BtnToggleSettingsNewPass.Content = "👁";
             TxtSettingsConfirmPass.Text = "";
             TxtSettingsConfirmPass.PasswordChar = '●';
-            BtnToggleSettingsConfirmPass.Content = "👁";
             TxtChangePasswordError.IsVisible = false;
             PnlChangePassProgress.IsVisible = false;
             TxtVaultBackupStatus.IsVisible = false;
@@ -2413,7 +2381,7 @@ public partial class MainView : UserControl
             ChkSettingsPreflight.IsChecked = AppPrefs.GetBool(AppPrefs.KeyPreflightEnabled, true);
             ChkSettingsLockOnBackground.IsChecked = _payload?.Settings?.LockImmediatelyOnBackground ?? true;
 
-            int lockMinutes = _payload?.Settings?.LockMinutes ?? 1;
+            int lockMinutes = _payload?.Settings?.ResolveAndroidLockMinutes() ?? 1;
             while (CmbSettingsAutoLock.Items.Count > AutoLockStandardItemCount)
                 CmbSettingsAutoLock.Items.RemoveAt(CmbSettingsAutoLock.Items.Count - 1);
             _unlistedLockMinutes = null;
@@ -2430,7 +2398,7 @@ public partial class MainView : UserControl
             if (lockIndex < 0)
             {
                 _unlistedLockMinutes = lockMinutes;
-                CmbSettingsAutoLock.Items.Add(new ComboBoxItem { Content = $"{lockMinutes} minutes (set on Windows)" });
+                CmbSettingsAutoLock.Items.Add(new ComboBoxItem { Content = $"Custom ({lockMinutes} minutes)" });
                 lockIndex = AutoLockStandardItemCount;
             }
             CmbSettingsAutoLock.SelectedIndex = lockIndex;
@@ -2511,14 +2479,14 @@ public partial class MainView : UserControl
             4 => 60,
             5 => 0,
             AutoLockStandardItemCount when _unlistedLockMinutes.HasValue => _unlistedLockMinutes.Value,
-            _ => _payload.Settings.LockMinutes
+            _ => _payload.Settings.ResolveAndroidLockMinutes()
         };
-        _payload.Settings.LockMinutes = lockMins;
+        _payload.Settings.LockMinutesAndroid = lockMins;
         _payload.Settings.LockImmediatelyOnBackground = ChkSettingsLockOnBackground.IsChecked == true;
         ApplyLockSettingsToActivity();
         NotifyUserActivity();
 
-        _payload.Settings.DefaultResolution = CmbSettingsResolution.SelectedIndex switch
+        _payload.Settings.ApplyDefaultResolution(CmbSettingsResolution.SelectedIndex switch
         {
             1 => "2560x1440",
             2 => "3840x2160",
@@ -2526,18 +2494,7 @@ public partial class MainView : UserControl
             4 => "1280x720",
             5 => "Device",
             _ => "1920x1080"
-        };
-
-        var (w, h) = _payload.Settings.DefaultResolution switch
-        {
-            "2560x1440" => (2560, 1440),
-            "3840x2160" => (3840, 2160),
-            "1440x900" => (1440, 900),
-            "1280x720" => (1280, 720),
-            _ => (1920, 1080)
-        };
-        _payload.Settings.DefaultWidth = w;
-        _payload.Settings.DefaultHeight = h;
+        });
 
         _payload.Settings.DefaultAllowClipboard = ChkSettingsAllowClipboard.IsChecked == true;
         _payload.Settings.DefaultSmartSizing = ChkSettingsPreserveNative.IsChecked != true;

@@ -15,6 +15,12 @@ Each version has two parts:
 ## [Unreleased]
 
 ### What's new
+
+### Technical
+
+## [26.12.13] - 2026-12-13
+
+### What's new
 - Easier everyday use: in search, Enter connects to the top match; "Duplicate" copies a connection; a failed connection offers "Edit connection"; the name is optional (the host is used); Backup and Restore sit together in Settings; the selected connection is clearly outlined; and the password change form keeps what you typed when the current password is wrong.
 - Changing the master password on the phone now keeps your Recovery Code, the same as on the PC. Typing in a dialog now counts as activity, so the vault no longer locks while you type. Contrast themes, password labels on Android and button names (Unlock, Lock, Save, Edit) are now clear and the same on both apps.
 - The project's documentation now lives in the docs folder with one start page (no change to the app itself).

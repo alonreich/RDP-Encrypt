@@ -3,11 +3,46 @@
              x:Class="RDPVault.Android.App"
              RequestedThemeVariant="Dark">
 
+    <Application.Resources>
+        <SolidColorBrush x:Key="BgBrush" Color="#0E0E10"/>
+        <SolidColorBrush x:Key="PanelBrush" Color="#141417"/>
+        <SolidColorBrush x:Key="InputBgBrush" Color="#1C1C21"/>
+        <SolidColorBrush x:Key="SecondaryButtonBrush" Color="#2E2E35"/>
+        <SolidColorBrush x:Key="PanelBorderBrush" Color="#2E2E35"/>
+        <SolidColorBrush x:Key="InputBorderBrush" Color="#6B6B75"/>
+        <SolidColorBrush x:Key="FocusBrush" Color="#3A8FE0"/>
+        <SolidColorBrush x:Key="ScrimBrush" Color="#E00A0A0C"/>
+        <SolidColorBrush x:Key="TextBrush" Color="#EDEDED"/>
+        <SolidColorBrush x:Key="StrongTextBrush" Color="#FFFFFF"/>
+        <SolidColorBrush x:Key="DimTextBrush" Color="#8A8A93"/>
+        <SolidColorBrush x:Key="HintTextBrush" Color="#9A9AA3"/>
+        <SolidColorBrush x:Key="AccentBrush" Color="#005FB8"/>
+        <SolidColorBrush x:Key="LinkBrush" Color="#8AB4F8"/>
+        <SolidColorBrush x:Key="DangerBrush" Color="#B80000"/>
+        <SolidColorBrush x:Key="ErrorTextBrush" Color="#FF6B6B"/>
+        <SolidColorBrush x:Key="WarnBrush" Color="#E8A030"/>
+        <SolidColorBrush x:Key="OkBrush" Color="#2FBF71"/>
+    </Application.Resources>
+
     <Application.Styles>
         <FluentTheme />
         <Style Selector="Button">
             <Setter Property="VerticalContentAlignment" Value="Center"/>
             <Setter Property="HorizontalContentAlignment" Value="Center"/>
+        </Style>
+        <Style Selector="TextBox">
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}"/>
+        </Style>
+        <Style Selector="ComboBox">
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}"/>
+        </Style>
+        <Style Selector="TextBox:focus /template/ Border#PART_BorderElement">
+            <Setter Property="BorderBrush" Value="{DynamicResource FocusBrush}"/>
+            <Setter Property="BorderThickness" Value="2"/>
+        </Style>
+        <Style Selector="ComboBox:focus-visible /template/ Border#Background">
+            <Setter Property="BorderBrush" Value="{DynamicResource FocusBrush}"/>
+            <Setter Property="BorderThickness" Value="2"/>
         </Style>
     </Application.Styles>
 </Application>

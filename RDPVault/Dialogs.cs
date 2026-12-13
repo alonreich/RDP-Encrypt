@@ -12,14 +12,12 @@ namespace RDPVault;
 
 public static class Dialogs
 {
-    private static readonly IBrush Bg = new SolidColorBrush(Color.Parse("#0E0E10"));
-    private static readonly IBrush Panel = new SolidColorBrush(Color.Parse("#141417"));
-    private static readonly IBrush Border = new SolidColorBrush(Color.Parse("#2E2E35"));
-    private static readonly IBrush Text = new SolidColorBrush(Color.Parse("#EDEDED"));
-    private static readonly IBrush Dim = new SolidColorBrush(Color.Parse("#8A8A93"));
-    private static readonly IBrush DangerText = new SolidColorBrush(Color.Parse("#FF6B6B"));
-    private static readonly IBrush Ok = new SolidColorBrush(Color.Parse("#2FBF71"));
-    private static readonly IBrush Warn = new SolidColorBrush(Color.Parse("#E8A030"));
+    private static readonly IBrush Bg = UiPalette.Get("BgBrush");
+    private static readonly IBrush Text = UiPalette.Get("TextBrush");
+    private static readonly IBrush Dim = UiPalette.Get("DimTextBrush");
+    private static readonly IBrush DangerText = UiPalette.Get("ErrorTextBrush");
+    private static readonly IBrush Ok = UiPalette.Get("OkBrush");
+    private static readonly IBrush Warn = UiPalette.Get("WarnBrush");
 
     private static Window Shell(string title, double width, double height)
         => new()
@@ -94,12 +92,7 @@ public static class Dialogs
         var box = new TextBox
         {
             Watermark = watermark,
-            PasswordChar = password ? '•' : '\0',
-            Background = Panel,
-            BorderBrush = Border,
-            Foreground = Text,
-            CornerRadius = new Avalonia.CornerRadius(4),
-            Padding = new Avalonia.Thickness(10, 8)
+            PasswordChar = password ? '•' : '\0'
         };
         Avalonia.Automation.AutomationProperties.SetName(box, watermark);
         return box;
@@ -164,6 +157,39 @@ public static class Dialogs
         return w.ShowDialog<bool>(owner);
     }
 
+    public static async Task<int> ChooseAsync(Window owner, string title, string message, string[] choices,
+                                        int defaultIndex = 0, int dangerIndex = -1)
+    {
+        var w = Shell(title, 480, 230);
+        var cancel = Btn("Cancel");
+        cancel.IsCancel = true;
+        var row = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            Spacing = 10
+        };
+        row.Children.Add(cancel);
+        Button? first = null;
+        for (int i = 0; i < choices.Length; i++)
+        {
+            int index = i;
+            var b = Btn(choices[i], accent: i == defaultIndex, danger: i == dangerIndex);
+            b.IsDefault = i == defaultIndex;
+            b.Click += (_, _) => w.Close((int?)index);
+            row.Children.Add(b);
+            if (i == defaultIndex) first = b;
+        }
+        cancel.Click += (_, _) => w.Close((int?)-1);
+        w.Opened += (_, _) => (first ?? cancel).Focus();
+
+        var body = new StackPanel { Spacing = 14 };
+        body.Children.Add(Label(title, 17, Text, bold: true));
+        body.Children.Add(Label(message, 13, Dim));
+        w.Content = CreateDialogContent(body, row);
+        return await w.ShowDialog<int?>(owner) ?? -1;
+    }
+
     public static Task MessageAsync(Window owner, string title, string message, bool isError = false)
     {
         var w = Shell(title, 460, 240);
@@ -217,7 +243,7 @@ public static class Dialogs
         w.Opened += (_, _) => pw1.Focus();
 
         var body = new StackPanel { Spacing = 12 };
-        body.Children.Add(Label("CREATE YOUR VAULT", 18, Text, bold: true));
+        body.Children.Add(Label("Create your vault", 18, Text, bold: true));
         body.Children.Add(Label(
             "This password encrypts everything in the vault. Nobody - including this app - can read or reset it. " +
             "If you lose it, your only other way in is the Recovery Code shown on the next screen.",
@@ -284,8 +310,6 @@ public static class Dialogs
             TextWrapping = TextWrapping.Wrap,
             FontFamily = new FontFamily("Consolas, Courier New, monospace"),
             FontSize = 16,
-            Background = Panel,
-            BorderBrush = Border,
             Foreground = Ok,
             Padding = new Avalonia.Thickness(12),
             MinHeight = 80
@@ -348,7 +372,7 @@ public static class Dialogs
         };
 
         var body = new StackPanel { Spacing = 12 };
-        body.Children.Add(Label("YOUR RECOVERY CODE", 18, Text, bold: true));
+        body.Children.Add(Label("Your Recovery Code", 18, Text, bold: true));
         body.Children.Add(Label(
             "This is the only other way into your vault if you forget the master password. " +
             "Write it on paper and keep it somewhere safe. It is not stored anywhere you can read it again - " +
@@ -400,7 +424,7 @@ public static class Dialogs
         w.Opened += (_, _) => box.Focus();
 
         var body = new StackPanel { Spacing = 12 };
-        body.Children.Add(Label("UNLOCK WITH A RECOVERY CODE", 17, Text, bold: true));
+        body.Children.Add(Label("Unlock with a Recovery Code", 17, Text, bold: true));
         body.Children.Add(Label(
             "Type the code exactly as printed. Dashes, spaces and upper/lower case do not matter.",
             12, Dim));
@@ -455,7 +479,7 @@ public static class Dialogs
         w.Opened += (_, _) => { if (requireOldPassword) oldPw.Focus(); else new1.Focus(); };
 
         var body = new StackPanel { Spacing = 12 };
-        body.Children.Add(Label("CHANGE MASTER PASSWORD", 17, Text, bold: true));
+        body.Children.Add(Label("Change master password", 17, Text, bold: true));
         body.Children.Add(Label(
             requireOldPassword
                 ? "Every Windows Hello quick unlock will be switched off and must be set up again on each PC. " +

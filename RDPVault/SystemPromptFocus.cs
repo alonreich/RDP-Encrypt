@@ -229,6 +229,23 @@ public static class SystemPromptFocus
     private const uint SWP_SHOWWINDOW = 0x0040;
     private const uint SWP_ASYNCWINDOWPOS = 0x4000;
 
+    public static bool RestoreAndActivate(IntPtr hwnd)
+    {
+        if (hwnd == IntPtr.Zero || !IsWindow(hwnd)) return false;
+        try
+        {
+            if (IsIconic(hwnd)) ShowWindow(hwnd, SW_RESTORE);
+        }
+        catch { }
+        ActivateWindow(hwnd);
+        return true;
+    }
+
+    private const int SW_RESTORE = 9;
+
+    [DllImport("user32.dll")]
+    private static extern bool IsIconic(IntPtr hWnd);
+
     public static void SendToBackground(IntPtr hwnd)
     {
         if (hwnd == IntPtr.Zero) return;

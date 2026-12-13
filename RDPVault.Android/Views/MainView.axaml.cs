@@ -239,7 +239,7 @@ public partial class MainView : UserControl
             try { TxtRecoveryInput.Text = ""; }
             finally { _isFormattingRecovery = false; }
             TxtRecoveryCharCount.Text = "0 / 52 characters";
-            TxtRecoveryCharCount.Foreground = new SolidColorBrush(Color.Parse("#9A9AA3"));
+            TxtRecoveryCharCount.Foreground = ThemeBrush("HintTextBrush");
         };
         TxtRecoveryInput.TextChanged += (_, _) => OnRecoveryInputChanged();
         BtnSubmitRecoveryUnlock.Click += async (_, _) => await SubmitRecoveryUnlockAsync();
@@ -488,7 +488,7 @@ public partial class MainView : UserControl
             4 => "1440x900",
             5 => "1280x720",
             6 => $"{(string.IsNullOrWhiteSpace(TxtProfileCustomWidth.Text) ? "1920" : TxtProfileCustomWidth.Text.Trim())}x{(string.IsNullOrWhiteSpace(TxtProfileCustomHeight.Text) ? "1080" : TxtProfileCustomHeight.Text.Trim())}",
-            7 => "Match Phone Screen",
+            7 => "Match phone screen",
             _ => CurrentSettingsResolutionLabel()
         };
     }
@@ -520,7 +520,7 @@ public partial class MainView : UserControl
             TxtSettingsPreserveNativeHint.Text = deviceNative
                 ? "The remote desktop is resized to fit your phone, so there is nothing to preserve."
                 : $"Requests native {res} desktop without squashing or distortion.";
-            TxtSettingsPreserveNativeHint.Foreground = new SolidColorBrush(Color.Parse("#2FBF71"));
+            TxtSettingsPreserveNativeHint.Foreground = ThemeBrush("OkBrush");
         }
         else
         {
@@ -529,6 +529,14 @@ public partial class MainView : UserControl
                 : $"Auto-fit: scales {res} remote desktop to fit phone screen. Apps and icons will appear smaller.";
             TxtSettingsPreserveNativeHint.Foreground = new SolidColorBrush(Color.Parse("#E5A93C"));
         }
+    }
+
+    internal static IBrush ThemeBrush(string key)
+    {
+        var app = global::Avalonia.Application.Current;
+        if (app != null && app.TryGetResource(key, app.ActualThemeVariant, out object? value) && value is IBrush brush)
+            return brush;
+        return Brushes.Gray;
     }
 
     private static void RestrictToDigits(TextBox tb)
@@ -636,7 +644,7 @@ public partial class MainView : UserControl
             else
             {
                 TxtRecoveryGateHint.Text = "Save the code first, then tick the box below it. If you lose this code and forget your master password, the vault can never be opened again.";
-                TxtRecoveryGateHint.Foreground = new SolidColorBrush(Color.Parse("#E8A030"));
+                TxtRecoveryGateHint.Foreground = ThemeBrush("WarnBrush");
             }
             return true;
         }
@@ -870,7 +878,7 @@ public partial class MainView : UserControl
         ChkConfirmRecoverySaved.IsChecked = false;
         BtnFinishSetupAndEnter.IsEnabled = false;
         TxtRecoveryGateHint.Text = "The Back button is disabled on this screen until the box above is ticked - losing this code means losing the vault.";
-        TxtRecoveryGateHint.Foreground = new SolidColorBrush(Color.Parse("#8A8A93"));
+        TxtRecoveryGateHint.Foreground = ThemeBrush("DimTextBrush");
         ShowPanel(PanelRecoveryDisplay);
     }
 
@@ -884,7 +892,7 @@ public partial class MainView : UserControl
     private void ShowRecoveryNotice(string text, bool good)
     {
         TxtCopyNotice.Text = text;
-        TxtCopyNotice.Foreground = new SolidColorBrush(Color.Parse(good ? "#2FBF71" : "#FF6B6B"));
+        TxtCopyNotice.Foreground = ThemeBrush(good ? "OkBrush" : "ErrorTextBrush");
         TxtCopyNotice.IsVisible = true;
     }
 
@@ -1283,7 +1291,7 @@ public partial class MainView : UserControl
         try { TxtRecoveryInput.Text = ""; }
         finally { _isFormattingRecovery = false; }
         TxtRecoveryCharCount.Text = "0 / 52 characters";
-        TxtRecoveryCharCount.Foreground = new SolidColorBrush(Color.Parse("#9A9AA3"));
+        TxtRecoveryCharCount.Foreground = ThemeBrush("HintTextBrush");
         TxtRecoveryNewPass.Text = "";
         TxtRecoveryNewPass.PasswordChar = '●';
         TxtRecoveryConfirmPass.Text = "";
@@ -1764,9 +1772,9 @@ public partial class MainView : UserControl
     {
         var border = new Border
         {
-            Background = new SolidColorBrush(Color.Parse("#141417")),
+            Background = ThemeBrush("PanelBrush"),
             CornerRadius = new CornerRadius(8),
-            BorderBrush = new SolidColorBrush(Color.Parse("#2E2E35")),
+            BorderBrush = ThemeBrush("PanelBorderBrush"),
             BorderThickness = new Thickness(1),
             Padding = new Thickness(16, 14),
             Margin = new Thickness(0, 0, 0, 8),
@@ -1782,7 +1790,7 @@ public partial class MainView : UserControl
             Text = profile.Name,
             FontSize = 18,
             FontWeight = FontWeight.Bold,
-            Foreground = new SolidColorBrush(Color.Parse("#FFFFFF")),
+            Foreground = ThemeBrush("StrongTextBrush"),
             TextWrapping = TextWrapping.Wrap,
             VerticalAlignment = VerticalAlignment.Center
         };
@@ -1805,7 +1813,7 @@ public partial class MainView : UserControl
         var btnConnect = new Button
         {
             Content = "Connect",
-            Background = new SolidColorBrush(Color.Parse("#005FB8")),
+            Background = ThemeBrush("AccentBrush"),
             Foreground = Brushes.White,
             CornerRadius = new CornerRadius(6),
             MinHeight = 44,
@@ -1827,9 +1835,9 @@ public partial class MainView : UserControl
         var btnEdit = new Button
         {
             Content = "✏ Edit",
-            Background = new SolidColorBrush(Color.Parse("#1C1C21")),
-            Foreground = new SolidColorBrush(Color.Parse("#EDEDED")),
-            BorderBrush = new SolidColorBrush(Color.Parse("#2E2E35")),
+            Background = ThemeBrush("InputBgBrush"),
+            Foreground = ThemeBrush("TextBrush"),
+            BorderBrush = ThemeBrush("PanelBorderBrush"),
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(6),
             MinHeight = 44,
@@ -1878,7 +1886,7 @@ public partial class MainView : UserControl
             EnableWol = ChkProfileEnableWol.IsChecked == true,
             WolMac = TxtProfileWolMac.Text ?? "",
             WolPort = TxtProfileWolPort.Text ?? "9",
-            WolWait = TxtProfileWolWait.Text ?? "25",
+            WolWait = TxtProfileWolWait.Text ?? RdpProfile.DefaultWolWaitSeconds.ToString(),
             EnableKnock = ChkProfileEnableKnock.IsChecked == true,
             KnockProtocolIndex = CmbProfileKnockProtocol.SelectedIndex,
             KnockTcpPort = TxtProfileKnockTcpPort.Text ?? "7777",
@@ -1956,7 +1964,7 @@ public partial class MainView : UserControl
             PnlWolDetails.IsVisible = false;
             TxtProfileWolMac.Text = "";
             TxtProfileWolPort.Text = "9";
-            TxtProfileWolWait.Text = "25";
+            TxtProfileWolWait.Text = RdpProfile.DefaultWolWaitSeconds.ToString();
             ChkProfileEnableKnock.IsChecked = false;
             CmbProfileKnockProtocol.SelectedIndex = 0;
             PnlKnockDetails.IsVisible = false;
@@ -2247,7 +2255,7 @@ public partial class MainView : UserControl
                 EnableWol = ChkProfileEnableWol.IsChecked == true,
                 WolMacAddress = wolMac,
                 WolPort = wolPort > 0 ? wolPort : 9,
-                WolWaitSeconds = wolWait >= 0 ? wolWait : 25,
+                WolWaitSeconds = wolWait >= 0 ? wolWait : RdpProfile.DefaultWolWaitSeconds,
                 EnableIcmpKnock = enableKnock,
                 KnockProtocol = knockProtocol,
                 KnockTcpPort = knockTcpPort,
@@ -2286,7 +2294,7 @@ public partial class MainView : UserControl
             _editingProfile.EnableWol = ChkProfileEnableWol.IsChecked == true;
             _editingProfile.WolMacAddress = wolMac;
             _editingProfile.WolPort = wolPort > 0 ? wolPort : 9;
-            _editingProfile.WolWaitSeconds = wolWait >= 0 ? wolWait : 25;
+            _editingProfile.WolWaitSeconds = wolWait >= 0 ? wolWait : RdpProfile.DefaultWolWaitSeconds;
             _editingProfile.EnableIcmpKnock = enableKnock;
             _editingProfile.KnockProtocol = knockProtocol;
             _editingProfile.KnockTcpPort = knockTcpPort;
@@ -2423,20 +2431,20 @@ public partial class MainView : UserControl
 
             if (enrolled)
             {
-                TxtBiometricStatus.Text = "Fingerprint / Face Unlock: active on this device";
-                BtnToggleBiometrics.Content = "Remove Biometric Seal";
+                TxtBiometricStatus.Text = "On for this phone.";
+                BtnToggleBiometrics.Content = "Turn off";
                 BtnToggleBiometrics.IsEnabled = true;
             }
             else if (bioUnavailable != null)
             {
-                TxtBiometricStatus.Text = "Fingerprint / Face Unlock: unavailable. " + bioUnavailable;
-                BtnToggleBiometrics.Content = "Enroll Biometrics";
+                TxtBiometricStatus.Text = "Not available. " + bioUnavailable;
+                BtnToggleBiometrics.Content = "Turn on";
                 BtnToggleBiometrics.IsEnabled = false;
             }
             else
             {
-                TxtBiometricStatus.Text = "Fingerprint / Face Unlock: not set up on this device";
-                BtnToggleBiometrics.Content = "Enroll Biometrics";
+                TxtBiometricStatus.Text = "Off on this phone.";
+                BtnToggleBiometrics.Content = "Turn on";
                 BtnToggleBiometrics.IsEnabled = true;
             }
 
@@ -2533,8 +2541,8 @@ public partial class MainView : UserControl
             }
             if (!string.IsNullOrEmpty(existing.KeyId)) AndroidHardwareKeyStore.DeleteHardwareKey(existing.KeyId);
 
-            TxtBiometricStatus.Text = "Fingerprint / Face Unlock: not set up on this device";
-            BtnToggleBiometrics.Content = "Enroll Biometrics";
+            TxtBiometricStatus.Text = "Off on this phone.";
+            BtnToggleBiometrics.Content = "Turn on";
             TxtUnlockedStatus.Text = "Vault Unlocked (Password Mode)";
             return;
         }
@@ -2563,8 +2571,8 @@ public partial class MainView : UserControl
                 return;
             }
 
-            TxtBiometricStatus.Text = "Fingerprint / Face Unlock: active on this device";
-            BtnToggleBiometrics.Content = "Remove Biometric Seal";
+            TxtBiometricStatus.Text = "On for this phone.";
+            BtnToggleBiometrics.Content = "Turn off";
             TxtUnlockedStatus.Text = "Vault Unlocked (Fingerprint / Face Protected)";
         }
         else if (!enroll.Cancelled && !string.IsNullOrEmpty(enroll.Error))
@@ -2873,7 +2881,7 @@ public partial class MainView : UserControl
         string host = ep.Host;
         int port = ep.Port;
 
-        TxtLaunchTitle.Text = profile.EnableWol ? "WAKING COMPUTER & CONNECTING" : "CONNECTING TO REMOTE COMPUTER";
+        TxtLaunchTitle.Text = profile.EnableWol ? "Waking the PC and connecting" : "Connecting";
         TxtLaunchTarget.Text = $"{profile.Name}  •  {ep.Address}";
         ProgLaunch.IsIndeterminate = true;
         ProgLaunch.Value = 0;
@@ -2917,7 +2925,7 @@ public partial class MainView : UserControl
                     {
                         _skipWait = false;
                         _skipWolWait = false;
-                        BtnSkipWolWait.Content = "SKIP PORT KNOCKING";
+                        BtnSkipWolWait.Content = "Skip knock";
                         BtnSkipWolWait.IsEnabled = true;
                         BtnSkipWolWait.IsVisible = true;
                         for (int s = delaySec; s > 0; s--)
@@ -3005,7 +3013,7 @@ public partial class MainView : UserControl
     {
         var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         _launchFailureTcs = tcs;
-        TxtLaunchTitle.Text = "CONNECTION FAILED";
+        TxtLaunchTitle.Text = "Connection failed";
         TxtLaunchSubStatus.Text = "";
         TxtLaunchStep.Text = reason;
         ProgLaunch.IsVisible = false;
@@ -3050,7 +3058,7 @@ public partial class MainView : UserControl
 
         _skipWait = false;
         _skipWolWait = false;
-        BtnSkipWolWait.Content = "SKIP WAKE-ON-LAN";
+        BtnSkipWolWait.Content = "Skip wake-up";
         BtnSkipWolWait.IsEnabled = true;
         BtnSkipWolWait.IsVisible = true;
         int total = profile.WolWaitSeconds;
@@ -3099,7 +3107,7 @@ public partial class MainView : UserControl
 
                 if (ct.IsCancellationRequested) return false;
 
-                TxtLaunchUnreachableTitle.Text = "COULD NOT VERIFY GATEWAY";
+                TxtLaunchUnreachableTitle.Text = "Could not verify gateway";
                 TxtLaunchUnreachableBody.Text = $"Could not verify connection to RD Gateway '{profile.GatewayHost}'. The remote computer '{host}:{port}' is routed through this gateway and cannot be probed directly. You can continue connecting anyway.";
                 BtnLaunchSendWol.IsVisible = false;
                 CardLaunchUnreachable.IsVisible = true;
@@ -3138,7 +3146,7 @@ public partial class MainView : UserControl
 
                 if (ct.IsCancellationRequested) return false;
 
-                TxtLaunchUnreachableTitle.Text = "HOST NOT RESPONDING";
+                TxtLaunchUnreachableTitle.Text = "Host not responding";
                 TxtLaunchUnreachableBody.Text = $"'{host}:{port}' did not respond to the connection check. It may be asleep, turned off, or behind a firewall.";
                 BtnLaunchSendWol.IsVisible = !string.IsNullOrWhiteSpace(profile.WolMacAddress);
                 CardLaunchUnreachable.IsVisible = true;
@@ -3276,17 +3284,17 @@ public partial class MainView : UserControl
             BannerActiveSession.BorderBrush = new SolidColorBrush(Color.Parse("#7A2A2A"));
             TxtActiveSessionDot.Foreground = new SolidColorBrush(Color.Parse("#FF8A8A"));
             TxtActiveSessionHeading.Foreground = new SolidColorBrush(Color.Parse("#FF8A8A"));
-            TxtActiveSessionHeading.Text = "REMOTE PC NOT RESPONDING";
+            TxtActiveSessionHeading.Text = "Remote PC not responding";
             TxtActiveSessionSub.Text = "The computer stopped answering. It may have gone to sleep, or dropped off the network.";
             TxtActiveSessionSub.Foreground = new SolidColorBrush(Color.Parse("#F0C9C9"));
         }
         else
         {
             BannerActiveSession.Background = new SolidColorBrush(Color.Parse("#162719"));
-            BannerActiveSession.BorderBrush = new SolidColorBrush(Color.Parse("#2FBF71"));
-            TxtActiveSessionDot.Foreground = new SolidColorBrush(Color.Parse("#2FBF71"));
-            TxtActiveSessionHeading.Foreground = new SolidColorBrush(Color.Parse("#2FBF71"));
-            TxtActiveSessionHeading.Text = "CONNECTED";
+            BannerActiveSession.BorderBrush = ThemeBrush("OkBrush");
+            TxtActiveSessionDot.Foreground = ThemeBrush("OkBrush");
+            TxtActiveSessionHeading.Foreground = ThemeBrush("OkBrush");
+            TxtActiveSessionHeading.Text = "Connected";
             TxtActiveSessionSub.Text = "Remote session is running.";
             TxtActiveSessionSub.Foreground = new SolidColorBrush(Color.Parse("#9FC7A6"));
         }
@@ -3371,7 +3379,7 @@ public partial class MainView : UserControl
         if (significantBefore > clean.Length) significantBefore = clean.Length;
 
         TxtRecoveryCharCount.Text = $"{clean.Length} / 52 characters";
-        TxtRecoveryCharCount.Foreground = new SolidColorBrush(Color.Parse(clean.Length == 52 ? "#2FBF71" : "#9A9AA3"));
+        TxtRecoveryCharCount.Foreground = ThemeBrush(clean.Length == 52 ? "OkBrush" : "HintTextBrush");
 
         string formatted = RecoveryCode.Format(clean);
         if (formatted == raw) return;
@@ -3486,7 +3494,7 @@ public partial class MainView : UserControl
     private void ShowBackupStatus(string message, bool good)
     {
         TxtVaultBackupStatus.Text = message;
-        TxtVaultBackupStatus.Foreground = new SolidColorBrush(Color.Parse(good ? "#2FBF71" : "#FF6B6B"));
+        TxtVaultBackupStatus.Foreground = ThemeBrush(good ? "OkBrush" : "ErrorTextBrush");
         TxtVaultBackupStatus.IsVisible = true;
     }
 

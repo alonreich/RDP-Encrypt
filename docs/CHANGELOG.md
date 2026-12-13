@@ -15,6 +15,11 @@ Each version has two parts:
 ## [Unreleased]
 
 ### What's new
+- Easier to see and use: text boxes have clear outlines, Windows contrast themes are followed, headings are no longer in capitals, and "profile" is now called "connection" everywhere.
+- Windows: keyboard shortcuts (Ctrl+N add, F2 edit, Delete, Ctrl+F search, Esc clears search, Ctrl+L lock), a right-click menu and a ⋯ button on each connection, and the list keeps your place after you edit or connect.
+- Windows: connecting to a PC that is already open now offers "Show session" to bring that window to the front.
+- Wake-on-LAN now waits 25 seconds by default on both PC and phone, and the connection editor opens Advanced by itself when a connection uses it.
+- Android: "Enroll Biometrics" is now "Fingerprint unlock" with simple Turn on / Turn off buttons.
 - Windows: after a connection succeeds, the vault window now minimizes itself. In Settings > Connections you can choose to close it instead (the vault locks and RDP Vault cleans up quietly in the background) or keep it open.
 - Windows: the "identity of the remote computer cannot be verified" certificate warning is now off by default, also for existing vaults (switched once at the next unlock). You can turn it back on in Settings.
 - Windows: a new Settings button turns off Windows' "Caution: Unknown remote connection" warning on this PC. Windows asks for administrator permission once.
@@ -32,6 +37,7 @@ Each version has two parts:
 - Android: Settings is reordered (auto-lock first), labels are shorter, and restoring a backup, a new Recovery Code and changing the password sit together in a red Danger Zone at the bottom.
 
 ### Technical
+- UI audit (19 items): color tokens as `SolidColorBrush` resources in both `App.axaml` files (`InputBorderBrush` #6B6B75, `FocusBrush` #3A8FE0 2 px), shared TextBox/ComboBox styles, new `UiPalette` (`Get`, `ApplyHighContrastIfOn` via `SPI_GETHIGHCONTRAST` + `GetSysColor`), Android `MainView.ThemeBrush`. `MainWindow`: `RefreshProfiles(selectId)`, `FocusProfile` after the launch overlay, `OnMainKeyDown`, card `ContextMenu` + `MenuFlyout`, `Dialogs.ChooseAsync` + `SystemPromptFocus.RestoreAndActivate` for "Already connected". `RdpProfile.DefaultWolWaitSeconds` = 25; `ProfileEditorWindow.UsesAdvancedOptions`. Accessible names now contain the visible label (extra text in `HelpText`). New `UiConsistencyTests`.
 - Windows: `VaultSettings.AfterConnect` (Minimize / CloseAndLock / KeepOpen), applied by `MainWindow.ApplyAfterConnect` after the connection check; `CloseToBackground` is shared with "Close anyway".
 - Windows: `SuppressCertWarnings` defaults to true; `CertWarningDefaultApplied` flips existing vaults once on unlock. New `RdpFileWarning.cs`: per-launch HKCU `RdpLaunchConsentAccepted=1` and a user-clicked elevated `reg.exe` for HKLM `RedirectionWarningDialogVersion=1`.
 - Windows: `SessionManager.SaveAsync(mutate, rollback)` / `RunWriterAsync` single-writer queue; all UI saves, Hello enrol/remove (Argon2 off the UI thread), password change, Recovery Code and update skip go through it.

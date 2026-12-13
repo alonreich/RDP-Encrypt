@@ -301,7 +301,7 @@ Payload: { Profiles:[RdpProfile], Settings:VaultSettings, PendingRecoveryCode }
     Notes, overrides (TriStateOverride InheritGlobal/Enabled/Disabled): SuppressCertWarnings,
     FullScreen, MultiMon, AllowClipboard, SmartSizing;
     WOL: EnableWol, WolMacAddress (normalised XX:XX:XX:XX:XX:XX), WolBroadcastIp 255.255.255.255,
-    WolPort 9, WolWaitSeconds 5 (0-300);
+    WolPort 9, WolWaitSeconds RdpProfile.DefaultWolWaitSeconds = 25 (0-300; both editors use the constant);
     knock: EnableIcmpKnock, KnockProtocol "ICMP"|"TCP", KnockTcpPort 7777, KnockDelaySeconds 2,
     IcmpKnockSignature. Changing host/port clears both certificate pins.
   VaultSettings: LockMinutes 60 (Windows auto-lock; 0 = never), LockMinutesAndroid -1 (Android auto-lock;
@@ -450,8 +450,9 @@ Never touched: event logs, server-side logs, anything outside the user profile, 
 SECTION 7 — CONNECTING (WINDOWS RdpLauncher + SHARED PIPELINE)
 --------------------------------------------------------------------------------
 Pipeline (both platforms, each stage cancellable and skippable in the progress overlay):
-  1. Active-session check (Windows): same host:port already in mstsc -> "Disconnect & Connect" or abort.
-     Disconnect & Connect waits (max 10 s) for the old session's exit cleanup (ActiveSessionInfo.
+  1. Active-session check (Windows): same host:port already in mstsc -> "Already connected" (Dialogs.ChooseAsync):
+     Show session (default; restores + activates the mstsc window via SystemPromptFocus.RestoreAndActivate),
+     Disconnect and reconnect, or Cancel. Disconnect and reconnect waits (max 10 s) for the old session's exit cleanup (ActiveSessionInfo.
      CleanupCompleted) before launching; that cleanup skips the CertHash capture/removal while another
      live session uses the same address.
   2. Wake-on-LAN FIRST (wakes the machine), 3. port knock SECOND (opens the firewall as it boots).
@@ -496,7 +497,7 @@ Launch: Process.Start(System32\mstsc.exe "<temp .rdp>"); exit is awaited asynchr
   any new CertHash into the profile pin, delete temp .rdp, release credentials, sweep, SessionEnded.
   ProbeRdpConnectionAsync returns Connected / RemoteDesktopClosed / HostUnreachable (12 s TCP) and THROWS
   on cancellation; RD Gateway and shortcut launches instead watch the mstsc process for 10 s
-  (RdpLauncher.WatchStartupAsync, MainWindow.StartupWatchSeconds) and show CONNECTION FAILED if it closes;
+  (RdpLauncher.WatchStartupAsync, MainWindow.StartupWatchSeconds) and show "Connection failed" if it closes;
   a shortcut launch minimises the vault at once but stays busy until the watch ends.
   Cancel closes the mstsc just opened and shows a neutral status (LaunchCancelled, not LaunchFailed).
 Cert pins while locked: captured pins wait in pending_certs.dat (DPAPI CurrentUser + entropy,
@@ -506,22 +507,36 @@ Cert pins while locked: captured pins wait in pending_certs.dat (DPAPI CurrentUs
 --------------------------------------------------------------------------------
 SECTION 8 — WINDOWS UI
 --------------------------------------------------------------------------------
-Theme (dark): bg #0E0E10, panels #121215/#141417, border #2E2E35, accent #005FB8, ok #2FBF71,
-  warn #E8A030, danger fill #B80000 (button fill ONLY, ~2.8:1 as text), error text #FF6B6B.
-  Button / Accent / Danger / DangerQuiet / Link styles (incl. :pointerover and :pressed, declared last)
-  live ONLY in App.axaml; windows override Padding only; never set button Background in code.
+Theme (dark): every color is a SolidColorBrush resource in App.axaml (BgBrush #0E0E10, PanelBrush #141417,
+  CardBrush #121215, PanelBorderBrush #2E2E35 (decorative only), InputBorderBrush #6B6B75 (>= 3:1 on bg and
+  panels, WCAG 1.4.11), FocusBrush #3A8FE0 (2 px focus border), AccentBrush #005FB8, OkBrush #2FBF71, WarnBrush
+  #E8A030, DangerBrush #B80000 (button fill ONLY, ~2.8:1 as text), ErrorTextBrush #FF6B6B, hover/pressed brushes).
+  XAML uses {DynamicResource}; code uses UiPalette.Get(key). Button / Accent / Danger / DangerQuiet / Link and the
+  TextBox / ComboBox / NumericUpDown / CheckBox styles live ONLY in App.axaml; windows override Padding only;
+  never set a control color in code. High contrast: UiPalette.ApplyHighContrastIfOn (SPI_GETHIGHCONTRAST)
+  replaces the brushes with GetSysColor values and picks the Light/Dark variant from the window color.
+  Android mirrors the same keys in RDPVault.Android\App.axaml (+ InputBgBrush, SecondaryButtonBrush, ScrimBrush)
+  and MainView.ThemeBrush(key). Captions are sentence case (the "RDP VAULT" wordmark is the only all-caps text).
 MainWindow (only persistent window): LockedPanel (password, Hello button, "I forgot my master password",
-  first-run panel when no vault) / MainPanel (search over Name/Host/Username/Notes, profile cards with
-  "host:port · user", Connect / Shortcut / Edit / Delete; Enter or double-click connects) /
-  OverlayLaunch (progress, countdown, Cancel; on failure stays as CONNECTION FAILED with plain-language
-  reason, small "Details:" line from RdpLauncher.LastFailureDetails, Retry, Close; Esc cancels; the main
-  panel is disabled while it shows). Add/Edit/Delete roll back in memory if the vault cannot be written.
+  first-run panel when no vault) / MainPanel (search over Name/Host/Username/Notes with an inline clear
+  button, connection cards with "host:port · user", Connect / Edit / ⋯ (MenuFlyout: Create desktop shortcut,
+  Delete); the card's right-click ContextMenu offers Connect / Edit / shortcut / Delete. Keys: Enter or
+  double-click connects, F2 edits, Delete deletes (confirmed), Ctrl+N adds, Ctrl+F searches, Esc clears the
+  search, Ctrl+L locks. RefreshProfiles(selectId) keeps the selection and scroll position; after a delete the
+  next card is selected) / OverlayLaunch (progress, countdown, Cancel; on failure stays as "Connection
+  failed" with plain-language reason, small "Details:" line from RdpLauncher.LastFailureDetails, Retry,
+  Close; Esc cancels; the main panel is disabled while it shows; hiding it returns keyboard focus to the
+  card that was connected). Add/Edit/Delete roll back in memory if the vault cannot be written. User text
+  says "connection", never "profile". Every button's accessible name contains its visible label (WCAG 2.5.3;
+  extra wording goes in AutomationProperties.HelpText).
   Status / error lines carry AutomationProperties.LiveSetting (errors Assertive, status Polite).
 ProfileEditorWindow edits a CLONE (ApplyTo(target)); never changes Id; "Discard changes?" on
   Cancel/Esc/close when dirty; a failed validation expands Advanced and focuses the field. Fields: name,
   host (no spaces), port 1-65535, permanently masked password, Notes, Advanced (RD Gateway, display mode
-  incl. "Use Settings defaults" (index 0, keeps InheritGlobal), overrides, WOL, port knock, local
-  resources).
+  incl. "Same as Settings" (index 0, keeps InheritGlobal), overrides, WOL, port knock, local
+  resources). Advanced opens by itself when the connection uses any of it (UsesAdvancedOptions). "Magic
+  packet" means Wake-on-LAN only; the ICMP knock option is "ICMP (signature)". Resolution labels are the same
+  on every screen of both apps ("1920 x 1080 (Full HD, recommended)", "2560 x 1440 (QHD)", ...).
 SettingsWindow: tabs Security (auto-lock, Hello, password + Recovery Code, red Danger Zone with
   self-destruct) / Connections (after connecting, display incl. window size + shrink-to-fit, clipboard,
   warnings) / Privacy & Updates (trace cleaning, disk encryption, Backup, updates). Returns true only on
@@ -533,8 +548,8 @@ SettingsWindow: tabs Security (auto-lock, Hello, password + Recovery Code, red D
   installed copy. "Back up vault..." copies vault.rdpv (read under the writer queue, checked with
   VaultValidation.Read) to a file the user picks; restore stays Android-only. Last tab and size are kept
   in memory until the app exits. Every control has ToolTip.Tip and an accessible name.
-Dialogs.cs: ConfirmAsync (danger: Cancel is default + focused; optional type-to-confirm),
-  MessageAsync, CreateVaultAsync, ShowRecoveryCodeAsync (cannot be closed via title bar), AskRecoveryCodeAsync,
+Dialogs.cs: ConfirmAsync (danger: Cancel is default + focused; optional type-to-confirm), ChooseAsync
+  (several choices + Cancel; closing the window = Cancel = -1), MessageAsync, CreateVaultAsync, ShowRecoveryCodeAsync (cannot be closed via title bar), AskRecoveryCodeAsync,
   ChangePasswordAsync. Every input has a persistent caption + accessible name. No password field has a
   reveal toggle anywhere. Recovery Code clipboard copies are cleared after 60 s.
 XAML / WinRT gotchas: CheckBox has no TextWrapping (wrap a TextBlock); KeyCredentialManager.OpenAsync,
@@ -838,6 +853,9 @@ Build-verified only (2026-12-01, no device available): Android app-wide lock + s
   aware reconnect, GFX + font smoothing, text clipboard (CLIPRDR), overlay Cancel, KeepScreenOn on lock,
   toolbar tooltips. Verify on a device before release: GFX renders (not black), clipboard both ways,
   gateway sign-in, reconnect after airplane mode, lock cover from Recents / notification / idle.
+Build-verified only (2026-12-13): UI audit fixes (color tokens, input contrast, high contrast, shortcuts, card
+  menu, focus return, Show session, wording). Source checks in UiConsistencyTests; not yet run in the live app:
+  Narrator / TalkBack, a Windows contrast theme, Show session against a real mstsc window, 200% DPI.
 Build-verified only: Windows/Android UI work of 2026-11-06 and the 2026-11-07 Windows audit fixes (save
   gate, durable writes, DPAPI pins, pipe limits). Still need: TalkBack / Narrator, IME insets on API
   28-35, partial LockCanvas on real GPUs, freerdp_reconnect against a live host, mstsc probe timing,

@@ -30,7 +30,7 @@ public partial class ProfileEditorWindow : Window
         AddHandler(InputElement.KeyDownEvent, (_, _) => SessionManager.Current.Touch(),
                    RoutingStrategies.Tunnel, handledEventsToo: true);
 
-        Title = existing == null ? "Add Profile" : "Edit Profile";
+        Title = existing == null ? "Add connection" : "Edit connection";
         Profile = existing?.Clone() ?? new RdpProfile();
         _isNewProfile = existing == null;
         LoadProfileToUI();
@@ -60,7 +60,7 @@ public partial class ProfileEditorWindow : Window
     private async System.Threading.Tasks.Task ConfirmDiscardAsync()
     {
         bool discard = await Dialogs.ConfirmAsync(this, "Discard changes?",
-            "You have unsaved changes to this profile.", confirmText: "Discard", danger: true);
+            "You have unsaved changes to this connection.", confirmText: "Discard", danger: true);
         if (!discard) return;
         _allowClose = true;
         Close(false);
@@ -182,7 +182,7 @@ public partial class ProfileEditorWindow : Window
             string label = !string.IsNullOrWhiteSpace(Profile.ResolutionPreset)
                 ? Profile.ResolutionPreset
                 : $"{Profile.Width}x{Profile.Height}";
-            CmbDisplayMode.Items.Add(new ComboBoxItem { Content = $"Keep Profile Preset ({label})" });
+            CmbDisplayMode.Items.Add(new ComboBoxItem { Content = $"Keep current size ({label})" });
             _hasPreservedPresetItem = true;
             CmbDisplayMode.SelectedIndex = 4;
         }
@@ -201,7 +201,7 @@ public partial class ProfileEditorWindow : Window
         TxtWolMac.Text = Profile.WolMacAddress;
         TxtWolBroadcast.Text = (string.IsNullOrWhiteSpace(Profile.WolBroadcastIp) || Profile.WolBroadcastIp == "255.255.255.255") ? "" : Profile.WolBroadcastIp;
         TxtWolPort.Text = Profile.WolPort > 0 ? Profile.WolPort.ToString() : "9";
-        TxtWolWait.Text = Profile.WolWaitSeconds >= 0 ? Profile.WolWaitSeconds.ToString() : "5";
+        TxtWolWait.Text = Profile.WolWaitSeconds >= 0 ? Profile.WolWaitSeconds.ToString() : RdpProfile.DefaultWolWaitSeconds.ToString();
         PnlWolDetails.IsVisible = Profile.EnableWol;
         ChkEnableWol.IsCheckedChanged += (_, _) => PnlWolDetails.IsVisible = ChkEnableWol.IsChecked == true;
 
@@ -217,18 +217,25 @@ public partial class ProfileEditorWindow : Window
         ChkDrives.IsChecked = Profile.AllowDrives;
         ChkPrinters.IsChecked = Profile.AllowPrinters;
         ChkSmartCards.IsChecked = Profile.AllowSmartCards;
+
+        ExpAdvanced.IsExpanded = !_isNewProfile && UsesAdvancedOptions(Profile, CmbDisplayMode.SelectedIndex);
     }
+
+    internal static bool UsesAdvancedOptions(RdpProfile p, int displayModeIndex) =>
+        p.EnableWol || p.EnableIcmpKnock || !string.IsNullOrWhiteSpace(p.GatewayHost) ||
+        displayModeIndex >= 2 || p.SuppressCertWarningsOverride != TriStateOverride.InheritGlobal ||
+        p.AllowDrives || p.AllowPrinters || p.AllowSmartCards;
 
     private void UpdateDisplayModeDesc()
     {
         int idx = CmbDisplayMode.SelectedIndex;
         TxtDisplayModeDesc.Text = idx switch
         {
-            0 => "Follows Settings > Display Defaults (full screen and all-monitor spanning), so changing them there updates this profile.",
-            1 => "Opens Remote Desktop in 1920 x 1080 (1080p Full HD) full screen.",
-            2 => "Spans Remote Desktop across all physical monitors in full screen.",
-            3 => "Opens Remote Desktop in a window sized to your custom width and height.",
-            4 => "Preserves this profile's existing display preset across Windows and Android.",
+            0 => "Uses Settings > Connections > Display. Changing it there changes this connection too.",
+            1 => "Full screen at 1920 x 1080.",
+            2 => "Full screen across all your monitors.",
+            3 => "A window with the width and height below.",
+            4 => "Keeps the size this connection already has (set on Android).",
             _ => ""
         };
     }
@@ -249,7 +256,7 @@ public partial class ProfileEditorWindow : Window
         string portText = (TxtPort.Text ?? "").Trim();
         string gatewayText = (TxtGateway.Text ?? "").Trim();
 
-        if (name.Length == 0) { _invalidField = TxtName; error = "Give this profile a name so you can recognise it in the list."; return false; }
+        if (name.Length == 0) { _invalidField = TxtName; error = "Give this connection a name so you can find it in the list."; return false; }
         if (host.Length == 0) { _invalidField = TxtHost; error = "Enter the host name or IP address to connect to."; return false; }
 
         if (portText.Length == 0) portText = "3389";
@@ -467,7 +474,7 @@ public partial class ProfileEditorWindow : Window
         }
         Profile.WolBroadcastIp = string.IsNullOrWhiteSpace(TxtWolBroadcast.Text) ? "255.255.255.255" : TxtWolBroadcast.Text.Trim();
         Profile.WolPort = int.TryParse((TxtWolPort.Text ?? "").Trim(), out int wp) ? wp : 9;
-        Profile.WolWaitSeconds = int.TryParse((TxtWolWait.Text ?? "").Trim(), out int ww) ? ww : 5;
+        Profile.WolWaitSeconds = int.TryParse((TxtWolWait.Text ?? "").Trim(), out int ww) ? ww : RdpProfile.DefaultWolWaitSeconds;
 
         var globalSettings = SessionManager.Current.Payload?.Settings;
         bool globalClipboard = globalSettings?.DefaultAllowClipboard ?? true;

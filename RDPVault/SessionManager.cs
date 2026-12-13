@@ -348,7 +348,7 @@ public sealed class SessionManager : IDisposable
                     LaunchRequested?.Invoke(p, true);
                 });
             }
-            else OnUi(() => Notice?.Invoke("That shortcut points at a profile that no longer exists."));
+            else OnUi(() => Notice?.Invoke("That shortcut points at a connection that no longer exists."));
         }
     }
 
@@ -718,7 +718,7 @@ public sealed class SessionManager : IDisposable
                     }
                     else
                     {
-                        OnUi(() => Notice?.Invoke("That shortcut points at a profile that no longer exists."));
+                        OnUi(() => Notice?.Invoke("That shortcut points at a connection that no longer exists."));
                     }
                 }
                 else if (msg == "SHOW" || msg.Length == 0)

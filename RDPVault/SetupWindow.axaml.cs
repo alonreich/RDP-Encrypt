@@ -36,7 +36,7 @@ public partial class SetupWindow : Window
                 TxtInstallTitle.Text = $"Install older version {current}";
                 TxtInstallSubtitle.Text = $"Replaces the newer {installed} - not recommended";
                 TxtVersionInfo.Text = $"This PC already has RDP Vault {installed}, which is newer than this file ({current}).";
-                TxtVersionInfo.Foreground = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#E8A030"));
+                TxtVersionInfo.Foreground = UiPalette.Get("WarnBrush");
             }
             else if (_installedVersion is { } same && same == current)
             {
@@ -80,7 +80,7 @@ public partial class SetupWindow : Window
     private async void BtnCleanInstall_Click(object? sender, RoutedEventArgs e)
     {
         bool go = await Dialogs.ConfirmAsync(this, "Erase the installed vault?",
-            $"Every profile and saved password in {AppPaths.InstalledVaultPath} will be permanently deleted, " +
+            $"Every connection and saved password in {AppPaths.InstalledVaultPath} will be permanently deleted, " +
             "including its automatic backup copy. Type ERASE to confirm.",
             confirmText: "Erase and install", danger: true, typeToConfirm: "ERASE");
         if (!go) return;
@@ -145,9 +145,9 @@ public partial class SetupWindow : Window
         _installing = true;
         PnlSelection.IsVisible = false;
         PnlProgress.IsVisible = true;
-        TxtProgressTitle.Text = _installedVersion == null ? "INSTALLING RDP VAULT" : $"INSTALLING RDP VAULT {AppVersion.Current}";
+        TxtProgressTitle.Text = _installedVersion == null ? "Installing RDP Vault" : $"Installing RDP Vault {AppVersion.Current}";
         ProgInstall.IsIndeterminate = true;
-        ProgInstall.Foreground = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#005FB8"));
+        ProgInstall.Foreground = UiPalette.Get("AccentBrush");
 
         _ = Task.Run(() =>
         {
@@ -192,7 +192,7 @@ public partial class SetupWindow : Window
     private void ShowFailure(string message)
     {
         ProgInstall.IsIndeterminate = false;
-        ProgInstall.Foreground = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#FF6B6B"));
+        ProgInstall.Foreground = UiPalette.Get("ErrorTextBrush");
         Log(message);
     }
 

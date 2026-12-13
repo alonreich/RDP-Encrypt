@@ -41,7 +41,7 @@ public partial class UninstallWindow : Window
     private async void BtnErase_Click(object? sender, RoutedEventArgs e)
     {
         bool go = await Dialogs.ConfirmAsync(this, "Erase the vault?",
-            "Every profile and saved password will be overwritten and deleted, along with the automatic backup. " +
+            "Every connection and saved password will be overwritten and deleted, along with the automatic backup. " +
             "Nobody can bring it back. Type ERASE to confirm.",
             confirmText: "Erase everything", danger: true, typeToConfirm: "ERASE");
         if (!go) return;
@@ -69,7 +69,7 @@ public partial class UninstallWindow : Window
                 Dispatcher.UIThread.Post(async () =>
                 {
                     ProgInstall.IsIndeterminate = false;
-                    ProgInstall.Foreground = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#FF6B6B"));
+                    ProgInstall.Foreground = UiPalette.Get("ErrorTextBrush");
                     BtnClose.IsVisible = true;
                     Log("ERROR: " + ex.Message);
                     if (!_quiet)

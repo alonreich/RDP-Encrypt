@@ -197,7 +197,7 @@ public partial class SettingsWindow : Window
     private void ShowBackupStatus(string text, bool ok)
     {
         TxtBackupStatus.Text = text;
-        TxtBackupStatus.Foreground = new SolidColorBrush(Color.Parse(ok ? "#2FBF71" : "#FF6B6B"));
+        TxtBackupStatus.Foreground = UiPalette.Get(ok ? "OkBrush" : "ErrorTextBrush");
         TxtBackupStatus.IsVisible = true;
     }
 
@@ -302,8 +302,8 @@ public partial class SettingsWindow : Window
             ? "A Recovery Code exists for this vault. Generating a new one immediately invalidates the old one."
             : "This vault has NO Recovery Code. If you forget the master password, the contents are gone for good.";
         TxtRecoveryStatus.Foreground = has
-            ? new SolidColorBrush(Color.Parse("#8A8A93"))
-            : new SolidColorBrush(Color.Parse("#E8A030"));
+            ? UiPalette.Get("DimTextBrush")
+            : UiPalette.Get("WarnBrush");
         BtnRecoveryCode.Content = has ? "Replace Recovery Code" : "Create Recovery Code";
         UpdateSelfDestructNote();
     }
@@ -315,7 +315,7 @@ public partial class SettingsWindow : Window
         TxtHelloStatus.Text = enrolled
             ? "On for this PC and this Windows account."
             : "Not set up on this PC.";
-        TxtHelloStatus.Foreground = new SolidColorBrush(Color.Parse(enrolled ? "#2FBF71" : "#8A8A93"));
+        TxtHelloStatus.Foreground = UiPalette.Get(enrolled ? "OkBrush" : "DimTextBrush");
     }
 
     private void UpdateSelfDestructNote()
@@ -331,8 +331,7 @@ public partial class SettingsWindow : Window
             : hasRecovery
                 ? "Armed. Keep your Recovery Code and a copy of the vault file somewhere safe."
                 : "Armed WITHOUT a Recovery Code. Create one first - otherwise a run of typos deletes everything permanently.";
-        TxtSelfDestructNote.Foreground = new SolidColorBrush(Color.Parse(
-            !armed ? "#8A8A93" : hasRecovery ? "#E8A030" : "#E86060"));
+        TxtSelfDestructNote.Foreground = UiPalette.Get(!armed ? "DimTextBrush" : hasRecovery ? "WarnBrush" : "ErrorTextBrush");
     }
 
     private async Task CheckBitLockerAsync()
@@ -349,9 +348,9 @@ public partial class SettingsWindow : Window
                 BitLockerStatus.NotEncrypted => $"{drive} is NOT encrypted. Anyone who takes this drive gets the vault file - only your master password stands in the way.",
                 _ => $"Could not determine whether {drive} is encrypted (manage-bde was unavailable or its output was not recognised)."
             };
-            TxtBitLockerStatus.Foreground = new SolidColorBrush(Color.Parse(
-                status == BitLockerStatus.Encrypted ? "#2FBF71" :
-                status == BitLockerStatus.NotEncrypted ? "#E8A030" : "#8A8A93"));
+            TxtBitLockerStatus.Foreground = UiPalette.Get(
+                status == BitLockerStatus.Encrypted ? "OkBrush" :
+                status == BitLockerStatus.NotEncrypted ? "WarnBrush" : "DimTextBrush");
         });
     }
 

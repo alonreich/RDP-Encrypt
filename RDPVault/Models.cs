@@ -106,7 +106,8 @@ public class RdpProfile
     public string WolMacAddress { get; set; } = "";
     public string WolBroadcastIp { get; set; } = "255.255.255.255";
     public int WolPort { get; set; } = 9;
-    public int WolWaitSeconds { get; set; } = 5;
+    public const int DefaultWolWaitSeconds = 25;
+    public int WolWaitSeconds { get; set; } = DefaultWolWaitSeconds;
 
     public bool EnableIcmpKnock { get; set; } = false;
     public string KnockProtocol { get; set; } = "ICMP";

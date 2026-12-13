@@ -1,8 +1,8 @@
 ﻿<UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="RDPVault.Android.Views.MainView"
-             Background="#0E0E10"
-             Foreground="#EDEDED">
+             Background="{DynamicResource BgBrush}"
+             Foreground="{DynamicResource TextBrush}">
 
     <UserControl.Styles>
         <Style Selector="Button">
@@ -34,53 +34,53 @@
         <ScrollViewer Name="PanelFirstRun" IsVisible="False" HorizontalScrollBarVisibility="Disabled">
             <StackPanel Margin="20,54,20,32" Spacing="16">
                 <StackPanel HorizontalAlignment="Center" Spacing="6" Margin="0,8,0,12">
-                    <TextBlock Text="RDP VAULT" FontSize="26" FontWeight="Bold" Foreground="#FFFFFF" HorizontalAlignment="Center" LetterSpacing="2"/>
+                    <TextBlock Text="RDP VAULT" FontSize="26" FontWeight="Bold" Foreground="{DynamicResource StrongTextBrush}" HorizontalAlignment="Center" LetterSpacing="2"/>
                     <TextBlock Text="Initial Vault Setup" FontSize="16" FontWeight="SemiBold" Foreground="#26A0DA" HorizontalAlignment="Center"/>
-                    <TextBlock Text="Welcome! Create a secure master vault to protect your remote connections." FontSize="13" Foreground="#8A8A93" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"/>
+                    <TextBlock Text="Welcome! Create a secure master vault to protect your remote connections." FontSize="13" Foreground="{DynamicResource DimTextBrush}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"/>
                 </StackPanel>
 
-                <Border Background="#141417" CornerRadius="8" BorderBrush="#2E2E35" BorderThickness="1" Padding="16">
+                <Border Background="{DynamicResource PanelBrush}" CornerRadius="8" BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="1" Padding="16">
                     <StackPanel Spacing="10">
-                        <TextBlock Text="CREATE MASTER PASSWORD" FontSize="12" FontWeight="Bold" Foreground="#9A9AA3" LetterSpacing="1"/>
+                        <TextBlock Text="Create master password" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource HintTextBrush}"/>
                         <TextBox Name="TxtFirstRunPass" PasswordChar="●" Watermark="Master password (min 10 characters)..."
-                                 AutomationProperties.Name="Master Password" Background="#1C1C21" Foreground="#EDEDED" BorderBrush="#2E2E35"/>
+                                 AutomationProperties.Name="Master Password" Background="{DynamicResource InputBgBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource InputBorderBrush}"/>
                         <TextBox Name="TxtFirstRunConfirm" PasswordChar="●" Watermark="Confirm master password..."
-                                 AutomationProperties.Name="Confirm Master Password" Background="#1C1C21" Foreground="#EDEDED" BorderBrush="#2E2E35"/>
+                                 AutomationProperties.Name="Confirm Master Password" Background="{DynamicResource InputBgBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource InputBorderBrush}"/>
                         <TextBlock Text="There is no way to reset this password except the recovery code you are about to receive. Nothing is sent anywhere - the vault lives on this phone only."
-                                   FontSize="12" Foreground="#8A8A93" TextWrapping="Wrap"/>
+                                   FontSize="12" Foreground="{DynamicResource DimTextBrush}" TextWrapping="Wrap"/>
                     </StackPanel>
                 </Border>
 
-                <Border Background="#141417" CornerRadius="8" BorderBrush="#2E2E35" BorderThickness="1" Padding="16">
+                <Border Background="{DynamicResource PanelBrush}" CornerRadius="8" BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="1" Padding="16">
                     <StackPanel Spacing="8">
-                        <TextBlock Text="BIOMETRICS &amp; SECURITY" FontSize="12" FontWeight="Bold" Foreground="#9A9AA3" LetterSpacing="1"/>
-                        <CheckBox Name="ChkFirstRunBiometrics" Content="Enable Fingerprint / Face Unlock" IsChecked="True" Foreground="#EDEDED"/>
+                        <TextBlock Text="Fingerprint unlock" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource HintTextBrush}"/>
+                        <CheckBox Name="ChkFirstRunBiometrics" Content="Fingerprint unlock" IsChecked="True" Foreground="{DynamicResource TextBrush}"/>
                         <TextBlock Name="TxtFirstRunBiometricsHint"
                                    Text="Your master key is sealed inside this phone's security chip and can only be released by your fingerprint or face. Adding a new fingerprint later cancels the seal on purpose."
-                                   FontSize="12" Foreground="#8A8A93" TextWrapping="Wrap"/>
+                                   FontSize="12" Foreground="{DynamicResource DimTextBrush}" TextWrapping="Wrap"/>
                     </StackPanel>
                 </Border>
 
                 <Border Background="#141A22" BorderBrush="#24405C" BorderThickness="1" CornerRadius="8" Padding="14">
                     <StackPanel Spacing="4">
-                        <TextBlock Text="BUILT-IN REMOTE DESKTOP" FontSize="12" FontWeight="Bold" Foreground="#8AB4F8" LetterSpacing="1"/>
+                        <TextBlock Text="Built-in Remote Desktop" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource LinkBrush}"/>
                         <TextBlock Text="Connections open inside RDP Vault. No other app is needed, and passwords never touch the clipboard."
                                    FontSize="12" Foreground="#C7C7D1" TextWrapping="Wrap"/>
                     </StackPanel>
                 </Border>
 
-                <TextBlock Name="TxtFirstRunError" Foreground="#FF6B6B" FontSize="13" HorizontalAlignment="Center"
+                <TextBlock Name="TxtFirstRunError" Foreground="{DynamicResource ErrorTextBrush}" FontSize="13" HorizontalAlignment="Center"
                            IsVisible="False" TextWrapping="Wrap" TextAlignment="Center"/>
 
                 <Button Name="BtnFirstRunCreate" Content="Create Encrypted Vault" HorizontalAlignment="Stretch"
-                        Background="#005FB8" Foreground="White" MinHeight="50" CornerRadius="6" FontSize="15" FontWeight="SemiBold"/>
+                        Background="{DynamicResource AccentBrush}" Foreground="White" MinHeight="50" CornerRadius="6" FontSize="15" FontWeight="SemiBold"/>
 
                 <Button Name="BtnFirstRunImportExisting" Content="📂 Open / Import Existing Vault File" HorizontalAlignment="Stretch"
-                        Background="#1C1C21" Foreground="#EDEDED" BorderBrush="#2E2E35" BorderThickness="1" CornerRadius="6"/>
+                        Background="{DynamicResource InputBgBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="1" CornerRadius="6"/>
 
                 <StackPanel Name="PnlFirstRunProgress" Spacing="6" Margin="0,4,0,0" IsVisible="False">
-                    <ProgressBar IsIndeterminate="True" Height="4" Foreground="#005FB8" Background="#1C1C21"/>
-                    <TextBlock Text="Creating and securing your vault..." FontSize="13" Foreground="#8A8A93" HorizontalAlignment="Center"/>
+                    <ProgressBar IsIndeterminate="True" Height="4" Foreground="{DynamicResource AccentBrush}" Background="{DynamicResource InputBgBrush}"/>
+                    <TextBlock Text="Creating and securing your vault..." FontSize="13" Foreground="{DynamicResource DimTextBrush}" HorizontalAlignment="Center"/>
                 </StackPanel>
             </StackPanel>
         </ScrollViewer>
@@ -89,96 +89,96 @@
             <StackPanel Margin="20,54,20,32" Spacing="16">
                 <StackPanel HorizontalAlignment="Center" Spacing="6" Margin="0,8,0,12">
                     <TextBlock Text="🔑" FontSize="32" HorizontalAlignment="Center"/>
-                    <TextBlock Text="EMERGENCY RECOVERY CODE" FontSize="18" FontWeight="Bold" Foreground="#FFFFFF" HorizontalAlignment="Center" LetterSpacing="1" TextAlignment="Center" TextWrapping="Wrap"/>
+                    <TextBlock Text="Your Recovery Code" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource StrongTextBrush}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"/>
                     <TextBlock Text="52 characters. If you ever forget your master password this code is the ONLY way back into your vault. Save it somewhere off this phone."
-                               FontSize="13" Foreground="#8A8A93" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"/>
+                               FontSize="13" Foreground="{DynamicResource DimTextBrush}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"/>
                 </StackPanel>
 
                 <Border Background="#2A1F0A" BorderBrush="#5A431A" BorderThickness="1" CornerRadius="8" Padding="14">
                     <TextBlock Text="WARNING: Anyone holding this code can unlock your vault. Keep it private, and keep it somewhere that is not this phone."
-                               Foreground="#E8A030" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" TextAlignment="Center"/>
+                               Foreground="{DynamicResource WarnBrush}" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" TextAlignment="Center"/>
                 </Border>
 
-                <Border Background="#141417" CornerRadius="8" BorderBrush="#2E2E35" BorderThickness="1" Padding="16">
+                <Border Background="{DynamicResource PanelBrush}" CornerRadius="8" BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="1" Padding="16">
                     <SelectableTextBlock Name="TxtRecoveryDisplayCode" Text="---- ---- ---- ---- ---- ---- ---- ---- ---- ---- ---- ---- ----"
                                          FontFamily="Consolas, Courier New, monospace" FontSize="16" FontWeight="Bold"
                                          Foreground="#26A0DA" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"/>
                 </Border>
 
-                <TextBlock Text="SAVE IT USING ANY OF THESE" FontSize="12" FontWeight="Bold" Foreground="#9A9AA3" LetterSpacing="1"/>
+                <TextBlock Text="Save it using any of these" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource HintTextBrush}"/>
                 <Grid ColumnDefinitions="*,8,*">
-                    <Button Grid.Column="0" Name="BtnSaveRecoveryCodeFile" Content="💾 Save as file" Background="#2E2E35" Foreground="#EDEDED"
+                    <Button Grid.Column="0" Name="BtnSaveRecoveryCodeFile" Content="💾 Save as file" Background="{DynamicResource SecondaryButtonBrush}" Foreground="{DynamicResource TextBrush}"
                             CornerRadius="6" HorizontalAlignment="Stretch"/>
-                    <Button Grid.Column="2" Name="BtnShareRecoveryCode" Content="📤 Share" Background="#2E2E35" Foreground="#EDEDED"
+                    <Button Grid.Column="2" Name="BtnShareRecoveryCode" Content="📤 Share" Background="{DynamicResource SecondaryButtonBrush}" Foreground="{DynamicResource TextBrush}"
                             CornerRadius="6" HorizontalAlignment="Stretch"/>
                 </Grid>
                 <Button Name="BtnCopyRecoveryCode" Content="📋 Copy to clipboard (auto-clears in 60s)" HorizontalAlignment="Stretch"
-                        Background="#1C1C21" Foreground="#EDEDED" BorderBrush="#2E2E35" BorderThickness="1" CornerRadius="6"/>
+                        Background="{DynamicResource InputBgBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="1" CornerRadius="6"/>
 
-                <TextBlock Name="TxtCopyNotice" Text="" Foreground="#2FBF71" FontSize="13" HorizontalAlignment="Center"
+                <TextBlock Name="TxtCopyNotice" Text="" Foreground="{DynamicResource OkBrush}" FontSize="13" HorizontalAlignment="Center"
                            IsVisible="False" TextWrapping="Wrap" TextAlignment="Center"/>
 
-                <CheckBox Name="ChkConfirmRecoverySaved" Content="I have safely recorded this recovery code somewhere other than this phone" Foreground="#EDEDED" Margin="0,8,0,0"/>
+                <CheckBox Name="ChkConfirmRecoverySaved" Content="I have safely recorded this recovery code somewhere other than this phone" Foreground="{DynamicResource TextBrush}" Margin="0,8,0,0"/>
 
                 <TextBlock Name="TxtRecoveryGateHint" Text="The Back button is disabled on this screen until the box above is ticked - losing this code means losing the vault."
-                           FontSize="12" Foreground="#8A8A93" TextWrapping="Wrap"/>
+                           FontSize="12" Foreground="{DynamicResource DimTextBrush}" TextWrapping="Wrap"/>
 
                 <Button Name="BtnFinishSetupAndEnter" Content="Enter Vault" HorizontalAlignment="Stretch"
-                        Background="#005FB8" Foreground="White" MinHeight="50" CornerRadius="6" FontSize="15" FontWeight="SemiBold" IsEnabled="False"/>
+                        Background="{DynamicResource AccentBrush}" Foreground="White" MinHeight="50" CornerRadius="6" FontSize="15" FontWeight="SemiBold" IsEnabled="False"/>
             </StackPanel>
         </ScrollViewer>
 
         <ScrollViewer Name="PanelLocked" IsVisible="False" HorizontalScrollBarVisibility="Disabled">
             <StackPanel Margin="20,56,20,28" Spacing="16">
                 <StackPanel HorizontalAlignment="Center" Spacing="8" Margin="0,16,0,16">
-                    <TextBlock Text="RDP VAULT" FontSize="26" FontWeight="Bold" Foreground="#FFFFFF" HorizontalAlignment="Center" LetterSpacing="2"/>
-                    <TextBlock Text="Hardware-Encrypted Mobile Remote Desktop" FontSize="13" Foreground="#8A8A93" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"/>
+                    <TextBlock Text="RDP VAULT" FontSize="26" FontWeight="Bold" Foreground="{DynamicResource StrongTextBrush}" HorizontalAlignment="Center" LetterSpacing="2"/>
+                    <TextBlock Text="Hardware-Encrypted Mobile Remote Desktop" FontSize="13" Foreground="{DynamicResource DimTextBrush}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"/>
                 </StackPanel>
 
-                <Border Name="PnlBiometricCard" Background="#141417" CornerRadius="8" BorderBrush="#2E2E35" BorderThickness="1" Padding="16" IsVisible="False">
+                <Border Name="PnlBiometricCard" Background="{DynamicResource PanelBrush}" CornerRadius="8" BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="1" Padding="16" IsVisible="False">
                     <StackPanel Spacing="10">
-                        <TextBlock Text="DEVICE BIOMETRICS" FontSize="12" FontWeight="Bold" Foreground="#9A9AA3" LetterSpacing="1"/>
+                        <TextBlock Text="Fingerprint unlock" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource HintTextBrush}"/>
                         <Button Name="BtnBiometricUnlock" HorizontalAlignment="Stretch"
-                                Background="#005FB8" Foreground="White" MinHeight="50" CornerRadius="6" FontSize="15" FontWeight="SemiBold">
+                                Background="{DynamicResource AccentBrush}" Foreground="White" MinHeight="50" CornerRadius="6" FontSize="15" FontWeight="SemiBold">
                             <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
                                 <TextBlock Text="🔒" VerticalAlignment="Center"/>
-                                <TextBlock Text="Unlock with Fingerprint / Face" VerticalAlignment="Center"/>
+                                <TextBlock Text="Unlock with fingerprint" VerticalAlignment="Center"/>
                             </StackPanel>
                         </Button>
                         <Button Name="BtnSwitchToPassword" Content="Or unlock with master password"
-                                Background="Transparent" Foreground="#8AB4F8" FontSize="13" HorizontalAlignment="Center"/>
+                                Background="Transparent" Foreground="{DynamicResource LinkBrush}" FontSize="13" HorizontalAlignment="Center"/>
                     </StackPanel>
                 </Border>
 
-                <Border Name="CardPasswordUnlock" Background="#141417" CornerRadius="8" BorderBrush="#2E2E35" BorderThickness="1" Padding="16">
+                <Border Name="CardPasswordUnlock" Background="{DynamicResource PanelBrush}" CornerRadius="8" BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="1" Padding="16">
                     <StackPanel Spacing="12">
-                        <TextBlock Text="MASTER PASSWORD" FontSize="12" FontWeight="Bold" Foreground="#9A9AA3" LetterSpacing="1"/>
+                        <TextBlock Text="Master password" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource HintTextBrush}"/>
                         <TextBox Name="TxtPassword" PasswordChar="●" Watermark="Enter master password..."
-                                 AutomationProperties.Name="Master Password" Background="#1C1C21" Foreground="#EDEDED" BorderBrush="#2E2E35"/>
+                                 AutomationProperties.Name="Master Password" Background="{DynamicResource InputBgBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource InputBorderBrush}"/>
                         <Button Name="BtnUnlock" Content="Unlock Vault" HorizontalAlignment="Stretch"
-                                Background="#005FB8" Foreground="White" MinHeight="48" CornerRadius="6" FontSize="15" FontWeight="SemiBold"/>
+                                Background="{DynamicResource AccentBrush}" Foreground="White" MinHeight="48" CornerRadius="6" FontSize="15" FontWeight="SemiBold"/>
 
-                        <Button Name="BtnSwitchToBiometric" Content="Or unlock with fingerprint / face"
-                                Background="Transparent" Foreground="#8AB4F8" FontSize="13" HorizontalAlignment="Center" IsVisible="False"/>
+                        <Button Name="BtnSwitchToBiometric" Content="Or unlock with fingerprint"
+                                Background="Transparent" Foreground="{DynamicResource LinkBrush}" FontSize="13" HorizontalAlignment="Center" IsVisible="False"/>
 
-                        <TextBlock Name="TxtLockNotice" Foreground="#2FBF71" FontSize="13" HorizontalAlignment="Center"
+                        <TextBlock Name="TxtLockNotice" Foreground="{DynamicResource OkBrush}" FontSize="13" HorizontalAlignment="Center"
                                    IsVisible="False" TextWrapping="Wrap" TextAlignment="Center"/>
 
-                        <TextBlock Name="TxtLockError" Foreground="#FF6B6B" FontSize="13" HorizontalAlignment="Center"
+                        <TextBlock Name="TxtLockError" Foreground="{DynamicResource ErrorTextBrush}" FontSize="13" HorizontalAlignment="Center"
                                    IsVisible="False" TextWrapping="Wrap" TextAlignment="Center"/>
 
                         <StackPanel Name="PnlUnlockProgress" Spacing="6" Margin="0,4,0,0" IsVisible="False">
-                            <ProgressBar IsIndeterminate="True" Height="4" Foreground="#005FB8" Background="#1C1C21"/>
-                            <TextBlock Name="TxtUnlockStatus" Text="Verifying password and unlocking..." FontSize="13" Foreground="#8A8A93" HorizontalAlignment="Center"/>
+                            <ProgressBar IsIndeterminate="True" Height="4" Foreground="{DynamicResource AccentBrush}" Background="{DynamicResource InputBgBrush}"/>
+                            <TextBlock Name="TxtUnlockStatus" Text="Verifying password and unlocking..." FontSize="13" Foreground="{DynamicResource DimTextBrush}" HorizontalAlignment="Center"/>
                         </StackPanel>
                     </StackPanel>
                 </Border>
 
                 <StackPanel Spacing="6" HorizontalAlignment="Center">
                     <Button Name="BtnShowRecovery" Content="Forgot Master Password? Use Recovery Code"
-                            Background="Transparent" Foreground="#9A9AA3" FontSize="13" HorizontalAlignment="Center"/>
+                            Background="Transparent" Foreground="{DynamicResource HintTextBrush}" FontSize="13" HorizontalAlignment="Center"/>
                     <Button Name="BtnLockRestoreBackup" Content="Restore Vault from Backup File (.rdpv)"
-                            Background="Transparent" Foreground="#8AB4F8" FontSize="13" HorizontalAlignment="Center"/>
+                            Background="Transparent" Foreground="{DynamicResource LinkBrush}" FontSize="13" HorizontalAlignment="Center"/>
                 </StackPanel>
             </StackPanel>
         </ScrollViewer>
@@ -186,53 +186,53 @@
         <ScrollViewer Name="PanelRecoveryUnlock" IsVisible="False" HorizontalScrollBarVisibility="Disabled">
             <StackPanel Margin="20,54,20,32" Spacing="16">
                 <StackPanel HorizontalAlignment="Center" Spacing="6" Margin="0,8,0,12">
-                    <TextBlock Text="VAULT RECOVERY" FontSize="18" FontWeight="Bold" Foreground="#FFFFFF" HorizontalAlignment="Center" LetterSpacing="1" TextAlignment="Center" TextWrapping="Wrap"/>
+                    <TextBlock Text="Vault recovery" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource StrongTextBrush}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"/>
                     <TextBlock Text="Enter your 52-character recovery code to set a new master password."
-                               FontSize="13" Foreground="#8A8A93" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"/>
+                               FontSize="13" Foreground="{DynamicResource DimTextBrush}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"/>
                 </StackPanel>
 
-                <Border Background="#141417" CornerRadius="8" BorderBrush="#2E2E35" BorderThickness="1" Padding="16">
+                <Border Background="{DynamicResource PanelBrush}" CornerRadius="8" BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="1" Padding="16">
                     <StackPanel Spacing="12">
-                        <TextBlock Text="RECOVERY CODE" FontSize="12" FontWeight="Bold" Foreground="#9A9AA3" LetterSpacing="1"/>
+                        <TextBlock Text="Recovery Code" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource HintTextBrush}"/>
                         <Grid ColumnDefinitions="*,Auto">
                             <TextBox Grid.Column="0" Name="TxtRecoveryInput" AutomationProperties.Name="Emergency Recovery Code" Watermark="XXXX-XXXX-XXXX-... (52 characters)"
-                                     Background="#1C1C21" Foreground="#EDEDED" BorderBrush="#2E2E35" FontSize="14"
+                                     Background="{DynamicResource InputBgBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource InputBorderBrush}" FontSize="14"
                                      AcceptsReturn="False" TextWrapping="Wrap"
                                      FontFamily="Consolas, Courier New, monospace"/>
-                            <Button Grid.Column="1" Name="BtnPasteRecoveryCode" Content="📋 Paste" AutomationProperties.Name="Paste Recovery Code" MinHeight="48" Background="#1C1C21" Foreground="#EDEDED"
-                                    BorderBrush="#2E2E35" BorderThickness="1" Margin="6,0,0,0"/>
+                            <Button Grid.Column="1" Name="BtnPasteRecoveryCode" Content="📋 Paste" AutomationProperties.Name="Paste Recovery Code" MinHeight="48" Background="{DynamicResource InputBgBrush}" Foreground="{DynamicResource TextBrush}"
+                                    BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="1" Margin="6,0,0,0"/>
                         </Grid>
                         <Grid ColumnDefinitions="*,Auto">
-                            <TextBlock Grid.Column="0" Name="TxtRecoveryCharCount" Text="0 / 52 characters" FontSize="12" Foreground="#9A9AA3" VerticalAlignment="Center"/>
-                            <Button Grid.Column="1" Name="BtnClearRecoveryInput" Content="Clear" Background="Transparent" Foreground="#9A9AA3"
+                            <TextBlock Grid.Column="0" Name="TxtRecoveryCharCount" Text="0 / 52 characters" FontSize="12" Foreground="{DynamicResource HintTextBrush}" VerticalAlignment="Center"/>
+                            <Button Grid.Column="1" Name="BtnClearRecoveryInput" Content="Clear" Background="Transparent" Foreground="{DynamicResource HintTextBrush}"
                                     FontSize="12" MinHeight="48" MinWidth="48" Padding="8,2" AutomationProperties.Name="Clear Recovery Code"/>
                         </Grid>
 
-                        <TextBlock Text="NEW MASTER PASSWORD" FontSize="12" FontWeight="Bold" Foreground="#9A9AA3" LetterSpacing="1" Margin="0,4,0,0"/>
+                        <TextBlock Text="New master password" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource HintTextBrush}" Margin="0,4,0,0"/>
                         <Grid ColumnDefinitions="*">
                             <TextBox Grid.Column="0" Name="TxtRecoveryNewPass" AutomationProperties.Name="New Master Password" PasswordChar="●" Watermark="New master password (min 10 chars)..."
-                                     Background="#1C1C21" Foreground="#EDEDED" BorderBrush="#2E2E35"/>
+                                     Background="{DynamicResource InputBgBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource InputBorderBrush}"/>
                         </Grid>
                         <Grid ColumnDefinitions="*">
                             <TextBox Grid.Column="0" Name="TxtRecoveryConfirmPass" AutomationProperties.Name="Confirm New Master Password" PasswordChar="●" Watermark="Confirm new master password..."
-                                     Background="#1C1C21" Foreground="#EDEDED" BorderBrush="#2E2E35"/>
+                                     Background="{DynamicResource InputBgBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource InputBorderBrush}"/>
                         </Grid>
 
-                        <TextBlock Name="TxtRecoveryUnlockError" Foreground="#FF6B6B" FontSize="13" HorizontalAlignment="Center"
+                        <TextBlock Name="TxtRecoveryUnlockError" Foreground="{DynamicResource ErrorTextBrush}" FontSize="13" HorizontalAlignment="Center"
                                    IsVisible="False" TextWrapping="Wrap" TextAlignment="Center"/>
 
                         <TextBlock Text="Recovering replaces your master password AND issues a brand new recovery code. The code you type in here stops working the moment recovery succeeds."
-                                   FontSize="12" Foreground="#E8A030" TextWrapping="Wrap"/>
+                                   FontSize="12" Foreground="{DynamicResource WarnBrush}" TextWrapping="Wrap"/>
 
                         <Button Name="BtnSubmitRecoveryUnlock" Content="Recover &amp; Reset Password" HorizontalAlignment="Stretch"
-                                Background="#005FB8" Foreground="White" MinHeight="48" CornerRadius="6" FontSize="15" FontWeight="SemiBold"/>
+                                Background="{DynamicResource AccentBrush}" Foreground="White" MinHeight="48" CornerRadius="6" FontSize="15" FontWeight="SemiBold"/>
 
                         <Button Name="BtnCancelRecoveryUnlock" Content="Back to Lock Screen" HorizontalAlignment="Stretch"
-                                Background="Transparent" Foreground="#9A9AA3" FontSize="13"/>
+                                Background="Transparent" Foreground="{DynamicResource HintTextBrush}" FontSize="13"/>
 
                         <StackPanel Name="PnlRecoveryUnlockProgress" Spacing="6" Margin="0,4,0,0" IsVisible="False">
-                            <ProgressBar IsIndeterminate="True" Height="4" Foreground="#005FB8" Background="#1C1C21"/>
-                            <TextBlock Text="Verifying emergency recovery code..." FontSize="13" Foreground="#8A8A93" HorizontalAlignment="Center"/>
+                            <ProgressBar IsIndeterminate="True" Height="4" Foreground="{DynamicResource AccentBrush}" Background="{DynamicResource InputBgBrush}"/>
+                            <TextBlock Text="Verifying emergency recovery code..." FontSize="13" Foreground="{DynamicResource DimTextBrush}" HorizontalAlignment="Center"/>
                         </StackPanel>
                     </StackPanel>
                 </Border>
@@ -242,29 +242,29 @@
         <Grid Name="PanelUnlocked" RowDefinitions="Auto,Auto,Auto,Auto,*" Margin="16,52,16,16" IsVisible="False">
             <Grid Grid.Row="0" RowDefinitions="Auto,Auto" Margin="0,0,0,12">
                 <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto,Auto">
-                    <TextBlock Grid.Column="0" Text="RDP VAULT" FontSize="20" FontWeight="Bold" Foreground="#FFFFFF" VerticalAlignment="Center"/>
-                    <Button Grid.Column="1" Name="BtnAddProfile" Content="+ Add" Background="#005FB8" Foreground="White"
+                    <TextBlock Grid.Column="0" Text="RDP VAULT" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource StrongTextBrush}" VerticalAlignment="Center"/>
+                    <Button Grid.Column="1" Name="BtnAddProfile" Content="+ Add" Background="{DynamicResource AccentBrush}" Foreground="White"
                             Margin="0,0,6,0" CornerRadius="4" MinHeight="40" Padding="14,6"/>
-                    <Button Grid.Column="2" Name="BtnSettings" Content="⚙" AutomationProperties.Name="Settings" Background="#1C1C21" Foreground="#EDEDED"
+                    <Button Grid.Column="2" Name="BtnSettings" Content="⚙" AutomationProperties.Name="Settings" Background="{DynamicResource InputBgBrush}" Foreground="{DynamicResource TextBrush}"
                             Margin="0,0,6,0" CornerRadius="4" MinHeight="40" MinWidth="44" Padding="8,6"/>
-                    <Button Grid.Column="3" Name="BtnLock" Content="Lock" Background="#2E2E35" Foreground="#EDEDED"
+                    <Button Grid.Column="3" Name="BtnLock" Content="Lock" Background="{DynamicResource SecondaryButtonBrush}" Foreground="{DynamicResource TextBrush}"
                             CornerRadius="4" MinHeight="40" Padding="14,6"/>
                 </Grid>
                 <TextBlock Grid.Row="1" Name="TxtUnlockedStatus" Text="Vault Unlocked"
-                           FontSize="12" Foreground="#2FBF71" Margin="0,4,0,0" TextTrimming="CharacterEllipsis"/>
+                           FontSize="12" Foreground="{DynamicResource OkBrush}" Margin="0,4,0,0" TextTrimming="CharacterEllipsis"/>
             </Grid>
 
-            <Border Grid.Row="1" Name="BannerActiveSession" Background="#162719" BorderBrush="#2FBF71" BorderThickness="1" CornerRadius="6" Padding="10,6" Margin="0,0,0,8" IsVisible="False">
+            <Border Grid.Row="1" Name="BannerActiveSession" Background="#162719" BorderBrush="{DynamicResource OkBrush}" BorderThickness="1" CornerRadius="6" Padding="10,6" Margin="0,0,0,8" IsVisible="False">
                 <Grid ColumnDefinitions="Auto,*,Auto,Auto">
-                    <TextBlock Grid.Column="0" Name="TxtActiveSessionDot" Text="● " FontSize="12" Foreground="#2FBF71" VerticalAlignment="Center"/>
+                    <TextBlock Grid.Column="0" Name="TxtActiveSessionDot" Text="● " FontSize="12" Foreground="{DynamicResource OkBrush}" VerticalAlignment="Center"/>
                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                        <TextBlock Name="TxtActiveSessionHeading" Text="Active Session" FontSize="11" FontWeight="Bold" Foreground="#2FBF71" IsVisible="False"/>
-                        <TextBlock Name="TxtActiveSessionDetails" Text="Connected to Remote PC" FontSize="13" Foreground="#FFFFFF" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Name="TxtActiveSessionHeading" Text="Active Session" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource OkBrush}" IsVisible="False"/>
+                        <TextBlock Name="TxtActiveSessionDetails" Text="Connected to Remote PC" FontSize="13" Foreground="{DynamicResource StrongTextBrush}" TextTrimming="CharacterEllipsis"/>
                         <TextBlock Name="TxtActiveSessionSub" Text="" IsVisible="False"/>
                     </StackPanel>
-                    <Button Grid.Column="2" Name="BtnReturnToRdp" Content="Resume" Background="#005FB8" Foreground="White" CornerRadius="4"
+                    <Button Grid.Column="2" Name="BtnReturnToRdp" Content="Resume" Background="{DynamicResource AccentBrush}" Foreground="White" CornerRadius="4"
                             AutomationProperties.Name="Resume remote session" MinHeight="48" Padding="12,4" Margin="8,0,0,0" FontSize="12" FontWeight="SemiBold"/>
-                    <Button Grid.Column="3" Name="BtnEndActiveSession" Content="✕" Background="#2E2E35" Foreground="#EDEDED" CornerRadius="4"
+                    <Button Grid.Column="3" Name="BtnEndActiveSession" Content="✕" Background="{DynamicResource SecondaryButtonBrush}" Foreground="{DynamicResource TextBrush}" CornerRadius="4"
                             AutomationProperties.Name="End remote session" MinHeight="48" MinWidth="48" Padding="6,4" Margin="6,0,0,0" FontSize="12"/>
                 </Grid>
             </Border>
@@ -274,32 +274,32 @@
                 <Grid ColumnDefinitions="Auto,*,Auto,Auto">
                     <TextBlock Grid.Column="0" Text="⬆ " FontSize="12" Foreground="#A0D8FF" VerticalAlignment="Center"/>
                     <TextBlock Grid.Column="1" Name="TxtBannerUpdate" Text="A new version is available" FontSize="12" Foreground="#D0E8FF" VerticalAlignment="Center" TextWrapping="Wrap"/>
-                    <Button Grid.Column="2" Name="BtnBannerUpdateDetails" Content="Details" Background="#1F4A7A" Foreground="#FFFFFF" CornerRadius="4" MinHeight="48" AutomationProperties.Name="Show update details" Padding="10,4" Margin="8,0,0,0" FontSize="12"/>
-                    <Button Grid.Column="3" Name="BtnBannerUpdateDismiss" Content="✕" Background="Transparent" Foreground="#9A9AA3" MinHeight="48" MinWidth="48" Padding="8,4" AutomationProperties.Name="Remind me later about the update" FontSize="12"/>
+                    <Button Grid.Column="2" Name="BtnBannerUpdateDetails" Content="Details" Background="#1F4A7A" Foreground="{DynamicResource StrongTextBrush}" CornerRadius="4" MinHeight="48" AutomationProperties.Name="Show update details" Padding="10,4" Margin="8,0,0,0" FontSize="12"/>
+                    <Button Grid.Column="3" Name="BtnBannerUpdateDismiss" Content="✕" Background="Transparent" Foreground="{DynamicResource HintTextBrush}" MinHeight="48" MinWidth="48" Padding="8,4" AutomationProperties.Name="Remind me later about the update" FontSize="12"/>
                 </Grid>
             </Border>
 
             <Border Name="BannerBackupReminder" Background="#241C0C" BorderBrush="#5A431A" BorderThickness="1" CornerRadius="6" Padding="10,6" Margin="0,0,0,8" IsVisible="False">
                 <Grid ColumnDefinitions="Auto,*,Auto,Auto">
-                    <TextBlock Grid.Column="0" Text="⚠ " FontSize="12" Foreground="#E8A030" VerticalAlignment="Center"/>
+                    <TextBlock Grid.Column="0" Text="⚠ " FontSize="12" Foreground="{DynamicResource WarnBrush}" VerticalAlignment="Center"/>
                     <TextBlock Grid.Column="1" Text="Vault backup recommended (export encrypted backup)" FontSize="12" Foreground="#FFE9C2" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                     <Button Grid.Column="2" Name="BtnBackupNow" Content="Back up" Background="#5A431A" Foreground="#FFE9C2" CornerRadius="4" MinHeight="48" AutomationProperties.Name="Back up vault now" Padding="10,4" Margin="8,0,0,0" FontSize="12"/>
-                    <Button Grid.Column="3" Name="BtnDismissBackupReminder" Content="✕" Background="Transparent" Foreground="#9A9AA3" MinHeight="48" MinWidth="48" Padding="8,4" AutomationProperties.Name="Dismiss backup reminder" FontSize="12"/>
+                    <Button Grid.Column="3" Name="BtnDismissBackupReminder" Content="✕" Background="Transparent" Foreground="{DynamicResource HintTextBrush}" MinHeight="48" MinWidth="48" Padding="8,4" AutomationProperties.Name="Dismiss backup reminder" FontSize="12"/>
                 </Grid>
             </Border>
             </StackPanel>
 
             <Grid Grid.Row="3" ColumnDefinitions="*,Auto" Margin="0,0,0,12">
                 <TextBox Grid.Column="0" Name="TxtSearch" AutomationProperties.Name="Search connections by name, host, user, or notes" Watermark="Search connections (name, host, user, notes)..."
-                         Background="#141417" Foreground="#EDEDED" BorderBrush="#2E2E35" FontSize="14"/>
-                <Button Grid.Column="1" Name="BtnClearSearch" Content="✕" AutomationProperties.Name="Clear search" Background="#141417" Foreground="#9A9AA3"
-                        BorderBrush="#2E2E35" MinWidth="46" Margin="6,0,0,0"/>
+                         Background="{DynamicResource PanelBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource InputBorderBrush}" FontSize="14"/>
+                <Button Grid.Column="1" Name="BtnClearSearch" Content="✕" AutomationProperties.Name="Clear search" Background="{DynamicResource PanelBrush}" Foreground="{DynamicResource HintTextBrush}"
+                        BorderBrush="{DynamicResource PanelBorderBrush}" MinWidth="46" Margin="6,0,0,0"/>
             </Grid>
 
             <ScrollViewer Grid.Row="4">
                 <StackPanel Spacing="10">
                     <TextBlock Name="TxtEmptyProfiles" Text="No connections yet. Tap '+ Add' above to configure your first computer."
-                               Foreground="#8A8A93" FontSize="13" HorizontalAlignment="Center" Margin="0,32,0,0" IsVisible="False" TextWrapping="Wrap" TextAlignment="Center"/>
+                               Foreground="{DynamicResource DimTextBrush}" FontSize="13" HorizontalAlignment="Center" Margin="0,32,0,0" IsVisible="False" TextWrapping="Wrap" TextAlignment="Center"/>
                     <StackPanel Name="PnlProfilesList" Spacing="10"/>
                 </StackPanel>
             </ScrollViewer>
@@ -307,66 +307,66 @@
 
         <Grid Name="PanelProfileEditor" RowDefinitions="Auto,*,Auto" Margin="16,52,16,16" IsVisible="False">
             <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,12">
-                <Button Grid.Column="0" Name="BtnTopCancelProfile" Content="←" AutomationProperties.Name="Back" Background="#2E2E35" Foreground="#EDEDED"
+                <Button Grid.Column="0" Name="BtnTopCancelProfile" Content="←" AutomationProperties.Name="Back" Background="{DynamicResource SecondaryButtonBrush}" Foreground="{DynamicResource TextBrush}"
                         MinWidth="46" CornerRadius="4" FontSize="18"/>
                 <TextBlock Grid.Column="1" Name="TxtEditorTitle" Text="New Connection" FontSize="17" FontWeight="Bold"
-                           Foreground="#FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-                <Button Grid.Column="2" Name="BtnTopSaveProfile" Content="Save" Background="#005FB8" Foreground="White"
+                           Foreground="{DynamicResource StrongTextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                <Button Grid.Column="2" Name="BtnTopSaveProfile" Content="Save" Background="{DynamicResource AccentBrush}" Foreground="White"
                         Padding="20,8" CornerRadius="4" FontWeight="SemiBold" IsVisible="False"/>
             </Grid>
 
             <ScrollViewer Grid.Row="1" Name="ScrollProfileEditor" HorizontalScrollBarVisibility="Disabled">
                 <StackPanel Margin="0,0,0,40" Spacing="14">
-                    <Border Background="#141417" CornerRadius="8" BorderBrush="#2E2E35" BorderThickness="1" Padding="16">
+                    <Border Background="{DynamicResource PanelBrush}" CornerRadius="8" BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="1" Padding="16">
                         <StackPanel Spacing="10">
-                            <TextBlock Text="CONNECTION NAME" FontSize="12" FontWeight="Bold" Foreground="#9A9AA3" LetterSpacing="1"/>
-                            <TextBox Name="TxtProfileName" AutomationProperties.Name="Connection Name" Watermark="e.g. Office Desktop" Background="#1C1C21" Foreground="#EDEDED" BorderBrush="#2E2E35"/>
+                            <TextBlock Text="Connection name" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource HintTextBrush}"/>
+                            <TextBox Name="TxtProfileName" AutomationProperties.Name="Connection Name" Watermark="e.g. Office Desktop" Background="{DynamicResource InputBgBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource InputBorderBrush}"/>
 
-                            <TextBlock Text="HOST / IP ADDRESS" FontSize="12" FontWeight="Bold" Foreground="#9A9AA3" LetterSpacing="1"/>
-                            <TextBox Name="TxtProfileHost" AutomationProperties.Name="Host or IP Address" Watermark="e.g. 192.168.1.100 or mypc.ddns.net" Background="#1C1C21" Foreground="#EDEDED" BorderBrush="#2E2E35"/>
+                            <TextBlock Text="Host or IP address" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource HintTextBrush}"/>
+                            <TextBox Name="TxtProfileHost" AutomationProperties.Name="Host or IP Address" Watermark="e.g. 192.168.1.100 or mypc.ddns.net" Background="{DynamicResource InputBgBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource InputBorderBrush}"/>
 
-                            <TextBlock Text="PORT (DEFAULT 3389)" FontSize="12" FontWeight="Bold" Foreground="#9A9AA3" LetterSpacing="1"/>
-                            <TextBox Name="TxtProfilePort" AutomationProperties.Name="RDP Port" Text="3389" Background="#1C1C21" Foreground="#EDEDED" BorderBrush="#2E2E35"/>
+                            <TextBlock Text="Port (default 3389)" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource HintTextBrush}"/>
+                            <TextBox Name="TxtProfilePort" AutomationProperties.Name="RDP Port" Text="3389" Background="{DynamicResource InputBgBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource InputBorderBrush}"/>
 
-                            <TextBlock Text="USERNAME" FontSize="12" FontWeight="Bold" Foreground="#9A9AA3" LetterSpacing="1"/>
-                            <TextBox Name="TxtProfileUser" AutomationProperties.Name="Username" Watermark="e.g. Administrator or DOMAIN\User" Background="#1C1C21" Foreground="#EDEDED" BorderBrush="#2E2E35"/>
+                            <TextBlock Text="Username" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource HintTextBrush}"/>
+                            <TextBox Name="TxtProfileUser" AutomationProperties.Name="Username" Watermark="e.g. Administrator or DOMAIN\User" Background="{DynamicResource InputBgBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource InputBorderBrush}"/>
 
-                            <TextBlock Text="PASSWORD" FontSize="12" FontWeight="Bold" Foreground="#9A9AA3" LetterSpacing="1"/>
+                            <TextBlock Text="Password" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource HintTextBrush}"/>
                             <Grid ColumnDefinitions="*">
-                                <TextBox Grid.Column="0" Name="TxtProfilePass" AutomationProperties.Name="Remote Desktop Password" PasswordChar="●" Watermark="Remote desktop password" Background="#1C1C21" Foreground="#EDEDED" BorderBrush="#2E2E35"/>
+                                <TextBox Grid.Column="0" Name="TxtProfilePass" AutomationProperties.Name="Remote Desktop Password" PasswordChar="●" Watermark="Remote desktop password" Background="{DynamicResource InputBgBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource InputBorderBrush}"/>
                             </Grid>
                             <TextBlock Text="Always masked. Never shown on the connections list and never copied to the clipboard."
-                                       FontSize="12" Foreground="#8A8A93" TextWrapping="Wrap"/>
+                                       FontSize="12" Foreground="{DynamicResource DimTextBrush}" TextWrapping="Wrap"/>
                         </StackPanel>
                     </Border>
 
                     <Button Name="BtnToggleAdvanced" Content="▸  Advanced options (display, wake-on-LAN, gateway, notes)"
                             HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
-                            Background="#1C1C21" Foreground="#C7C7D1" BorderBrush="#2E2E35" BorderThickness="1" CornerRadius="6" FontSize="13"/>
+                            Background="{DynamicResource InputBgBrush}" Foreground="#C7C7D1" BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="1" CornerRadius="6" FontSize="13"/>
 
                     <StackPanel Name="PnlProfileAdvanced" Spacing="14" IsVisible="False">
-                        <Border Background="#141417" CornerRadius="8" BorderBrush="#2E2E35" BorderThickness="1" Padding="16">
+                        <Border Background="{DynamicResource PanelBrush}" CornerRadius="8" BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="1" Padding="16">
                             <StackPanel Spacing="10">
-                                <TextBlock Text="RD GATEWAY SERVER (OPTIONAL)" FontSize="12" FontWeight="Bold" Foreground="#9A9AA3" LetterSpacing="1"/>
-                                <TextBox Name="TxtProfileGateway" AutomationProperties.Name="RD Gateway server" Watermark="e.g. gateway.company.com" Background="#1C1C21" Foreground="#EDEDED" BorderBrush="#2E2E35"/>
+                                <TextBlock Text="RD Gateway server (optional)" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource HintTextBrush}"/>
+                                <TextBox Name="TxtProfileGateway" AutomationProperties.Name="RD Gateway server" Watermark="e.g. gateway.company.com" Background="{DynamicResource InputBgBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource InputBorderBrush}"/>
                                 <TextBlock Text="Only needed if your workplace routes remote desktop through a gateway server. Leave empty for home PCs."
-                                           FontSize="12" Foreground="#8A8A93" TextWrapping="Wrap"/>
+                                           FontSize="12" Foreground="{DynamicResource DimTextBrush}" TextWrapping="Wrap"/>
                             </StackPanel>
                         </Border>
 
-                        <Border Background="#141417" CornerRadius="8" BorderBrush="#2E2E35" BorderThickness="1" Padding="16">
+                        <Border Background="{DynamicResource PanelBrush}" CornerRadius="8" BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="1" Padding="16">
                             <StackPanel Spacing="10">
-                                <TextBlock Text="REMOTE DISPLAY &amp; RESOLUTION" FontSize="12" FontWeight="Bold" Foreground="#9A9AA3" LetterSpacing="1"/>
-                                <TextBlock Text="Display Resolution Preset" FontSize="13" Foreground="#9A9AA3"/>
-                                <ComboBox Name="CmbProfileResolution" AutomationProperties.Name="Display resolution preset" HorizontalAlignment="Stretch" Background="#1C1C21" BorderBrush="#2E2E35" Foreground="#EDEDED">
-                                    <ComboBoxItem Content="Default (Follow Global Vault Setting)"/>
-                                    <ComboBoxItem Content="1920 x 1080 (1080p Standard Landscape) [Recommended]"/>
-                                    <ComboBoxItem Content="2560 x 1440 (2K QHD)"/>
-                                    <ComboBoxItem Content="3840 x 2160 (4K UHD)"/>
-                                    <ComboBoxItem Content="1440 x 900 (16:10 WXGA+)"/>
-                                    <ComboBoxItem Content="1280 x 720 (720p HD)"/>
-                                    <ComboBoxItem Content="Custom Resolution..."/>
-                                    <ComboBoxItem Content="Match Phone Screen"/>
+                                <TextBlock Text="Remote display" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource HintTextBrush}"/>
+                                <TextBlock Text="Screen size" FontSize="13" Foreground="{DynamicResource HintTextBrush}"/>
+                                <ComboBox Name="CmbProfileResolution" AutomationProperties.Name="Screen size" HorizontalAlignment="Stretch" Background="{DynamicResource InputBgBrush}" BorderBrush="{DynamicResource InputBorderBrush}" Foreground="{DynamicResource TextBrush}">
+                                    <ComboBoxItem Content="Same as Settings"/>
+                                    <ComboBoxItem Content="1920 x 1080 (Full HD, recommended)"/>
+                                    <ComboBoxItem Content="2560 x 1440 (QHD)"/>
+                                    <ComboBoxItem Content="3840 x 2160 (4K)"/>
+                                    <ComboBoxItem Content="1440 x 900"/>
+                                    <ComboBoxItem Content="1280 x 720 (HD)"/>
+                                    <ComboBoxItem Content="Custom size"/>
+                                    <ComboBoxItem Content="Match phone screen"/>
                                 </ComboBox>
                                 <TextBlock Name="TxtProfileMatchScreenWarning"
                                            Text="⚠ Will reconfigure Windows desktop geometry and may rearrange desktop icons"
@@ -374,78 +374,78 @@
 
                                 <Grid Name="PnlProfileCustomRes" ColumnDefinitions="*,10,*" IsVisible="False">
                                     <StackPanel Grid.Column="0" Spacing="4">
-                                        <TextBlock Text="Width (pixels)" FontSize="12" Foreground="#9A9AA3"/>
-                                        <TextBox Name="TxtProfileCustomWidth" AutomationProperties.Name="Custom width in pixels" Text="1920" Background="#1C1C21" Foreground="#EDEDED" BorderBrush="#2E2E35"/>
+                                        <TextBlock Text="Width (pixels)" FontSize="12" Foreground="{DynamicResource HintTextBrush}"/>
+                                        <TextBox Name="TxtProfileCustomWidth" AutomationProperties.Name="Custom width in pixels" Text="1920" Background="{DynamicResource InputBgBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource InputBorderBrush}"/>
                                     </StackPanel>
                                     <StackPanel Grid.Column="2" Spacing="4">
-                                        <TextBlock Text="Height (pixels)" FontSize="12" Foreground="#9A9AA3"/>
-                                        <TextBox Name="TxtProfileCustomHeight" AutomationProperties.Name="Custom height in pixels" Text="1080" Background="#1C1C21" Foreground="#EDEDED" BorderBrush="#2E2E35"/>
+                                        <TextBlock Text="Height (pixels)" FontSize="12" Foreground="{DynamicResource HintTextBrush}"/>
+                                        <TextBox Name="TxtProfileCustomHeight" AutomationProperties.Name="Custom height in pixels" Text="1080" Background="{DynamicResource InputBgBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource InputBorderBrush}"/>
                                     </StackPanel>
                                 </Grid>
 
                                 <CheckBox Name="ChkClipboard" AutomationProperties.Name="Share clipboard" Content="Share Clipboard"
-                                          Foreground="#EDEDED" IsChecked="False" Margin="0,4,0,0"/>
+                                          Foreground="{DynamicResource TextBrush}" IsChecked="False" Margin="0,4,0,0"/>
                                 <TextBlock Text="Syncs text between this phone and the remote PC. Passwords bypass the clipboard completely."
-                                           FontSize="12" Foreground="#8A8A93" TextWrapping="Wrap"/>
+                                           FontSize="12" Foreground="{DynamicResource DimTextBrush}" TextWrapping="Wrap"/>
                             </StackPanel>
                         </Border>
 
-                        <Border Name="CardWol" Background="#141417" CornerRadius="8" BorderBrush="#2E2E35" BorderThickness="1" Padding="16">
+                        <Border Name="CardWol" Background="{DynamicResource PanelBrush}" CornerRadius="8" BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="1" Padding="16">
                             <StackPanel Spacing="10">
-                                <TextBlock Text="WAKE-ON-LAN (REMOTE POWER ON)" FontSize="12" FontWeight="Bold" Foreground="#9A9AA3" LetterSpacing="1"/>
-                                <CheckBox Name="ChkProfileEnableWol" AutomationProperties.Name="Send wake-up signal before connecting" Content="Send wake-up signal before connecting" Foreground="#EDEDED"/>
+                                <TextBlock Text="Wake-on-LAN (remote power on)" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource HintTextBrush}"/>
+                                <CheckBox Name="ChkProfileEnableWol" AutomationProperties.Name="Send wake-up signal before connecting" Content="Send wake-up signal before connecting" Foreground="{DynamicResource TextBrush}"/>
                                 <StackPanel Name="PnlWolDetails" Spacing="10" IsVisible="False">
                                     <TextBlock Text="Wake-on-LAN only works while this phone is on the same Wi-Fi / wired network as the PC. It cannot work over mobile data."
-                                               FontSize="12" Foreground="#E8A030" TextWrapping="Wrap"/>
-                                    <TextBlock Text="MAC ADDRESS" FontSize="12" FontWeight="Bold" Foreground="#9A9AA3" LetterSpacing="1"/>
-                                    <TextBox Name="TxtProfileWolMac" AutomationProperties.Name="Wake-on-LAN MAC address" Watermark="AA:BB:CC:DD:EE:FF" Background="#1C1C21" Foreground="#EDEDED" BorderBrush="#2E2E35"/>
+                                               FontSize="12" Foreground="{DynamicResource WarnBrush}" TextWrapping="Wrap"/>
+                                    <TextBlock Text="MAC address" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource HintTextBrush}"/>
+                                    <TextBox Name="TxtProfileWolMac" AutomationProperties.Name="Wake-on-LAN MAC address" Watermark="AA:BB:CC:DD:EE:FF" Background="{DynamicResource InputBgBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource InputBorderBrush}"/>
                                     <Grid ColumnDefinitions="*,10,*">
                                         <StackPanel Grid.Column="0" Spacing="4">
-                                            <TextBlock Text="WOL Port" FontSize="12" Foreground="#9A9AA3"/>
-                                            <TextBox Name="TxtProfileWolPort" AutomationProperties.Name="Wake-on-LAN port" Text="9" Watermark="9" Background="#1C1C21" Foreground="#EDEDED" BorderBrush="#2E2E35"/>
+                                            <TextBlock Text="WOL Port" FontSize="12" Foreground="{DynamicResource HintTextBrush}"/>
+                                            <TextBox Name="TxtProfileWolPort" AutomationProperties.Name="Wake-on-LAN port" Text="9" Watermark="9" Background="{DynamicResource InputBgBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource InputBorderBrush}"/>
                                         </StackPanel>
                                         <StackPanel Grid.Column="2" Spacing="4">
-                                            <TextBlock Text="Wait seconds" FontSize="12" Foreground="#9A9AA3"/>
-                                            <TextBox Name="TxtProfileWolWait" AutomationProperties.Name="Wake-on-LAN wait seconds" Text="25" Watermark="25" Background="#1C1C21" Foreground="#EDEDED" BorderBrush="#2E2E35"/>
+                                            <TextBlock Text="Wait seconds" FontSize="12" Foreground="{DynamicResource HintTextBrush}"/>
+                                            <TextBox Name="TxtProfileWolWait" AutomationProperties.Name="Wake-on-LAN wait seconds" Text="25" Watermark="25" Background="{DynamicResource InputBgBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource InputBorderBrush}"/>
                                         </StackPanel>
                                     </Grid>
                                 </StackPanel>
                             </StackPanel>
                         </Border>
 
-                        <Border Name="CardKnock" Background="#141417" CornerRadius="8" BorderBrush="#2E2E35" BorderThickness="1" Padding="16">
+                        <Border Name="CardKnock" Background="{DynamicResource PanelBrush}" CornerRadius="8" BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="1" Padding="16">
                             <StackPanel Spacing="10">
-                                <TextBlock Text="PORT KNOCKING" FontSize="12" FontWeight="Bold" Foreground="#9A9AA3" LetterSpacing="1"/>
-                                <CheckBox Name="ChkProfileEnableKnock" AutomationProperties.Name="Enable port knocking" Content="Enable Port Knocking (send packet before connecting)" Foreground="#EDEDED"/>
+                                <TextBlock Text="Port knocking" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource HintTextBrush}"/>
+                                <CheckBox Name="ChkProfileEnableKnock" AutomationProperties.Name="Knock before connecting" Content="Knock before connecting" Foreground="{DynamicResource TextBrush}"/>
                                 <StackPanel Name="PnlKnockDetails" Spacing="10" IsVisible="False">
-                                    <TextBlock Text="KNOCK PROTOCOL" FontSize="12" FontWeight="Bold" Foreground="#9A9AA3" LetterSpacing="1"/>
-                                    <ComboBox Name="CmbProfileKnockProtocol" AutomationProperties.Name="Knock protocol" HorizontalAlignment="Stretch" Background="#1C1C21" Foreground="#EDEDED" BorderBrush="#2E2E35">
-                                        <ComboBoxItem Content="ICMP (Magic Packet)"/>
-                                        <ComboBoxItem Content="TCP (Knock Port)"/>
+                                    <TextBlock Text="Knock type" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource HintTextBrush}"/>
+                                    <ComboBox Name="CmbProfileKnockProtocol" AutomationProperties.Name="Knock type" HorizontalAlignment="Stretch" Background="{DynamicResource InputBgBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource InputBorderBrush}">
+                                        <ComboBoxItem Content="ICMP (signature)"/>
+                                        <ComboBoxItem Content="TCP (knock port)"/>
                                     </ComboBox>
 
                                     <StackPanel Name="PnlProfileKnockIcmp" Spacing="6">
-                                        <TextBlock Text="HEXADECIMAL SIGNATURE" FontSize="12" FontWeight="Bold" Foreground="#9A9AA3" LetterSpacing="1"/>
-                                        <TextBox Name="TxtProfileKnockSignature" AutomationProperties.Name="Knock hexadecimal signature" Watermark="Generate or enter hexadecimal bytes" Background="#1C1C21" Foreground="#EDEDED" BorderBrush="#2E2E35" TextWrapping="Wrap"/>
-                                        <Button Name="BtnGenerateKnockSignature" AutomationProperties.Name="Generate unique knock signature" Content="Generate Unique Signature" Height="44" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Background="#1F1F24" Foreground="#EDEDED" BorderBrush="#2E2E35" BorderThickness="1" CornerRadius="6"/>
+                                        <TextBlock Text="Signature (hex)" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource HintTextBrush}"/>
+                                        <TextBox Name="TxtProfileKnockSignature" AutomationProperties.Name="Signature (hex)" Watermark="Generate or enter hexadecimal bytes" Background="{DynamicResource InputBgBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource InputBorderBrush}" TextWrapping="Wrap"/>
+                                        <Button Name="BtnGenerateKnockSignature" AutomationProperties.Name="Generate signature" Content="Generate signature" Height="44" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Background="#1F1F24" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="1" CornerRadius="6"/>
                                     </StackPanel>
 
                                     <StackPanel Name="PnlProfileKnockTcp" Spacing="6" IsVisible="False">
-                                        <TextBlock Text="TCP KNOCK PORT" FontSize="12" FontWeight="Bold" Foreground="#9A9AA3" LetterSpacing="1"/>
-                                        <TextBox Name="TxtProfileKnockTcpPort" AutomationProperties.Name="TCP knock port" Text="7777" Background="#1C1C21" Foreground="#EDEDED" BorderBrush="#2E2E35"/>
+                                        <TextBlock Text="Knock port" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource HintTextBrush}"/>
+                                        <TextBox Name="TxtProfileKnockTcpPort" AutomationProperties.Name="Knock port" Text="7777" Background="{DynamicResource InputBgBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource InputBorderBrush}"/>
                                     </StackPanel>
 
-                                    <TextBlock Text="DELAY BEFORE CONNECTING (SECONDS)" FontSize="12" FontWeight="Bold" Foreground="#9A9AA3" LetterSpacing="1"/>
-                                    <TextBox Name="TxtProfileKnockDelay" AutomationProperties.Name="Delay before connecting in seconds" Text="2" Background="#1C1C21" Foreground="#EDEDED" BorderBrush="#2E2E35"/>
+                                    <TextBlock Text="Wait after knock (seconds)" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource HintTextBrush}"/>
+                                    <TextBox Name="TxtProfileKnockDelay" AutomationProperties.Name="Wait after knock (seconds)" Text="2" Background="{DynamicResource InputBgBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource InputBorderBrush}"/>
                                 </StackPanel>
                             </StackPanel>
                         </Border>
 
-                        <Border Background="#141417" CornerRadius="8" BorderBrush="#2E2E35" BorderThickness="1" Padding="16">
+                        <Border Background="{DynamicResource PanelBrush}" CornerRadius="8" BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="1" Padding="16">
                             <StackPanel Spacing="8">
-                                <TextBlock Text="SECURITY &amp; CERTIFICATES" FontSize="12" FontWeight="Bold" Foreground="#9A9AA3" LetterSpacing="1"/>
-                                <TextBlock Text="Certificate Warnings" FontSize="13" Foreground="#9A9AA3"/>
-                                <ComboBox Name="CmbProfileSuppressCert" AutomationProperties.Name="Certificate warnings" HorizontalAlignment="Stretch" Background="#1C1C21" BorderBrush="#2E2E35" Foreground="#EDEDED">
+                                <TextBlock Text="Certificates" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource HintTextBrush}"/>
+                                <TextBlock Text="Certificate warnings" FontSize="13" Foreground="{DynamicResource HintTextBrush}"/>
+                                <ComboBox Name="CmbProfileSuppressCert" AutomationProperties.Name="Certificate warnings" HorizontalAlignment="Stretch" Background="{DynamicResource InputBgBrush}" BorderBrush="{DynamicResource InputBorderBrush}" Foreground="{DynamicResource TextBrush}">
                                     <ComboBoxItem Content="Default (Settings)"/>
                                     <ComboBoxItem Content="Don't ask"/>
                                     <ComboBoxItem Content="Ask to verify"/>
@@ -453,52 +453,52 @@
                             </StackPanel>
                         </Border>
 
-                        <Border Background="#141417" CornerRadius="8" BorderBrush="#2E2E35" BorderThickness="1" Padding="16">
+                        <Border Background="{DynamicResource PanelBrush}" CornerRadius="8" BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="1" Padding="16">
                             <StackPanel Spacing="6">
-                                <TextBlock Text="NOTES" FontSize="12" FontWeight="Bold" Foreground="#9A9AA3" LetterSpacing="1"/>
+                                <TextBlock Text="Notes" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource HintTextBrush}"/>
                                 <TextBox Name="TxtProfileNotes" AutomationProperties.Name="Connection notes" Watermark="Optional connection notes..." AcceptsReturn="True" MinHeight="72"
                                          VerticalContentAlignment="Top"
-                                         Background="#1C1C21" Foreground="#EDEDED" BorderBrush="#2E2E35"/>
+                                         Background="{DynamicResource InputBgBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource InputBorderBrush}"/>
                             </StackPanel>
                         </Border>
                     </StackPanel>
 
-                    <TextBlock Name="TxtProfileError" Foreground="#FF6B6B" FontSize="13" HorizontalAlignment="Center" IsVisible="False" TextWrapping="Wrap" TextAlignment="Center"/>
+                    <TextBlock Name="TxtProfileError" Foreground="{DynamicResource ErrorTextBrush}" FontSize="13" HorizontalAlignment="Center" IsVisible="False" TextWrapping="Wrap" TextAlignment="Center"/>
 
-                    <Button Name="BtnDeleteProfile" Content="🗑 Delete Connection" AutomationProperties.Name="Delete connection" Background="#B80000" Foreground="White"
+                    <Button Name="BtnDeleteProfile" Content="🗑 Delete Connection" AutomationProperties.Name="Delete connection" Background="{DynamicResource DangerBrush}" Foreground="White"
                             HorizontalAlignment="Center" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                             CornerRadius="6" MinWidth="220" IsVisible="False" Margin="0,10,0,0"/>
                 </StackPanel>
             </ScrollViewer>
 
-            <Border Grid.Row="2" Background="#0E0E10" BorderBrush="#2E2E35" BorderThickness="0,1,0,0" Padding="0,10,0,0">
+            <Border Grid.Row="2" Background="{DynamicResource BgBrush}" BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="0,1,0,0" Padding="0,10,0,0">
                 <Grid ColumnDefinitions="*,12,*">
                     <Button Grid.Column="0" Name="BtnBottomCancelProfile" Content="Cancel" Height="48"
                             HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                            Background="#2E2E35" Foreground="#EDEDED" CornerRadius="6" FontWeight="SemiBold"/>
+                            Background="{DynamicResource SecondaryButtonBrush}" Foreground="{DynamicResource TextBrush}" CornerRadius="6" FontWeight="SemiBold"/>
                     <Button Grid.Column="2" Name="BtnBottomSaveProfile" Content="Save Connection" Height="48"
                             HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                            Background="#005FB8" Foreground="White" CornerRadius="6" FontWeight="Bold"/>
+                            Background="{DynamicResource AccentBrush}" Foreground="White" CornerRadius="6" FontWeight="Bold"/>
                 </Grid>
             </Border>
         </Grid>
 
         <Grid Name="PanelSettings" RowDefinitions="Auto,*" Margin="16,52,16,16" IsVisible="False">
             <Grid Grid.Row="0" ColumnDefinitions="Auto,*" Margin="0,0,0,12">
-                <Button Grid.Column="0" Name="BtnTopCloseSettings" Content="← Back" Background="#2E2E35" Foreground="#EDEDED"
+                <Button Grid.Column="0" Name="BtnTopCloseSettings" Content="← Back" Background="{DynamicResource SecondaryButtonBrush}" Foreground="{DynamicResource TextBrush}"
                         Padding="14,8" CornerRadius="4"/>
-                <TextBlock Grid.Column="1" Text="Vault Settings" FontSize="17" FontWeight="Bold" Foreground="#FFFFFF"
+                <TextBlock Grid.Column="1" Text="Vault Settings" FontSize="17" FontWeight="Bold" Foreground="{DynamicResource StrongTextBrush}"
                            VerticalAlignment="Center" Margin="12,0,0,0"/>
             </Grid>
 
             <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
                 <StackPanel Margin="0,0,0,40" Spacing="16">
-                    <Border Background="#141417" CornerRadius="8" BorderBrush="#2E2E35" BorderThickness="1" Padding="16">
+                    <Border Background="{DynamicResource PanelBrush}" CornerRadius="8" BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="1" Padding="16">
                         <StackPanel Spacing="10">
-                            <TextBlock Text="AUTO-LOCK" FontSize="12" FontWeight="Bold" Foreground="#9A9AA3" LetterSpacing="1"/>
+                            <TextBlock Text="Auto-lock" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource HintTextBrush}"/>
                             <TextBlock Text="Locks the vault when nobody touches the screen for this long. This phone only: the PC has its own setting."
-                                       FontSize="12" Foreground="#8A8A93" TextWrapping="Wrap"/>
-                            <ComboBox Name="CmbSettingsAutoLock" AutomationProperties.Name="Auto-lock time" AutomationProperties.HelpText="How long before the vault locks itself." ToolTip.Tip="How long the vault waits while nobody touches the phone before it locks itself." HorizontalAlignment="Stretch" Background="#1C1C21" BorderBrush="#2E2E35" Foreground="#EDEDED">
+                                       FontSize="12" Foreground="{DynamicResource DimTextBrush}" TextWrapping="Wrap"/>
+                            <ComboBox Name="CmbSettingsAutoLock" AutomationProperties.Name="Auto-lock time" AutomationProperties.HelpText="How long before the vault locks itself." ToolTip.Tip="How long the vault waits while nobody touches the phone before it locks itself." HorizontalAlignment="Stretch" Background="{DynamicResource InputBgBrush}" BorderBrush="{DynamicResource InputBorderBrush}" Foreground="{DynamicResource TextBrush}">
                                 <ComboBoxItem Content="1 minute (Recommended)"/>
                                 <ComboBoxItem Content="5 minutes"/>
                                 <ComboBoxItem Content="15 minutes"/>
@@ -506,111 +506,111 @@
                                 <ComboBoxItem Content="60 minutes"/>
                                 <ComboBoxItem Content="Never"/>
                             </ComboBox>
-                            <CheckBox Name="ChkSettingsLockOnBackground" Content="Lock when I leave the app" Foreground="#EDEDED" IsChecked="True"
+                            <CheckBox Name="ChkSettingsLockOnBackground" Content="Lock when I leave the app" Foreground="{DynamicResource TextBrush}" IsChecked="True"
                                       AutomationProperties.HelpText="Locks the vault as soon as you switch to another app or turn off the screen."
                                       ToolTip.Tip="The vault locks the moment you switch to another app or turn off the screen."/>
                             <TextBlock Text="A running remote session never triggers auto-lock, and opening a file picker does not count as leaving."
-                                       FontSize="12" Foreground="#8A8A93" TextWrapping="Wrap"/>
+                                       FontSize="12" Foreground="{DynamicResource DimTextBrush}" TextWrapping="Wrap"/>
                         </StackPanel>
                     </Border>
 
-                    <Border Background="#141417" CornerRadius="8" BorderBrush="#2E2E35" BorderThickness="1" Padding="16">
+                    <Border Background="{DynamicResource PanelBrush}" CornerRadius="8" BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="1" Padding="16">
                         <StackPanel Spacing="10">
-                            <TextBlock Text="FINGERPRINT / FACE UNLOCK" FontSize="12" FontWeight="Bold" Foreground="#9A9AA3" LetterSpacing="1"/>
-                            <TextBlock Name="TxtBiometricStatus" Text="Biometrics: Not enrolled" FontSize="13" Foreground="#EDEDED" TextWrapping="Wrap"/>
-                            <Button Name="BtnToggleBiometrics" Content="Enroll Biometrics" Background="#005FB8" Foreground="White"
+                            <TextBlock Text="Fingerprint unlock" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource HintTextBrush}"/>
+                            <TextBlock Name="TxtBiometricStatus" Text="Off" FontSize="13" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap"/>
+                            <Button Name="BtnToggleBiometrics" Content="Turn on" Background="{DynamicResource AccentBrush}" Foreground="White"
                                     CornerRadius="6" HorizontalAlignment="Stretch"
                                     AutomationProperties.HelpText="Turns fingerprint or face unlock on or off on this phone."
                                     ToolTip.Tip="Open the vault with your fingerprint or face instead of typing the master password. Your password keeps working too."/>
                             <TextBlock Text="The key stays in this phone's security chip. Adding a new fingerprint in Android turns this off on purpose: unlock once with your password to turn it back on."
-                                       FontSize="12" Foreground="#8A8A93" TextWrapping="Wrap"/>
+                                       FontSize="12" Foreground="{DynamicResource DimTextBrush}" TextWrapping="Wrap"/>
                         </StackPanel>
                     </Border>
 
-                    <Border Background="#141417" CornerRadius="8" BorderBrush="#2E2E35" BorderThickness="1" Padding="16">
+                    <Border Background="{DynamicResource PanelBrush}" CornerRadius="8" BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="1" Padding="16">
                         <StackPanel Spacing="10">
-                            <TextBlock Text="CONNECTIONS" FontSize="12" FontWeight="Bold" Foreground="#9A9AA3" LetterSpacing="1"/>
-                            <CheckBox Name="ChkSettingsVerifyCert" Content="Ask me to verify remote certificates" Foreground="#EDEDED" IsChecked="False"
+                            <TextBlock Text="Connections" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource HintTextBrush}"/>
+                            <CheckBox Name="ChkSettingsVerifyCert" Content="Ask me to verify remote certificates" Foreground="{DynamicResource TextBrush}" IsChecked="False"
                                       AutomationProperties.HelpText="Ask before trusting a PC the first time and warn if its certificate changes."
                                       ToolTip.Tip="On: the first time you connect to a PC you are asked to trust it, and you are warned if it ever changes. Off: no pop-ups."/>
                             <TextBlock Text="Off: connections open without certificate pop-ups. On: the first connection to a PC asks you to trust it, and a changed certificate warns you. Each connection can override this."
-                                       FontSize="12" Foreground="#8A8A93" TextWrapping="Wrap"/>
-                            <CheckBox Name="ChkSettingsPreflight" Content="Check PC is awake first" Foreground="#EDEDED" IsChecked="True"
+                                       FontSize="12" Foreground="{DynamicResource DimTextBrush}" TextWrapping="Wrap"/>
+                            <CheckBox Name="ChkSettingsPreflight" Content="Check PC is awake first" Foreground="{DynamicResource TextBrush}" IsChecked="True"
                                       AutomationProperties.HelpText="A one-second check that tells you at once when the PC is asleep or off."
                                       ToolTip.Tip="Before connecting, RDP Vault quickly checks the PC answers, so you hear at once if it is asleep or off instead of waiting."/>
                             <TextBlock Text="A one-second check that tells you at once when the PC is asleep or off, instead of waiting for the connection to time out."
-                                       FontSize="12" Foreground="#8A8A93" TextWrapping="Wrap"/>
+                                       FontSize="12" Foreground="{DynamicResource DimTextBrush}" TextWrapping="Wrap"/>
                         </StackPanel>
                     </Border>
 
-                    <Border Background="#141417" CornerRadius="8" BorderBrush="#2E2E35" BorderThickness="1" Padding="16">
+                    <Border Background="{DynamicResource PanelBrush}" CornerRadius="8" BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="1" Padding="16">
                         <StackPanel Spacing="10">
-                            <TextBlock Text="DISPLAY" FontSize="12" FontWeight="Bold" Foreground="#9A9AA3" LetterSpacing="1"/>
-                            <TextBlock Text="Screen size" FontSize="13" Foreground="#9A9AA3"/>
-                            <ComboBox Name="CmbSettingsResolution" AutomationProperties.Name="Screen size" AutomationProperties.HelpText="Size of the remote desktop for connections that use the default." ToolTip.Tip="How big the remote desktop is. Bigger shows more, but everything looks smaller." HorizontalAlignment="Stretch" Background="#1C1C21" BorderBrush="#2E2E35" Foreground="#EDEDED">
-                                <ComboBoxItem Content="1920 x 1080 (1080p Full HD) [Recommended]"/>
-                                <ComboBoxItem Content="2560 x 1440 (2K QHD)"/>
-                                <ComboBoxItem Content="3840 x 2160 (4K Ultra HD)"/>
-                                <ComboBoxItem Content="1440 x 900 (16:10 WXGA+)"/>
-                                <ComboBoxItem Content="1280 x 720 (720p HD)"/>
-                                <ComboBoxItem Content="Match Phone Screen"/>
+                            <TextBlock Text="Display" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource HintTextBrush}"/>
+                            <TextBlock Text="Screen size" FontSize="13" Foreground="{DynamicResource HintTextBrush}"/>
+                            <ComboBox Name="CmbSettingsResolution" AutomationProperties.Name="Screen size" AutomationProperties.HelpText="Size of the remote desktop for connections that use the default." ToolTip.Tip="How big the remote desktop is. Bigger shows more, but everything looks smaller." HorizontalAlignment="Stretch" Background="{DynamicResource InputBgBrush}" BorderBrush="{DynamicResource InputBorderBrush}" Foreground="{DynamicResource TextBrush}">
+                                <ComboBoxItem Content="1920 x 1080 (Full HD, recommended)"/>
+                                <ComboBoxItem Content="2560 x 1440 (QHD)"/>
+                                <ComboBoxItem Content="3840 x 2160 (4K)"/>
+                                <ComboBoxItem Content="1440 x 900"/>
+                                <ComboBoxItem Content="1280 x 720 (HD)"/>
+                                <ComboBoxItem Content="Match phone screen"/>
                             </ComboBox>
                             <TextBlock Name="TxtSettingsMatchScreenWarning"
                                        Text="⚠ May move the desktop icons on your PC"
                                        Foreground="#FFC107" FontSize="12" TextWrapping="Wrap" IsVisible="False"/>
 
-                            <CheckBox Name="ChkSettingsAllowClipboard" Content="Share clipboard (default: off)" Foreground="#EDEDED" IsChecked="False"
+                            <CheckBox Name="ChkSettingsAllowClipboard" Content="Share clipboard (default: off)" Foreground="{DynamicResource TextBrush}" IsChecked="False"
                                       AutomationProperties.HelpText="Copy and paste between the phone and the remote PC."
                                       ToolTip.Tip="Lets you copy on the phone and paste on the remote PC, and back. Leave it off unless you trust the PC."/>
 
-                            <CheckBox Name="ChkSettingsPreserveNative" Content="Keep sharp (scroll instead of shrink)" Foreground="#EDEDED" IsChecked="True"
+                            <CheckBox Name="ChkSettingsPreserveNative" Content="Keep sharp (scroll instead of shrink)" Foreground="{DynamicResource TextBrush}" IsChecked="True"
                                       AutomationProperties.HelpText="Shows the remote desktop at full size; you scroll to see all of it."
                                       ToolTip.Tip="Shows the remote PC at its real size so text stays sharp. You scroll around to see all of it instead of shrinking it to fit."/>
                             <TextBlock Name="TxtSettingsPreserveNativeHint" Text=""
-                                       FontSize="12" Foreground="#2FBF71" TextWrapping="Wrap"/>
+                                       FontSize="12" Foreground="{DynamicResource OkBrush}" TextWrapping="Wrap"/>
                         </StackPanel>
                     </Border>
 
-                    <Border Background="#141417" CornerRadius="8" BorderBrush="#2E2E35" BorderThickness="1" Padding="16">
+                    <Border Background="{DynamicResource PanelBrush}" CornerRadius="8" BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="1" Padding="16">
                         <StackPanel Spacing="10">
-                            <TextBlock Text="APP UPDATES" FontSize="12" FontWeight="Bold" Foreground="#9A9AA3" LetterSpacing="1"/>
-                            <TextBlock Name="TxtSettingsAppVersion" Text="" FontSize="13" Foreground="#EDEDED" TextWrapping="Wrap"/>
-                            <CheckBox Name="ChkSettingsAutoUpdate" Content="Check for updates daily" Foreground="#EDEDED" IsChecked="True"
+                            <TextBlock Text="App updates" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource HintTextBrush}"/>
+                            <TextBlock Name="TxtSettingsAppVersion" Text="" FontSize="13" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap"/>
+                            <CheckBox Name="ChkSettingsAutoUpdate" Content="Check for updates daily" Foreground="{DynamicResource TextBrush}" IsChecked="True"
                                       AutomationProperties.HelpText="Once a day, only contacts github.com, sends nothing about you."
                                       ToolTip.Tip="Once a day RDP Vault asks github.com whether a newer version exists. Nothing about you or your vault is sent."/>
                             <Grid ColumnDefinitions="*,10,*">
-                                <Button Grid.Column="0" Name="BtnSettingsCheckUpdates" Content="Check now" Background="#005FB8" Foreground="White"
+                                <Button Grid.Column="0" Name="BtnSettingsCheckUpdates" Content="Check now" Background="{DynamicResource AccentBrush}" Foreground="White"
                                         CornerRadius="6" HorizontalAlignment="Stretch" FontSize="13"/>
-                                <Button Grid.Column="2" Name="BtnSettingsWhatsNew" Content="What's new" Background="#2E2E35" Foreground="#EDEDED"
+                                <Button Grid.Column="2" Name="BtnSettingsWhatsNew" Content="What's new" Background="{DynamicResource SecondaryButtonBrush}" Foreground="{DynamicResource TextBrush}"
                                         CornerRadius="6" HorizontalAlignment="Stretch" FontSize="13"/>
                             </Grid>
-                            <TextBlock Name="TxtSettingsUpdateStatus" Text="" FontSize="12" Foreground="#8A8A93" TextWrapping="Wrap" IsVisible="False"/>
+                            <TextBlock Name="TxtSettingsUpdateStatus" Text="" FontSize="12" Foreground="{DynamicResource DimTextBrush}" TextWrapping="Wrap" IsVisible="False"/>
                         </StackPanel>
                     </Border>
 
-                    <Border Background="#141417" CornerRadius="8" BorderBrush="#2E2E35" BorderThickness="1" Padding="16">
+                    <Border Background="{DynamicResource PanelBrush}" CornerRadius="8" BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="1" Padding="16">
                         <StackPanel Spacing="10">
-                            <TextBlock Text="BACKUP" FontSize="12" FontWeight="Bold" Foreground="#9A9AA3" LetterSpacing="1"/>
+                            <TextBlock Text="Backup" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource HintTextBrush}"/>
                             <TextBlock Text="Your vault lives inside this app only. Uninstalling RDP Vault or resetting the phone destroys it. The backup file is the same encrypted vault - it is useless to anyone without your master password."
-                                       FontSize="12" Foreground="#8A8A93" TextWrapping="Wrap"/>
-                            <Button Name="BtnShareVault" Content="📤 Share backup (Quick Share, Drive, email...)" Background="#005FB8" Foreground="White"
+                                       FontSize="12" Foreground="{DynamicResource DimTextBrush}" TextWrapping="Wrap"/>
+                            <Button Name="BtnShareVault" Content="📤 Share backup (Quick Share, Drive, email...)" Background="{DynamicResource AccentBrush}" Foreground="White"
                                     CornerRadius="6" HorizontalAlignment="Stretch" FontWeight="SemiBold" FontSize="13"
                                     AutomationProperties.HelpText="Sends an encrypted copy of the vault with Quick Share, Drive or email."
                                     ToolTip.Tip="Sends a locked copy of your vault to another app, like Quick Share, Google Drive or email. It opens only with your master password."/>
-                            <Button Name="BtnExportVault" Content="💾 Save to file" Background="#2E2E35" Foreground="#EDEDED"
+                            <Button Name="BtnExportVault" Content="💾 Save to file" Background="{DynamicResource SecondaryButtonBrush}" Foreground="{DynamicResource TextBrush}"
                                     CornerRadius="6" HorizontalAlignment="Stretch" FontSize="13"
                                     AutomationProperties.HelpText="Saves an encrypted copy of the vault to a file you choose."
                                     ToolTip.Tip="Saves a locked copy of your vault as a file, for example in Downloads or on Google Drive."/>
-                            <TextBlock Name="TxtVaultBackupStatus" Text="" FontSize="13" Foreground="#2FBF71" HorizontalAlignment="Center" IsVisible="False" TextWrapping="Wrap" TextAlignment="Center"/>
+                            <TextBlock Name="TxtVaultBackupStatus" Text="" FontSize="13" Foreground="{DynamicResource OkBrush}" HorizontalAlignment="Center" IsVisible="False" TextWrapping="Wrap" TextAlignment="Center"/>
                         </StackPanel>
                     </Border>
 
-                    <Border Background="#141417" CornerRadius="8" BorderBrush="#2E2E35" BorderThickness="1" Padding="16">
+                    <Border Background="{DynamicResource PanelBrush}" CornerRadius="8" BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="1" Padding="16">
                         <StackPanel Spacing="10">
-                            <TextBlock Text="SCREEN PRIVACY" FontSize="12" FontWeight="Bold" Foreground="#9A9AA3" LetterSpacing="1"/>
+                            <TextBlock Text="Screen privacy" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource HintTextBrush}"/>
                             <TextBlock Text="RDP Vault blocks screenshots and screen recording and shows a blank card in recent apps, so nobody can read your computer list."
-                                       FontSize="12" Foreground="#8A8A93" TextWrapping="Wrap"/>
-                            <CheckBox Name="ChkSettingsAllowScreenshots" Content="Allow screenshots (not recommended)" Foreground="#EDEDED"
+                                       FontSize="12" Foreground="{DynamicResource DimTextBrush}" TextWrapping="Wrap"/>
+                            <CheckBox Name="ChkSettingsAllowScreenshots" Content="Allow screenshots (not recommended)" Foreground="{DynamicResource TextBrush}"
                                       AutomationProperties.HelpText="Lets screenshots and screen recording capture RDP Vault."
                                       ToolTip.Tip="Normally RDP Vault hides its screen from screenshots, recordings and the recent-apps view so nobody can see your computers. Turn this on only if you need a screenshot."/>
                         </StackPanel>
@@ -618,127 +618,127 @@
 
                     <Border Background="#1A0A0A" CornerRadius="8" BorderBrush="#4A1A1A" BorderThickness="1" Padding="16">
                         <StackPanel Spacing="10">
-                            <TextBlock Text="DANGER ZONE" FontSize="12" FontWeight="Bold" Foreground="#E86060" LetterSpacing="1"/>
+                            <TextBlock Text="Danger zone" FontSize="12" FontWeight="Bold" Foreground="#E86060"/>
                             <TextBlock Text="These change or replace your vault. Each one asks you to confirm first."
-                                       FontSize="12" Foreground="#9A9AA3" TextWrapping="Wrap"/>
-                            <TextBlock Text="Restore backup" FontSize="13" FontWeight="Bold" Foreground="#EDEDED"/>
+                                       FontSize="12" Foreground="{DynamicResource HintTextBrush}" TextWrapping="Wrap"/>
+                            <TextBlock Text="Restore backup" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"/>
                             <TextBlock Text="Replaces everything in this vault with a backup file. What is in the vault now is lost."
-                                       FontSize="12" Foreground="#9A9AA3" TextWrapping="Wrap"/>
-                            <Button Name="BtnImportVault" Content="📥 Restore backup" Background="#2E2E35" Foreground="#EDEDED"
+                                       FontSize="12" Foreground="{DynamicResource HintTextBrush}" TextWrapping="Wrap"/>
+                            <Button Name="BtnImportVault" Content="📥 Restore backup" Background="{DynamicResource SecondaryButtonBrush}" Foreground="{DynamicResource TextBrush}"
                                     CornerRadius="6" HorizontalAlignment="Stretch" FontSize="13"
                                     AutomationProperties.HelpText="Replaces the current vault with a backup file."
                                     ToolTip.Tip="Opens a backup file and puts it in place of the vault you have now. Everything currently in the vault is replaced."/>
                             <Border Height="1" Background="#4A1A1A" Margin="0,6"/>
-                            <TextBlock Text="New Recovery Code" FontSize="13" FontWeight="Bold" Foreground="#EDEDED" LetterSpacing="1"/>
+                            <TextBlock Text="New Recovery Code" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" LetterSpacing="1"/>
                             <TextBlock Text="Your recovery code is sealed inside the vault and cannot be read back. If you lost it, generate a fresh one - the old code stops working immediately."
-                                       FontSize="12" Foreground="#8A8A93" TextWrapping="Wrap"/>
-                            <Button Name="BtnRegenerateRecoveryCode" Content="Make a new Recovery Code" Background="#2E2E35" Foreground="#EDEDED"
+                                       FontSize="12" Foreground="{DynamicResource DimTextBrush}" TextWrapping="Wrap"/>
+                            <Button Name="BtnRegenerateRecoveryCode" Content="Make a new Recovery Code" Background="{DynamicResource SecondaryButtonBrush}" Foreground="{DynamicResource TextBrush}"
                                     CornerRadius="6" HorizontalAlignment="Stretch"
                                     AutomationProperties.HelpText="Creates a new Recovery Code. The old code stops working."
                                     ToolTip.Tip="The Recovery Code is a spare key you write on paper in case you forget your password. A new one replaces the old one, which stops working at once."/>
                             <Border Height="1" Background="#4A1A1A" Margin="0,6"/>
-                            <TextBlock Text="Change master password" FontSize="13" FontWeight="Bold" Foreground="#EDEDED" LetterSpacing="1"/>
+                            <TextBlock Text="Change master password" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" LetterSpacing="1"/>
                             <Grid ColumnDefinitions="*">
                                 <TextBox Grid.Column="0" Name="TxtSettingsCurrentPass" AutomationProperties.Name="Current master password" PasswordChar="●" Watermark="Current master password..."
-                                         Background="#1C1C21" Foreground="#EDEDED" BorderBrush="#2E2E35"/>
+                                         Background="{DynamicResource InputBgBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource InputBorderBrush}"/>
                             </Grid>
                             <Grid ColumnDefinitions="*">
                                 <TextBox Grid.Column="0" Name="TxtSettingsNewPass" AutomationProperties.Name="New master password" PasswordChar="●" Watermark="New master password (min 10 chars)..."
-                                         Background="#1C1C21" Foreground="#EDEDED" BorderBrush="#2E2E35"/>
+                                         Background="{DynamicResource InputBgBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource InputBorderBrush}"/>
                             </Grid>
                             <Grid ColumnDefinitions="*">
                                 <TextBox Grid.Column="0" Name="TxtSettingsConfirmPass" AutomationProperties.Name="Confirm new master password" PasswordChar="●" Watermark="Confirm new master password..."
-                                         Background="#1C1C21" Foreground="#EDEDED" BorderBrush="#2E2E35"/>
+                                         Background="{DynamicResource InputBgBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource InputBorderBrush}"/>
                             </Grid>
 
                             <TextBlock Text="Changing the master password also issues a brand new recovery code. Your old recovery code stops working."
-                                       FontSize="12" Foreground="#E8A030" TextWrapping="Wrap"/>
+                                       FontSize="12" Foreground="{DynamicResource WarnBrush}" TextWrapping="Wrap"/>
 
-                            <TextBlock Name="TxtChangePasswordError" Foreground="#FF6B6B" FontSize="13" HorizontalAlignment="Center" IsVisible="False" TextWrapping="Wrap" TextAlignment="Center"/>
+                            <TextBlock Name="TxtChangePasswordError" Foreground="{DynamicResource ErrorTextBrush}" FontSize="13" HorizontalAlignment="Center" IsVisible="False" TextWrapping="Wrap" TextAlignment="Center"/>
 
-                            <Button Name="BtnChangeMasterPassword" Content="Change password" Background="#2E2E35" Foreground="#EDEDED"
+                            <Button Name="BtnChangeMasterPassword" Content="Change password" Background="{DynamicResource SecondaryButtonBrush}" Foreground="{DynamicResource TextBrush}"
                                     CornerRadius="6" HorizontalAlignment="Stretch"
                                     AutomationProperties.HelpText="Changes the master password and issues a new Recovery Code."
                                     ToolTip.Tip="Sets a new master password. You also get a new Recovery Code, and the old one stops working."/>
 
                             <StackPanel Name="PnlChangePassProgress" Spacing="6" Margin="0,4,0,0" IsVisible="False">
-                                <ProgressBar IsIndeterminate="True" Height="4" Foreground="#005FB8" Background="#1C1C21"/>
-                                <TextBlock Text="Updating master password..." FontSize="13" Foreground="#8A8A93" HorizontalAlignment="Center"/>
+                                <ProgressBar IsIndeterminate="True" Height="4" Foreground="{DynamicResource AccentBrush}" Background="{DynamicResource InputBgBrush}"/>
+                                <TextBlock Text="Updating master password..." FontSize="13" Foreground="{DynamicResource DimTextBrush}" HorizontalAlignment="Center"/>
                             </StackPanel>
                         </StackPanel>
                     </Border>
 
-                    <TextBlock Name="TxtSettingsVersion" Text="" FontSize="12" Foreground="#8A8A93" HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center"/>
+                    <TextBlock Name="TxtSettingsVersion" Text="" FontSize="12" Foreground="{DynamicResource DimTextBrush}" HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center"/>
                 </StackPanel>
             </ScrollViewer>
         </Grid>
 
-        <Border Name="OverlayLaunch" Background="#E00A0A0C" IsVisible="False" ZIndex="200">
+        <Border Name="OverlayLaunch" Background="{DynamicResource ScrimBrush}" IsVisible="False" ZIndex="200">
             <ScrollViewer MaxHeight="540" HorizontalScrollBarVisibility="Disabled" VerticalAlignment="Center" HorizontalAlignment="Center">
-                <Border Background="#141417" BorderBrush="#2E2E35" BorderThickness="1" CornerRadius="8"
+                <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="1" CornerRadius="8"
                         Margin="20" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="460" Padding="20">
                     <StackPanel Spacing="14">
                         <StackPanel Spacing="4">
-                            <TextBlock Name="TxtLaunchTitle" Text="CONNECTING TO REMOTE COMPUTER" FontSize="15" FontWeight="Bold"
-                                       Foreground="#EDEDED" LetterSpacing="1" TextWrapping="Wrap"/>
-                            <TextBlock Name="TxtLaunchTarget" Text="Target Host" FontSize="13" Foreground="#9A9AA3" TextWrapping="Wrap"/>
+                            <TextBlock Name="TxtLaunchTitle" Text="Connecting" FontSize="15" FontWeight="Bold"
+                                       Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap"/>
+                            <TextBlock Name="TxtLaunchTarget" Text="Target Host" FontSize="13" Foreground="{DynamicResource HintTextBrush}" TextWrapping="Wrap"/>
                         </StackPanel>
 
                         <StackPanel Spacing="6">
-                            <ProgressBar Name="ProgLaunch" Height="6" CornerRadius="3" Foreground="#005FB8" Background="#24242A"
+                            <ProgressBar Name="ProgLaunch" Height="6" CornerRadius="3" Foreground="{DynamicResource AccentBrush}" Background="#24242A"
                                          IsIndeterminate="True" Minimum="0" Maximum="100"/>
-                            <TextBlock Name="TxtLaunchCountdown" Text="" FontSize="12" Foreground="#8AB4F8"
+                            <TextBlock Name="TxtLaunchCountdown" Text="" FontSize="12" Foreground="{DynamicResource LinkBrush}"
                                        HorizontalAlignment="Right" IsVisible="False"/>
                         </StackPanel>
 
-                        <Border Background="#0E0E10" BorderBrush="#24242A" BorderThickness="1" CornerRadius="4" Padding="12,10">
+                        <Border Background="{DynamicResource BgBrush}" BorderBrush="#24242A" BorderThickness="1" CornerRadius="4" Padding="12,10">
                             <Grid ColumnDefinitions="Auto,*">
                                 <TextBlock Text="▶ " FontSize="13" Foreground="#007AE8" VerticalAlignment="Top"/>
                                 <TextBlock Grid.Column="1" Name="TxtLaunchStep" Text="Connecting..."
-                                           FontSize="13" Foreground="#EDEDED" TextWrapping="Wrap"/>
+                                           FontSize="13" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap"/>
                             </Grid>
                         </Border>
 
                         <Border Name="CardLaunchUnreachable" Background="#2A1212" BorderBrush="#7A2A2A" BorderThickness="1" CornerRadius="4" Padding="12,10" IsVisible="False">
                             <StackPanel Spacing="8">
-                                <TextBlock Name="TxtLaunchUnreachableTitle" Text="HOST NOT RESPONDING" FontSize="12" FontWeight="Bold" Foreground="#FF8A8A" LetterSpacing="1" TextWrapping="Wrap"/>
+                                <TextBlock Name="TxtLaunchUnreachableTitle" Text="Host not responding" FontSize="12" FontWeight="Bold" Foreground="#FF8A8A" LetterSpacing="1" TextWrapping="Wrap"/>
                                 <TextBlock Name="TxtLaunchUnreachableBody" Text="" FontSize="13" Foreground="#F0C9C9" TextWrapping="Wrap"/>
                                 <Button Name="BtnLaunchSendWol" Content="⚡ Send Wake-on-LAN signal" Background="#5A2A2A" Foreground="#FFE0E0"
                                         CornerRadius="4" HorizontalAlignment="Stretch" FontSize="13" IsVisible="False"/>
                                 <Grid ColumnDefinitions="*,8,*">
-                                    <Button Grid.Column="0" Name="BtnLaunchRetryProbe" Content="Check again" Background="#2E2E35" Foreground="#EDEDED"
+                                    <Button Grid.Column="0" Name="BtnLaunchRetryProbe" Content="Check again" Background="{DynamicResource SecondaryButtonBrush}" Foreground="{DynamicResource TextBrush}"
                                             CornerRadius="4" HorizontalAlignment="Stretch" FontSize="13"/>
-                                    <Button Grid.Column="2" Name="BtnLaunchConnectAnyway" Content="Connect anyway" Background="#005FB8" Foreground="White"
+                                    <Button Grid.Column="2" Name="BtnLaunchConnectAnyway" Content="Connect anyway" Background="{DynamicResource AccentBrush}" Foreground="White"
                                             CornerRadius="4" HorizontalAlignment="Stretch" FontSize="13"/>
                                 </Grid>
                             </StackPanel>
                         </Border>
 
-                        <Border Name="CardLaunchPasswordTip" Background="#18181D" BorderBrush="#2E2E35" BorderThickness="1" CornerRadius="4" Padding="10,8" IsVisible="False">
+                        <Border Name="CardLaunchPasswordTip" Background="#18181D" BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="10,8" IsVisible="False">
                             <StackPanel Spacing="2">
-                                <TextBlock Name="TxtLaunchPasswordTipTitle" Text="ZERO-CLIPBOARD SIGN-IN" FontSize="12" FontWeight="Bold" Foreground="#8AB4F8" TextWrapping="Wrap"/>
-                                <TextBlock Name="TxtLaunchPasswordTipBody" Text="" FontSize="12" Foreground="#2FBF71" TextWrapping="Wrap"/>
+                                <TextBlock Name="TxtLaunchPasswordTipTitle" Text="Zero-clipboard sign-in" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource LinkBrush}" TextWrapping="Wrap"/>
+                                <TextBlock Name="TxtLaunchPasswordTipBody" Text="" FontSize="12" Foreground="{DynamicResource OkBrush}" TextWrapping="Wrap"/>
                             </StackPanel>
                         </Border>
 
-                        <Border Name="CardLaunchPanTip" Background="#141417" BorderBrush="#24242A" BorderThickness="1" CornerRadius="4" Padding="10,8" IsVisible="False">
+                        <Border Name="CardLaunchPanTip" Background="{DynamicResource PanelBrush}" BorderBrush="#24242A" BorderThickness="1" CornerRadius="4" Padding="10,8" IsVisible="False">
                             <Grid ColumnDefinitions="Auto,*">
                                 <TextBlock Text="💡 " FontSize="13" VerticalAlignment="Top"/>
                                 <TextBlock Grid.Column="1" Name="TxtLaunchPanTip" Text=""
-                                           FontSize="12" Foreground="#8AB4F8" TextWrapping="Wrap"/>
+                                           FontSize="12" Foreground="{DynamicResource LinkBrush}" TextWrapping="Wrap"/>
                             </Grid>
                         </Border>
 
                         <StackPanel Spacing="8">
-                            <TextBlock Name="TxtLaunchSubStatus" Text="" FontSize="12" Foreground="#2FBF71" TextWrapping="Wrap"/>
+                            <TextBlock Name="TxtLaunchSubStatus" Text="" FontSize="12" Foreground="{DynamicResource OkBrush}" TextWrapping="Wrap"/>
                             <Grid ColumnDefinitions="*,8,*">
-                                <Button Grid.Column="0" Name="BtnSkipWolWait" Content="SKIP" Background="#005FB8" Foreground="White"
+                                <Button Grid.Column="0" Name="BtnSkipWolWait" Content="Skip" Background="{DynamicResource AccentBrush}" Foreground="White"
                                         CornerRadius="4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                                         FontSize="13" FontWeight="Bold" IsVisible="False"/>
-                                <Button Grid.Column="0" Name="BtnLaunchRetry" Content="Retry" Background="#005FB8" Foreground="White"
+                                <Button Grid.Column="0" Name="BtnLaunchRetry" Content="Retry" Background="{DynamicResource AccentBrush}" Foreground="White"
                                         CornerRadius="4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                                         FontSize="13" FontWeight="Bold" IsVisible="False" AutomationProperties.Name="Retry connection"/>
-                                <Button Grid.Column="2" Name="BtnCancelLaunch" Content="Cancel" Background="#2E2E35" Foreground="#EDEDED"
+                                <Button Grid.Column="2" Name="BtnCancelLaunch" Content="Cancel" Background="{DynamicResource SecondaryButtonBrush}" Foreground="{DynamicResource TextBrush}"
                                         CornerRadius="4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                                         FontSize="13"/>
                             </Grid>
@@ -748,18 +748,18 @@
             </ScrollViewer>
         </Border>
 
-        <Border Name="OverlayConfirmDelete" Background="#E00A0A0C" IsVisible="False" ZIndex="250">
+        <Border Name="OverlayConfirmDelete" Background="{DynamicResource ScrimBrush}" IsVisible="False" ZIndex="250">
             <ScrollViewer MaxHeight="540" HorizontalScrollBarVisibility="Disabled" VerticalAlignment="Center" HorizontalAlignment="Center">
-                <Border Background="#141417" BorderBrush="#2E2E35" BorderThickness="1" CornerRadius="8"
+                <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="1" CornerRadius="8"
                         Margin="20" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="440" Padding="20">
                     <StackPanel Spacing="14">
-                        <TextBlock Text="Delete Connection?" FontSize="18" FontWeight="Bold" Foreground="#FFFFFF" TextWrapping="Wrap"/>
+                        <TextBlock Text="Delete Connection?" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource StrongTextBrush}" TextWrapping="Wrap"/>
                         <TextBlock Name="TxtConfirmDeleteMessage" Text="Are you sure you want to delete this connection? This cannot be undone."
-                                   FontSize="13" Foreground="#EDEDED" TextWrapping="Wrap"/>
+                                   FontSize="13" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap"/>
                         <Grid ColumnDefinitions="*,10,*">
-                            <Button Grid.Column="0" Name="BtnCancelDelete" Content="Cancel" Background="#2E2E35" Foreground="#EDEDED"
+                            <Button Grid.Column="0" Name="BtnCancelDelete" Content="Cancel" Background="{DynamicResource SecondaryButtonBrush}" Foreground="{DynamicResource TextBrush}"
                                     CornerRadius="6" HorizontalAlignment="Stretch"/>
-                            <Button Grid.Column="2" Name="BtnConfirmDelete" Content="Delete" Background="#B80000" Foreground="White"
+                            <Button Grid.Column="2" Name="BtnConfirmDelete" Content="Delete" Background="{DynamicResource DangerBrush}" Foreground="White"
                                     CornerRadius="6" HorizontalAlignment="Stretch" FontWeight="SemiBold"/>
                         </Grid>
                     </StackPanel>
@@ -767,18 +767,18 @@
             </ScrollViewer>
         </Border>
 
-        <Border Name="OverlayConfirmDiscardProfile" Background="#E00A0A0C" IsVisible="False" ZIndex="250">
+        <Border Name="OverlayConfirmDiscardProfile" Background="{DynamicResource ScrimBrush}" IsVisible="False" ZIndex="250">
             <ScrollViewer MaxHeight="540" HorizontalScrollBarVisibility="Disabled" VerticalAlignment="Center" HorizontalAlignment="Center">
-                <Border Background="#141417" BorderBrush="#2E2E35" BorderThickness="1" CornerRadius="8"
+                <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="1" CornerRadius="8"
                         Margin="20" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="440" Padding="20">
                     <StackPanel Spacing="14">
-                        <TextBlock Text="Discard Unsaved Changes?" FontSize="18" FontWeight="Bold" Foreground="#FFFFFF" TextWrapping="Wrap"/>
+                        <TextBlock Text="Discard Unsaved Changes?" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource StrongTextBrush}" TextWrapping="Wrap"/>
                         <TextBlock Text="You have unsaved changes to this connection. If you leave now, all your edits will be discarded."
-                                   FontSize="13" Foreground="#EDEDED" TextWrapping="Wrap"/>
+                                   FontSize="13" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap"/>
                         <Grid ColumnDefinitions="*,10,*">
-                            <Button Grid.Column="0" Name="BtnKeepEditingProfile" Content="Keep Editing" Background="#005FB8" Foreground="White"
+                            <Button Grid.Column="0" Name="BtnKeepEditingProfile" Content="Keep Editing" Background="{DynamicResource AccentBrush}" Foreground="White"
                                     CornerRadius="6" HorizontalAlignment="Stretch" FontWeight="SemiBold"/>
-                            <Button Grid.Column="2" Name="BtnConfirmDiscardProfile" Content="Discard" Background="#B80000" Foreground="White"
+                            <Button Grid.Column="2" Name="BtnConfirmDiscardProfile" Content="Discard" Background="{DynamicResource DangerBrush}" Foreground="White"
                                     CornerRadius="6" HorizontalAlignment="Stretch"/>
                         </Grid>
                     </StackPanel>
@@ -786,23 +786,23 @@
             </ScrollViewer>
         </Border>
 
-        <Border Name="OverlayVerifyBackupPassword" Background="#E00A0A0C" IsVisible="False" ZIndex="250">
+        <Border Name="OverlayVerifyBackupPassword" Background="{DynamicResource ScrimBrush}" IsVisible="False" ZIndex="250">
             <ScrollViewer MaxHeight="540" HorizontalScrollBarVisibility="Disabled" VerticalAlignment="Center" HorizontalAlignment="Center">
-                <Border Background="#141417" BorderBrush="#2E2E35" BorderThickness="1" CornerRadius="8"
+                <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="1" CornerRadius="8"
                         Margin="20" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="440" Padding="20">
                     <StackPanel Spacing="14">
-                        <TextBlock Text="Verify Backup Password" FontSize="18" FontWeight="Bold" Foreground="#FFFFFF" TextWrapping="Wrap"/>
+                        <TextBlock Text="Verify Backup Password" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource StrongTextBrush}" TextWrapping="Wrap"/>
                         <TextBlock Text="Enter the master password for this backup file to test-open and verify its contents before restoring."
-                                   FontSize="13" Foreground="#EDEDED" TextWrapping="Wrap"/>
+                                   FontSize="13" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap"/>
                         <Grid ColumnDefinitions="*">
                             <TextBox Grid.Column="0" Name="TxtVerifyBackupPass" AutomationProperties.Name="Backup master password" PasswordChar="●" Watermark="Backup master password..."
-                                     Background="#1C1C21" Foreground="#EDEDED" BorderBrush="#2E2E35"/>
+                                     Background="{DynamicResource InputBgBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource InputBorderBrush}"/>
                         </Grid>
-                        <TextBlock Name="TxtVerifyBackupPassError" Foreground="#FF6B6B" FontSize="13" IsVisible="False" TextWrapping="Wrap"/>
+                        <TextBlock Name="TxtVerifyBackupPassError" Foreground="{DynamicResource ErrorTextBrush}" FontSize="13" IsVisible="False" TextWrapping="Wrap"/>
                         <Grid ColumnDefinitions="*,10,*">
-                            <Button Grid.Column="0" Name="BtnCancelVerifyBackupPass" Content="Cancel" Background="#2E2E35" Foreground="#EDEDED"
+                            <Button Grid.Column="0" Name="BtnCancelVerifyBackupPass" Content="Cancel" Background="{DynamicResource SecondaryButtonBrush}" Foreground="{DynamicResource TextBrush}"
                                     CornerRadius="6" HorizontalAlignment="Stretch"/>
-                            <Button Grid.Column="2" Name="BtnSubmitVerifyBackupPass" Content="Verify &amp; Proceed" Background="#005FB8" Foreground="White"
+                            <Button Grid.Column="2" Name="BtnSubmitVerifyBackupPass" Content="Verify &amp; Proceed" Background="{DynamicResource AccentBrush}" Foreground="White"
                                     CornerRadius="6" HorizontalAlignment="Stretch" FontWeight="SemiBold"/>
                         </Grid>
                     </StackPanel>
@@ -810,32 +810,32 @@
             </ScrollViewer>
         </Border>
 
-        <Border Name="OverlayUpdate" Background="#E00A0A0C" IsVisible="False" ZIndex="250">
+        <Border Name="OverlayUpdate" Background="{DynamicResource ScrimBrush}" IsVisible="False" ZIndex="250">
             <ScrollViewer MaxHeight="600" HorizontalScrollBarVisibility="Disabled" VerticalAlignment="Center" HorizontalAlignment="Center">
-                <Border Background="#141417" BorderBrush="#1F4A7A" BorderThickness="1" CornerRadius="8"
+                <Border Background="{DynamicResource PanelBrush}" BorderBrush="#1F4A7A" BorderThickness="1" CornerRadius="8"
                         Margin="20" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="460" Padding="20">
                     <StackPanel Spacing="14">
-                        <TextBlock Name="TxtUpdateOverlayTitle" Text="What's new" FontSize="18" FontWeight="Bold" Foreground="#FFFFFF" TextWrapping="Wrap"/>
-                        <TextBlock Name="TxtUpdateOverlaySubtitle" Text="" FontSize="12" Foreground="#9A9AA3" TextWrapping="Wrap"/>
-                        <TextBlock Name="TxtUpdateOverlayNotes" Text="" FontSize="13" Foreground="#EDEDED" TextWrapping="Wrap"/>
+                        <TextBlock Name="TxtUpdateOverlayTitle" Text="What's new" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource StrongTextBrush}" TextWrapping="Wrap"/>
+                        <TextBlock Name="TxtUpdateOverlaySubtitle" Text="" FontSize="12" Foreground="{DynamicResource HintTextBrush}" TextWrapping="Wrap"/>
+                        <TextBlock Name="TxtUpdateOverlayNotes" Text="" FontSize="13" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap"/>
                         <Border Name="PnlUpdateOverlayWarning" Background="#2A1F0A" BorderBrush="#5A431A" BorderThickness="1" CornerRadius="6" Padding="12">
                             <TextBlock Text="Install the download over this app (tap Update when Android asks). Never uninstall RDP Vault first: uninstalling deletes the vault on this phone. If unsure, share a backup first (Settings, Vault Backup)."
-                                       FontSize="13" Foreground="#E8A030" TextWrapping="Wrap"/>
+                                       FontSize="13" Foreground="{DynamicResource WarnBrush}" TextWrapping="Wrap"/>
                         </Border>
                         <StackPanel Name="PnlUpdateOverlayProgress" Spacing="6" IsVisible="False">
-                            <ProgressBar Name="ProgUpdateOverlay" Minimum="0" Maximum="100" Height="6" Foreground="#005FB8" Background="#2E2E35"/>
-                            <TextBlock Name="TxtUpdateOverlayProgress" Text="" FontSize="12" Foreground="#9A9AA3" TextWrapping="Wrap"/>
+                            <ProgressBar Name="ProgUpdateOverlay" Minimum="0" Maximum="100" Height="6" Foreground="{DynamicResource AccentBrush}" Background="{DynamicResource SecondaryButtonBrush}"/>
+                            <TextBlock Name="TxtUpdateOverlayProgress" Text="" FontSize="12" Foreground="{DynamicResource HintTextBrush}" TextWrapping="Wrap"/>
                         </StackPanel>
                         <StackPanel Spacing="8">
-                            <Button Name="BtnUpdateOverlayDownload" Content="Download and install" Background="#005FB8" Foreground="White"
+                            <Button Name="BtnUpdateOverlayDownload" Content="Download and install" Background="{DynamicResource AccentBrush}" Foreground="White"
                                     CornerRadius="6" HorizontalAlignment="Stretch" FontWeight="SemiBold" FontSize="13"
                                     AutomationProperties.Name="Download the update, check it and open the installer"/>
-                            <Button Name="BtnUpdateOverlayBackup" Content="Share a backup first" Background="#2E2E35" Foreground="#EDEDED"
+                            <Button Name="BtnUpdateOverlayBackup" Content="Share a backup first" Background="{DynamicResource SecondaryButtonBrush}" Foreground="{DynamicResource TextBrush}"
                                     CornerRadius="6" HorizontalAlignment="Stretch" FontSize="13"/>
                             <Grid ColumnDefinitions="*,10,*">
-                                <Button Grid.Column="0" Name="BtnUpdateOverlaySkip" Content="Skip this version" Background="#2E2E35" Foreground="#9A9AA3"
+                                <Button Grid.Column="0" Name="BtnUpdateOverlaySkip" Content="Skip this version" Background="{DynamicResource SecondaryButtonBrush}" Foreground="{DynamicResource HintTextBrush}"
                                         CornerRadius="6" HorizontalAlignment="Stretch" FontSize="13"/>
-                                <Button Grid.Column="2" Name="BtnUpdateOverlayClose" Content="Later" Background="#2E2E35" Foreground="#EDEDED"
+                                <Button Grid.Column="2" Name="BtnUpdateOverlayClose" Content="Later" Background="{DynamicResource SecondaryButtonBrush}" Foreground="{DynamicResource TextBrush}"
                                         CornerRadius="6" HorizontalAlignment="Stretch" FontSize="13"/>
                             </Grid>
                         </StackPanel>
@@ -844,18 +844,18 @@
             </ScrollViewer>
         </Border>
 
-        <Border Name="OverlayConfirmRestoreVault" Background="#E00A0A0C" IsVisible="False" ZIndex="250">
+        <Border Name="OverlayConfirmRestoreVault" Background="{DynamicResource ScrimBrush}" IsVisible="False" ZIndex="250">
             <ScrollViewer MaxHeight="540" HorizontalScrollBarVisibility="Disabled" VerticalAlignment="Center" HorizontalAlignment="Center">
-                <Border Background="#141417" BorderBrush="#B80000" BorderThickness="1" CornerRadius="8"
+                <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource DangerBrush}" BorderThickness="1" CornerRadius="8"
                         Margin="20" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="440" Padding="20">
                     <StackPanel Spacing="14">
-                        <TextBlock Text="Restore &amp; Replace Vault?" FontSize="18" FontWeight="Bold" Foreground="#FFFFFF" TextWrapping="Wrap"/>
+                        <TextBlock Text="Restore &amp; Replace Vault?" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource StrongTextBrush}" TextWrapping="Wrap"/>
                         <TextBlock Name="TxtConfirmRestoreMessage" Text="Restoring from a backup file will permanently replace all current connections and settings on this device. A backup (.bak) of your current vault will be saved. Continue?"
-                                   FontSize="13" Foreground="#EDEDED" TextWrapping="Wrap"/>
+                                   FontSize="13" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap"/>
                         <Grid ColumnDefinitions="*,10,*">
-                            <Button Grid.Column="0" Name="BtnCancelRestoreVault" Content="Cancel" Background="#2E2E35" Foreground="#EDEDED"
+                            <Button Grid.Column="0" Name="BtnCancelRestoreVault" Content="Cancel" Background="{DynamicResource SecondaryButtonBrush}" Foreground="{DynamicResource TextBrush}"
                                     CornerRadius="6" HorizontalAlignment="Stretch"/>
-                            <Button Grid.Column="2" Name="BtnConfirmRestoreVault" Content="Restore &amp; Replace" Background="#B80000" Foreground="White"
+                            <Button Grid.Column="2" Name="BtnConfirmRestoreVault" Content="Restore &amp; Replace" Background="{DynamicResource DangerBrush}" Foreground="White"
                                     CornerRadius="6" HorizontalAlignment="Stretch" FontWeight="SemiBold"/>
                         </Grid>
                     </StackPanel>
@@ -863,27 +863,27 @@
             </ScrollViewer>
         </Border>
 
-        <Border Name="OverlayPromptPasswordForRecovery" Background="#E00A0A0C" IsVisible="False" ZIndex="250">
+        <Border Name="OverlayPromptPasswordForRecovery" Background="{DynamicResource ScrimBrush}" IsVisible="False" ZIndex="250">
             <ScrollViewer MaxHeight="540" HorizontalScrollBarVisibility="Disabled" VerticalAlignment="Center" HorizontalAlignment="Center">
-                <Border Background="#141417" BorderBrush="#2E2E35" BorderThickness="1" CornerRadius="8"
+                <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="1" CornerRadius="8"
                         Margin="20" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="440" Padding="20">
                     <StackPanel Spacing="14">
-                        <TextBlock Text="Generate a new recovery code?" FontSize="18" FontWeight="Bold" Foreground="#FFFFFF" TextWrapping="Wrap"/>
+                        <TextBlock Text="Generate a new recovery code?" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource StrongTextBrush}" TextWrapping="Wrap"/>
                         <Border Background="#2A1F0A" BorderBrush="#5A431A" BorderThickness="1" CornerRadius="6" Padding="12">
                             <TextBlock Text="Your current recovery code will stop working the moment the new one is created. If you have it written down somewhere, that copy becomes useless."
-                                       FontSize="13" Foreground="#E8A030" TextWrapping="Wrap"/>
+                                       FontSize="13" Foreground="{DynamicResource WarnBrush}" TextWrapping="Wrap"/>
                         </Border>
                         <TextBlock Text="Enter your master password to continue:"
-                                   FontSize="13" Foreground="#9A9AA3" TextWrapping="Wrap"/>
+                                   FontSize="13" Foreground="{DynamicResource HintTextBrush}" TextWrapping="Wrap"/>
                         <Grid ColumnDefinitions="*,Auto">
                             <TextBox Grid.Column="0" Name="TxtVerifyPassForRecovery" AutomationProperties.Name="Master password" PasswordChar="●" Watermark="Master password..."
-                                     Background="#1C1C21" Foreground="#EDEDED" BorderBrush="#2E2E35"/>
+                                     Background="{DynamicResource InputBgBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource InputBorderBrush}"/>
                         </Grid>
-                        <TextBlock Name="TxtVerifyPassForRecoveryError" Foreground="#FF6B6B" FontSize="13" IsVisible="False" TextWrapping="Wrap"/>
+                        <TextBlock Name="TxtVerifyPassForRecoveryError" Foreground="{DynamicResource ErrorTextBrush}" FontSize="13" IsVisible="False" TextWrapping="Wrap"/>
                         <Grid ColumnDefinitions="*,10,*">
-                            <Button Grid.Column="0" Name="BtnCancelVerifyPassForRecovery" Content="Cancel" Background="#2E2E35" Foreground="#EDEDED"
+                            <Button Grid.Column="0" Name="BtnCancelVerifyPassForRecovery" Content="Cancel" Background="{DynamicResource SecondaryButtonBrush}" Foreground="{DynamicResource TextBrush}"
                                     CornerRadius="6" HorizontalAlignment="Stretch"/>
-                            <Button Grid.Column="2" Name="BtnSubmitVerifyPassForRecovery" Content="Generate Code" Background="#005FB8" Foreground="White"
+                            <Button Grid.Column="2" Name="BtnSubmitVerifyPassForRecovery" Content="Generate Code" Background="{DynamicResource AccentBrush}" Foreground="White"
                                     CornerRadius="6" HorizontalAlignment="Stretch" FontWeight="SemiBold"/>
                         </Grid>
                     </StackPanel>
@@ -891,20 +891,20 @@
             </ScrollViewer>
         </Border>
 
-        <Border Name="OverlayEndSession" Background="#E00A0A0C" IsVisible="False" ZIndex="260">
+        <Border Name="OverlayEndSession" Background="{DynamicResource ScrimBrush}" IsVisible="False" ZIndex="260">
             <ScrollViewer MaxHeight="540" HorizontalScrollBarVisibility="Disabled" VerticalAlignment="Center" HorizontalAlignment="Center">
-                <Border Background="#141417" BorderBrush="#2E2E35" BorderThickness="1" CornerRadius="8"
+                <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="1" CornerRadius="8"
                         Margin="20" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="460" Padding="20">
                     <StackPanel Spacing="14">
-                        <TextBlock Text="Disconnect remote desktop session?" FontSize="18" FontWeight="Bold" Foreground="#FFFFFF" TextWrapping="Wrap"/>
+                        <TextBlock Text="Disconnect remote desktop session?" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource StrongTextBrush}" TextWrapping="Wrap"/>
                         <TextBlock Text="You have an active Remote Desktop session. Do you want to resume the session or disconnect now?"
-                                   FontSize="13" Foreground="#EDEDED" TextWrapping="Wrap"/>
+                                   FontSize="13" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap"/>
                         <StackPanel Spacing="8">
-                            <Button Name="BtnEndSessionOpenRdp" Content="Resume Remote Session" Background="#005FB8" Foreground="White"
+                            <Button Name="BtnEndSessionOpenRdp" Content="Resume Remote Session" Background="{DynamicResource AccentBrush}" Foreground="White"
                                     CornerRadius="6" HorizontalAlignment="Stretch" FontWeight="SemiBold" FontSize="13"/>
-                            <Button Name="BtnEndSessionStopTracking" Content="Disconnect Session" Background="#2E2E35" Foreground="#FF6B6B"
+                            <Button Name="BtnEndSessionStopTracking" Content="Disconnect Session" Background="{DynamicResource SecondaryButtonBrush}" Foreground="{DynamicResource ErrorTextBrush}"
                                     CornerRadius="6" HorizontalAlignment="Stretch" FontSize="13"/>
-                            <Button Name="BtnEndSessionCancel" Content="Cancel" Background="Transparent" Foreground="#9A9AA3"
+                            <Button Name="BtnEndSessionCancel" Content="Cancel" Background="Transparent" Foreground="{DynamicResource HintTextBrush}"
                                     CornerRadius="6" HorizontalAlignment="Stretch" FontSize="13"/>
                         </StackPanel>
                     </StackPanel>
@@ -912,17 +912,17 @@
             </ScrollViewer>
         </Border>
 
-        <Border Name="OverlayConfirmSwitchSession" Background="#E00A0A0C" IsVisible="False" ZIndex="260">
+        <Border Name="OverlayConfirmSwitchSession" Background="{DynamicResource ScrimBrush}" IsVisible="False" ZIndex="260">
             <ScrollViewer MaxHeight="540" HorizontalScrollBarVisibility="Disabled" VerticalAlignment="Center" HorizontalAlignment="Center">
-                <Border Background="#141417" BorderBrush="#2E2E35" BorderThickness="1" CornerRadius="8"
+                <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="1" CornerRadius="8"
                         Margin="20" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="460" Padding="20">
                     <StackPanel Spacing="14">
-                        <TextBlock Text="Switch computer?" FontSize="18" FontWeight="Bold" Foreground="#FFFFFF" TextWrapping="Wrap"/>
-                        <TextBlock Name="TxtSwitchSessionMessage" Text="" FontSize="13" Foreground="#EDEDED" TextWrapping="Wrap"/>
+                        <TextBlock Text="Switch computer?" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource StrongTextBrush}" TextWrapping="Wrap"/>
+                        <TextBlock Name="TxtSwitchSessionMessage" Text="" FontSize="13" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap"/>
                         <Grid ColumnDefinitions="*,10,*">
-                            <Button Grid.Column="0" Name="BtnSwitchSessionCancel" Content="Cancel" Background="#2E2E35" Foreground="#EDEDED"
+                            <Button Grid.Column="0" Name="BtnSwitchSessionCancel" Content="Cancel" Background="{DynamicResource SecondaryButtonBrush}" Foreground="{DynamicResource TextBrush}"
                                     CornerRadius="6" HorizontalAlignment="Stretch"/>
-                            <Button Grid.Column="2" Name="BtnSwitchSessionConfirm" Content="Disconnect &amp; switch" Background="#B80000" Foreground="White"
+                            <Button Grid.Column="2" Name="BtnSwitchSessionConfirm" Content="Disconnect &amp; switch" Background="{DynamicResource DangerBrush}" Foreground="White"
                                     CornerRadius="6" HorizontalAlignment="Stretch" FontWeight="SemiBold"/>
                         </Grid>
                     </StackPanel>
@@ -930,19 +930,19 @@
             </ScrollViewer>
         </Border>
 
-        <Border Name="OverlayRepairBiometrics" Background="#E00A0A0C" IsVisible="False" ZIndex="260">
+        <Border Name="OverlayRepairBiometrics" Background="{DynamicResource ScrimBrush}" IsVisible="False" ZIndex="260">
             <ScrollViewer MaxHeight="540" HorizontalScrollBarVisibility="Disabled" VerticalAlignment="Center" HorizontalAlignment="Center">
-                <Border Background="#141417" BorderBrush="#2E2E35" BorderThickness="1" CornerRadius="8"
+                <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="1" CornerRadius="8"
                         Margin="20" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="460" Padding="20">
                     <StackPanel Spacing="14">
-                        <TextBlock Text="Fingerprint unlock stopped working" FontSize="18" FontWeight="Bold" Foreground="#FFFFFF" TextWrapping="Wrap"/>
+                        <TextBlock Text="Fingerprint unlock stopped working" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource StrongTextBrush}" TextWrapping="Wrap"/>
                         <TextBlock Name="TxtRepairBiometricsBody"
                                    Text="This normally means a new fingerprint or face was added to the phone, or Android was updated. For your safety the old seal was destroyed rather than quietly extended to the new fingerprint. Re-create it now?"
-                                   FontSize="13" Foreground="#EDEDED" TextWrapping="Wrap"/>
+                                   FontSize="13" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap"/>
                         <Grid ColumnDefinitions="*,10,*">
-                            <Button Grid.Column="0" Name="BtnSkipRepairBiometrics" Content="Not now" Background="#2E2E35" Foreground="#EDEDED"
+                            <Button Grid.Column="0" Name="BtnSkipRepairBiometrics" Content="Not now" Background="{DynamicResource SecondaryButtonBrush}" Foreground="{DynamicResource TextBrush}"
                                     CornerRadius="6" HorizontalAlignment="Stretch"/>
-                            <Button Grid.Column="2" Name="BtnDoRepairBiometrics" Content="Re-create seal" Background="#005FB8" Foreground="White"
+                            <Button Grid.Column="2" Name="BtnDoRepairBiometrics" Content="Turn back on" Background="{DynamicResource AccentBrush}" Foreground="White"
                                     CornerRadius="6" HorizontalAlignment="Stretch" FontWeight="SemiBold"/>
                         </Grid>
                     </StackPanel>

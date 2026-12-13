@@ -4,53 +4,30 @@
         Title="Settings" Width="580" Height="680" MinWidth="500" MinHeight="520"
         Icon="avares://RDPVault/Assets/icon.ico"
         WindowStartupLocation="CenterOwner" CanResize="True"
-        Background="#0E0E10" Foreground="#EDEDED" FontFamily="Inter, Arial">
+        Background="{DynamicResource BgBrush}" Foreground="{DynamicResource TextBrush}" FontFamily="Inter, Arial">
     <Window.Styles>
-        <Style Selector="TextBox">
-            <Setter Property="Background" Value="#141417"/>
-            <Setter Property="BorderBrush" Value="#2E2E35"/>
-            <Setter Property="Foreground" Value="#EDEDED"/>
-            <Setter Property="CornerRadius" Value="4"/>
-            <Setter Property="Padding" Value="10,8"/>
-        </Style>
-        <Style Selector="TextBox:focus /template/ Border">
-            <Setter Property="BorderBrush" Value="#005FB8"/>
-        </Style>
-        <Style Selector="NumericUpDown">
-            <Setter Property="Background" Value="#141417"/>
-            <Setter Property="BorderBrush" Value="#2E2E35"/>
-            <Setter Property="Foreground" Value="#EDEDED"/>
-        </Style>
-        <Style Selector="ComboBox">
-            <Setter Property="Background" Value="#141417"/>
-            <Setter Property="BorderBrush" Value="#2E2E35"/>
-            <Setter Property="Foreground" Value="#EDEDED"/>
-        </Style>
         <Style Selector="Button">
             <Setter Property="Padding" Value="14,8"/>
-        </Style>
-        <Style Selector="CheckBox">
-            <Setter Property="Foreground" Value="#EDEDED"/>
         </Style>
         <Style Selector="TextBlock.h">
             <Setter Property="FontSize" Value="14"/>
             <Setter Property="FontWeight" Value="Bold"/>
-            <Setter Property="Foreground" Value="#EDEDED"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
         </Style>
         <Style Selector="TextBlock.hint">
             <Setter Property="FontSize" Value="12"/>
-            <Setter Property="Foreground" Value="#9A9AA3"/>
+            <Setter Property="Foreground" Value="{DynamicResource HintTextBrush}"/>
             <Setter Property="TextWrapping" Value="Wrap"/>
         </Style>
         <Style Selector="TextBlock.inlineError">
             <Setter Property="FontSize" Value="12"/>
-            <Setter Property="Foreground" Value="#FF6B6B"/>
+            <Setter Property="Foreground" Value="{DynamicResource ErrorTextBrush}"/>
             <Setter Property="TextWrapping" Value="Wrap"/>
         </Style>
     </Window.Styles>
 
     <Grid RowDefinitions="Auto,*,Auto">
-        <TextBlock Grid.Row="0" Text="VAULT SETTINGS" FontSize="18" FontWeight="Bold" LetterSpacing="1" Margin="24,20,24,10"/>
+        <TextBlock Grid.Row="0" Text="Settings" FontSize="18" FontWeight="Bold" Margin="24,20,24,10"/>
 
         <TabControl Name="TabSettings" Grid.Row="1" Margin="16,0,16,10">
             <TabItem Header="Security">
@@ -78,11 +55,11 @@
 
                         <StackPanel Spacing="6">
                             <TextBlock Classes="h" Text="Windows Hello"/>
-                            <TextBlock Classes="hint" Text="Changes right away. Save and Cancel do not affect it." Foreground="#8AB4F8"/>
+                            <TextBlock Classes="hint" Text="Changes right away. Save and Cancel do not affect it." Foreground="{DynamicResource LinkBrush}"/>
                             <TextBlock Classes="hint" Text="Unlock with your fingerprint, face or PIN instead of the master password. The key stays in this PC's security chip."/>
                             <StackPanel Orientation="Horizontal" Spacing="10">
                                 <Button Name="BtnToggleHello" Content="Turn on quick unlock" Click="BtnToggleHello_Click"
-                                        AutomationProperties.Name="Turn Windows Hello quick unlock on or off"
+                                        AutomationProperties.HelpText="Turn Windows Hello quick unlock on or off"
                                         ToolTip.Tip="Lets you open the vault with your fingerprint, face or Windows PIN on this PC. Your master password keeps working as well. Turning it off removes the shortcut from this PC only."/>
                                 <TextBlock Name="TxtHelloStatus" VerticalAlignment="Center" FontSize="12" TextWrapping="Wrap"/>
                             </StackPanel>
@@ -92,14 +69,14 @@
 
                         <StackPanel Spacing="8">
                             <TextBlock Classes="h" Text="Password and Recovery Code"/>
-                            <TextBlock Classes="hint" Text="Changes right away. Save and Cancel do not affect it." Foreground="#8AB4F8"/>
+                            <TextBlock Classes="hint" Text="Changes right away. Save and Cancel do not affect it." Foreground="{DynamicResource LinkBrush}"/>
                             <TextBlock Name="TxtRecoveryStatus" Classes="hint" Text=""/>
                             <StackPanel Orientation="Horizontal" Spacing="10">
                                 <Button Name="BtnChangePassword" Content="Change password" Click="BtnChangePassword_Click"
-                                        AutomationProperties.Name="Change master password"
+                                        AutomationProperties.HelpText="Change master password"
                                         ToolTip.Tip="Pick a new master password. Everything in the vault stays, but Windows Hello has to be set up again on every PC."/>
                                 <Button Name="BtnRecoveryCode" Content="Create Recovery Code" Click="BtnRecoveryCode_Click"
-                                        AutomationProperties.Name="Create or replace Recovery Code"
+                                        AutomationProperties.HelpText="Create or replace Recovery Code"
                                         ToolTip.Tip="The Recovery Code is a long spare key you write down on paper. If you forget your master password, it still opens the vault. Making a new one stops the old one from working."/>
                             </StackPanel>
                         </StackPanel>
@@ -115,7 +92,7 @@
                                           AutomationProperties.Name="Erase the vault after too many wrong passwords"
                                           AutomationProperties.HelpText="After the limit is reached the vault file is erased and cannot be recovered without a backup."
                                           ToolTip.Tip="If someone types the wrong password too many times, the vault file is wiped. Nobody can get it back, not even you, unless you kept a backup copy.">
-                                    <TextBlock Text="Erase the vault after too many wrong passwords" TextWrapping="Wrap" Foreground="#EDEDED"/>
+                                    <TextBlock Text="Erase the vault after too many wrong passwords" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/>
                                 </CheckBox>
                                 <Grid ColumnDefinitions="Auto,24,Auto">
                                     <StackPanel Grid.Column="0" Spacing="4">
@@ -166,13 +143,13 @@
                                       AutomationProperties.Name="Full screen"
                                       AutomationProperties.HelpText="Open sessions full screen."
                                       ToolTip.Tip="Opens the remote PC so it fills your whole screen, like you are sitting in front of it. Turn it off to get a normal window you can move and resize.">
-                                <TextBlock Text="Full screen" TextWrapping="Wrap" Foreground="#EDEDED"/>
+                                <TextBlock Text="Full screen" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/>
                             </CheckBox>
                             <CheckBox Name="ChkDefaultMultiMon"
                                       AutomationProperties.Name="Use all monitors"
                                       AutomationProperties.HelpText="Stretch the remote desktop over every monitor."
                                       ToolTip.Tip="If you have more than one monitor, the remote PC uses all of them, just like your own desktop does.">
-                                <TextBlock Text="Use all monitors" TextWrapping="Wrap" Foreground="#EDEDED"/>
+                                <TextBlock Text="Use all monitors" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/>
                             </CheckBox>
                             <StackPanel Spacing="4" Margin="0,4,0,0">
                                 <TextBlock Classes="hint" Text="Window size (when full screen is off)"/>
@@ -180,7 +157,7 @@
                                           AutomationProperties.Name="Window size"
                                           AutomationProperties.HelpText="Size of the remote desktop when full screen is off."
                                           ToolTip.Tip="How big the remote desktop is when it opens in a window instead of full screen. Bigger numbers show more, but everything looks smaller.">
-                                    <ComboBoxItem Content="1920 x 1080 (Full HD)"/>
+                                    <ComboBoxItem Content="1920 x 1080 (Full HD, recommended)"/>
                                     <ComboBoxItem Content="2560 x 1440 (QHD)"/>
                                     <ComboBoxItem Content="3840 x 2160 (4K)"/>
                                     <ComboBoxItem Content="1440 x 900"/>
@@ -191,7 +168,7 @@
                                       AutomationProperties.Name="Shrink to fit the window"
                                       AutomationProperties.HelpText="Scale the remote desktop down so it always fits the window."
                                       ToolTip.Tip="If the remote desktop is bigger than its window, it is shrunk so you can see all of it without scrolling. Text gets a little smaller.">
-                                <TextBlock Text="Shrink to fit the window" TextWrapping="Wrap" Foreground="#EDEDED"/>
+                                <TextBlock Text="Shrink to fit the window" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/>
                             </CheckBox>
                             <TextBlock Classes="hint"
                                        Text="Used by every connection set to &quot;Use Settings defaults&quot;. Window size and shrink-to-fit are shared with the Android app."/>
@@ -205,7 +182,7 @@
                                       AutomationProperties.Name="Share clipboard with the remote PC"
                                       AutomationProperties.HelpText="Copy and paste between this PC and the remote PC."
                                       ToolTip.Tip="Lets you copy text or files on one computer and paste them on the other. Turn it off if you do not fully trust the remote PC.">
-                                <TextBlock Text="Share clipboard with the remote PC" TextWrapping="Wrap" Foreground="#EDEDED"/>
+                                <TextBlock Text="Share clipboard with the remote PC" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/>
                             </CheckBox>
                             <TextBlock Classes="hint" Text="Default: off. Each connection can override this."/>
                         </StackPanel>
@@ -218,13 +195,13 @@
                                       AutomationProperties.Name="Skip certificate warnings"
                                       AutomationProperties.HelpText="Do not ask whether to trust the remote PC's certificate."
                                       ToolTip.Tip="Remote Desktop normally asks &quot;The identity of the remote computer cannot be verified&quot;. With this on, it connects without asking. Turn it off if you want to check and pin each PC's certificate.">
-                                <TextBlock Text="Skip certificate warnings" TextWrapping="Wrap" Foreground="#EDEDED"/>
+                                <TextBlock Text="Skip certificate warnings" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/>
                             </CheckBox>
                             <TextBlock Classes="hint"
                                        Text="Default: on. Turned off, Remote Desktop asks about unknown PCs and RDP Vault remembers the ones you trust. Each connection can override this."/>
                             <TextBlock Name="TxtRdpWarningStatus" Classes="hint" Text="" Margin="0,6,0,0"/>
                             <Button Name="BtnRdpWarningPolicy" Content="Turn off the warning on this PC" Click="BtnRdpWarningPolicy_Click"
-                                    HorizontalAlignment="Left" AutomationProperties.Name="Turn the Windows Unknown remote connection warning on or off for this PC"
+                                    HorizontalAlignment="Left" AutomationProperties.HelpText="Turn the Windows Unknown remote connection warning on or off for this PC"
                                     ToolTip.Tip="Since April 2026 Windows asks &quot;Unknown remote connection&quot; every time you connect. Only a PC-wide switch stops it, so Windows asks for administrator permission once. Nothing else is changed."/>
                             <TextBlock Classes="hint"
                                        Text="Changes right away and asks Windows for administrator permission once. A later Windows update may bring the warning back."/>
@@ -251,13 +228,13 @@
                                       AutomationProperties.Name="Also wipe saved Remote Desktop passwords on lock"
                                       AutomationProperties.HelpText="Delete Remote Desktop passwords that Windows saved in Credential Manager when the vault locks."
                                       ToolTip.Tip="Windows can keep Remote Desktop passwords in its own password store. With this on, RDP Vault deletes them every time the vault locks, so only the vault holds your passwords.">
-                                <TextBlock Text="Also wipe saved Remote Desktop passwords on lock" TextWrapping="Wrap" Foreground="#EDEDED"/>
+                                <TextBlock Text="Also wipe saved Remote Desktop passwords on lock" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/>
                             </CheckBox>
                             <CheckBox Name="ChkKillSessions"
                                       AutomationProperties.Name="Close sessions if the USB drive is pulled out"
                                       AutomationProperties.HelpText="Close open Remote Desktop windows when the drive holding RDP Vault is removed."
                                       ToolTip.Tip="If you run RDP Vault from a USB stick and pull it out, every open Remote Desktop window closes at once, so nobody can keep using them.">
-                                <TextBlock Text="Close sessions if the USB drive is pulled out" TextWrapping="Wrap" Foreground="#EDEDED"/>
+                                <TextBlock Text="Close sessions if the USB drive is pulled out" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/>
                             </CheckBox>
                             <TextBlock Name="TxtKillSessionsNote" Classes="hint" Text="Only for portable copies on a USB drive. This copy is installed on the PC." IsVisible="False"/>
                         </StackPanel>
@@ -270,7 +247,7 @@
                                       AutomationProperties.Name="Warn me if the vault's drive is not encrypted"
                                       AutomationProperties.HelpText="Show a warning at unlock when BitLocker is off on the vault's drive."
                                       ToolTip.Tip="If the drive holding the vault is not protected by BitLocker, RDP Vault reminds you at unlock. Your vault itself is always encrypted either way.">
-                                <TextBlock Text="Warn me if the vault's drive is not encrypted" TextWrapping="Wrap" Foreground="#EDEDED"/>
+                                <TextBlock Text="Warn me if the vault's drive is not encrypted" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/>
                             </CheckBox>
                             <TextBlock Name="TxtBitLockerStatus" Classes="hint" Text="Checking..."/>
                         </StackPanel>
@@ -281,7 +258,7 @@
                             <TextBlock Classes="h" Text="Backup"/>
                             <TextBlock Classes="hint" Text="Saves an encrypted copy of your vault, with all connections and settings. It opens only with your master password or Recovery Code. The Android app can restore it."/>
                             <Button Name="BtnBackupVault" Content="Back up vault..." Click="BtnBackupVault_Click" HorizontalAlignment="Left"
-                                    AutomationProperties.Name="Back up vault to a file"
+                                    AutomationProperties.HelpText="Back up vault to a file"
                                     ToolTip.Tip="Saves a copy of your locked vault file wherever you choose, for example a second USB stick. If this one is lost or erased, the copy still has everything."/>
                             <TextBlock Name="TxtBackupStatus" Classes="hint" Text="" IsVisible="False" AutomationProperties.LiveSetting="Polite"/>
                         </StackPanel>
@@ -295,15 +272,15 @@
                                       AutomationProperties.Name="Check for updates daily"
                                       AutomationProperties.HelpText="Once a day, only contacts github.com, sends nothing about you or your vault."
                                       ToolTip.Tip="Once a day RDP Vault asks github.com whether a newer version exists. Nothing about you or your vault is sent. You still decide when to install.">
-                                <TextBlock Text="Check for updates daily" TextWrapping="Wrap" Foreground="#EDEDED"/>
+                                <TextBlock Text="Check for updates daily" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/>
                             </CheckBox>
                             <TextBlock Classes="hint" Text="Only contacts github.com and sends nothing about you or your vault."/>
                             <StackPanel Orientation="Horizontal" Spacing="10">
                                 <Button Name="BtnCheckUpdates" Content="Check now" Click="BtnCheckUpdates_Click"
-                                        AutomationProperties.Name="Check for updates now"
+                                        AutomationProperties.HelpText="Check for updates now"
                                         ToolTip.Tip="Looks for a newer version right now."/>
                                 <Button Name="BtnWhatsNewThis" Content="What's new" Click="BtnWhatsNewThis_Click"
-                                        AutomationProperties.Name="What is new in this version"
+                                        AutomationProperties.HelpText="What is new in this version"
                                         ToolTip.Tip="Shows what changed in the version you are using."/>
                             </StackPanel>
                             <TextBlock Name="TxtUpdateStatus" AutomationProperties.LiveSetting="Polite" Classes="hint" Text=""/>
@@ -313,10 +290,10 @@
             </TabItem>
         </TabControl>
 
-        <Border Grid.Row="2" Background="#141417" BorderBrush="#2E2E35" BorderThickness="0,1,0,0" Padding="24,14">
+        <Border Grid.Row="2" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="0,1,0,0" Padding="24,14">
             <Grid ColumnDefinitions="Auto,*,Auto">
                 <Button Grid.Column="0" Name="BtnRestoreDefaults" Content="Restore defaults" Click="BtnRestoreDefaults_Click"
-                        AutomationProperties.Name="Restore default settings"
+                        AutomationProperties.HelpText="Restore default settings"
                         ToolTip.Tip="Puts every option on these tabs back to how RDP Vault ships. Nothing is stored until you press Save. Your password, Recovery Code and Windows Hello are not touched."/>
                 <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
                     <Button Name="BtnCancel" Content="Cancel" Click="BtnCancel_Click" IsCancel="True"

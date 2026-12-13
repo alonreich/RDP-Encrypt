@@ -3,6 +3,7 @@ using Avalonia.Interactivity;
 using Avalonia.Input;
 using Avalonia.Threading;
 using System;
+using System.Linq;
 using System.Threading.Tasks;
 
 namespace RDPVault;
@@ -19,10 +20,12 @@ public partial class MainWindow : Window
     private bool _failedFromShortcut;
     private bool _showingRecoveryDialog;
     private bool _inCooldown;
+    private RdpProfile? _menuProfile;
+    private string? _overlayReturnProfileId;
     private const int StartupWatchSeconds = 10;
 
-    private static readonly Avalonia.Media.IBrush StatusBrush = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#D0E2FF"));
-    private static readonly Avalonia.Media.IBrush StatusErrorBrush = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#FF6B6B"));
+    private static readonly Avalonia.Media.IBrush StatusBrush = UiPalette.Get("InfoTextBrush");
+    private static readonly Avalonia.Media.IBrush StatusErrorBrush = UiPalette.Get("ErrorTextBrush");
 
     public MainWindow()
     {
@@ -49,7 +52,18 @@ public partial class MainWindow : Window
         RdpLauncher.LaunchFailed += msg => Dispatcher.UIThread.Post(() => SetStatus(msg, isError: true));
         RdpLauncher.LaunchCancelled += msg => Dispatcher.UIThread.Post(() => SetStatus(msg));
 
-        TxtSearch.TextChanged += (_, _) => RefreshProfiles();
+        TxtSearch.TextChanged += (_, _) =>
+        {
+            BtnClearSearch.IsVisible = !string.IsNullOrEmpty(TxtSearch.Text);
+            RefreshProfiles();
+        };
+        TxtSearch.KeyDown += (_, e) =>
+        {
+            if (e.Key != Key.Escape || string.IsNullOrEmpty(TxtSearch.Text)) return;
+            e.Handled = true;
+            TxtSearch.Text = "";
+        };
+        KeyDown += OnMainKeyDown;
 
         LstProfiles.DoubleTapped += (_, e) =>
         {
@@ -251,7 +265,7 @@ public partial class MainWindow : Window
         {
             bool go = await Dialogs.ConfirmAsync(this, $"Install RDP Vault {release.Version}?",
                 $"RDP Vault will close, install version {release.Version} and open again. This takes a few seconds.\n\n" +
-                "Your vault, profiles and settings are kept. You will need to unlock the vault again.",
+                "Your vault, connections and settings are kept. You will need to unlock the vault again.",
                 confirmText: "Install and restart");
             if (!go) return;
             if (await RefuseUpdateWhileSessionsOpenAsync()) return;
@@ -332,10 +346,11 @@ public partial class MainWindow : Window
         if (LstProfiles.SelectedItem is RdpProfile p) _ = ValidateAndLaunchProfileAsync(p);
     }
 
-    private void RefreshProfiles()
+    private void RefreshProfiles(string? selectId = null)
     {
         var profiles = SessionManager.Current.Payload?.Profiles;
         if (profiles == null) return;
+        selectId ??= (LstProfiles.SelectedItem as RdpProfile)?.Id;
 
         string query = (TxtSearch?.Text ?? "").Trim();
         var filtered = string.IsNullOrEmpty(query)
@@ -351,16 +366,79 @@ public partial class MainWindow : Window
         LstProfiles.IsVisible = filtered.Count > 0;
         TxtEmpty.IsVisible = filtered.Count == 0;
 
+        var keep = selectId == null ? null : filtered.FirstOrDefault(x => x.Id == selectId);
+        if (keep != null)
+        {
+            LstProfiles.SelectedItem = keep;
+            LstProfiles.ScrollIntoView(keep);
+        }
+
         if (string.IsNullOrEmpty(query))
         {
-            TxtEmpty.Text = "No profiles yet. Use \"Add Profile\" to store your first connection.";
-            TxtCount.Text = $"{profiles.Count} profile{(profiles.Count != 1 ? "s" : "")}";
+            TxtEmpty.Text = "No connections yet. Use \"+ Add connection\" to add your first one.";
+            TxtCount.Text = $"{profiles.Count} connection{(profiles.Count != 1 ? "s" : "")}";
         }
         else
         {
-            TxtEmpty.Text = $"No profiles matching \"{query}\".";
-            TxtCount.Text = $"{filtered.Count} of {profiles.Count} profile{(profiles.Count != 1 ? "s" : "")}";
+            TxtEmpty.Text = $"No connections match \"{query}\".";
+            TxtCount.Text = $"{filtered.Count} of {profiles.Count} connection{(profiles.Count != 1 ? "s" : "")}";
         }
+    }
+
+    private void FocusProfile(string? id)
+    {
+        if (id == null || !MainPanel.IsVisible) return;
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (LstProfiles.ItemsSource is not System.Collections.Generic.IEnumerable<RdpProfile> items) return;
+            var target = items.FirstOrDefault(x => x.Id == id);
+            if (target == null) { LstProfiles.Focus(); return; }
+            LstProfiles.SelectedItem = target;
+            LstProfiles.ScrollIntoView(target);
+            if (LstProfiles.ContainerFromItem(target) is Control c) c.Focus(NavigationMethod.Tab);
+            else LstProfiles.Focus(NavigationMethod.Tab);
+        }, DispatcherPriority.Background);
+    }
+
+    private static RdpProfile? ProfileFrom(object? sender) =>
+        sender is Control c ? (c.Tag as RdpProfile ?? c.DataContext as RdpProfile) : null;
+
+    private RdpProfile? ProfileFromMenu(object? sender) => ProfileFrom(sender) ?? _menuProfile;
+
+    private void Card_ContextRequested(object? sender, ContextRequestedEventArgs e)
+    {
+        if (sender is Control c && c.DataContext is RdpProfile p)
+        {
+            _menuProfile = p;
+            LstProfiles.SelectedItem = p;
+        }
+    }
+
+    private void BtnMore_Click(object? sender, RoutedEventArgs e)
+    {
+        _menuProfile = ProfileFrom(sender);
+        if (_menuProfile != null) LstProfiles.SelectedItem = _menuProfile;
+    }
+
+    private void BtnClearSearch_Click(object? sender, RoutedEventArgs e)
+    {
+        TxtSearch.Text = "";
+        TxtSearch.Focus();
+    }
+
+    private void OnMainKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Handled || !MainPanel.IsVisible || !MainPanel.IsEnabled || OverlayLaunch.IsVisible || _busy) return;
+        bool ctrl = e.KeyModifiers == KeyModifiers.Control;
+        bool none = e.KeyModifiers == KeyModifiers.None;
+        bool inText = e.Source is TextBox;
+        var selected = LstProfiles.SelectedItem as RdpProfile;
+
+        if (ctrl && e.Key == Key.N) { e.Handled = true; BtnAddProfile_Click(this, new RoutedEventArgs()); }
+        else if (ctrl && e.Key == Key.F) { e.Handled = true; TxtSearch.Focus(); TxtSearch.SelectAll(); }
+        else if (ctrl && e.Key == Key.L) { e.Handled = true; BtnLock_Click(this, new RoutedEventArgs()); }
+        else if (none && !inText && e.Key == Key.F2 && selected != null) { e.Handled = true; _ = EditProfileAsync(selected); }
+        else if (none && !inText && e.Key == Key.Delete && selected != null) { e.Handled = true; _ = DeleteProfileAsync(selected); }
     }
 
     private void SetStatus(string text) => SetStatus(text, isError: false);
@@ -775,16 +853,21 @@ public partial class MainWindow : Window
         if (!await SaveOrReport(() => payload.Profiles.Add(editor.Profile), () => payload.Profiles.Remove(editor.Profile)))
         {
             RefreshProfiles();
-            SetStatus($"Profile \"{editor.Profile.Name}\" was NOT created - the vault could not be saved.", isError: true);
+            SetStatus($"Connection \"{editor.Profile.Name}\" was NOT created - the vault could not be saved.", isError: true);
             return;
         }
-        RefreshProfiles();
-        SetStatus($"Profile \"{editor.Profile.Name}\" created.");
+        RefreshProfiles(editor.Profile.Id);
+        FocusProfile(editor.Profile.Id);
+        SetStatus($"Connection \"{editor.Profile.Name}\" created.");
     }
 
     private async void BtnEdit_Click(object? sender, RoutedEventArgs e)
     {
-        if (sender is not Button b || b.Tag is not RdpProfile p) return;
+        if (ProfileFromMenu(sender) is { } p) await EditProfileAsync(p);
+    }
+
+    private async Task EditProfileAsync(RdpProfile p)
+    {
         if (_busy) return;
         SessionManager.Current.Touch();
 
@@ -804,17 +887,22 @@ public partial class MainWindow : Window
             SetStatus($"Changes to \"{before.Name}\" were NOT saved - the vault could not be written.", isError: true);
             return;
         }
-        RefreshProfiles();
-        SetStatus($"Profile \"{p.Name}\" updated.");
+        RefreshProfiles(p.Id);
+        FocusProfile(p.Id);
+        SetStatus($"Connection \"{p.Name}\" updated.");
     }
 
     private async void BtnDelete_Click(object? sender, RoutedEventArgs e)
     {
-        if (sender is not Button b || b.Tag is not RdpProfile p) return;
+        if (ProfileFromMenu(sender) is { } p) await DeleteProfileAsync(p);
+    }
+
+    private async Task DeleteProfileAsync(RdpProfile p)
+    {
         if (SessionManager.Current.Payload == null || _busy) return;
         SessionManager.Current.Touch();
 
-        bool go = await Dialogs.ConfirmAsync(this, "Delete this profile?",
+        bool go = await Dialogs.ConfirmAsync(this, "Delete this connection?",
             $"\"{(string.IsNullOrWhiteSpace(p.Name) ? p.Host : p.Name)}\" and its saved password will be removed from the vault. " +
             "This cannot be undone.",
             confirmText: "Delete", danger: true);
@@ -827,17 +915,19 @@ public partial class MainWindow : Window
         if (!await SaveOrReport(() => { index = payload.Profiles.IndexOf(p); payload.Profiles.Remove(p); },
                                 () => { if (index >= 0 && !payload.Profiles.Contains(p)) payload.Profiles.Insert(Math.Min(index, payload.Profiles.Count), p); }))
         {
-            RefreshProfiles();
-            SetStatus($"Profile \"{removedName}\" was NOT deleted - the vault could not be saved.", isError: true);
+            RefreshProfiles(p.Id);
+            SetStatus($"Connection \"{removedName}\" was NOT deleted - the vault could not be saved.", isError: true);
             return;
         }
-        RefreshProfiles();
-        SetStatus($"Profile \"{removedName}\" deleted.");
+        string? nextId = payload.Profiles.Count == 0 ? null : payload.Profiles[Math.Clamp(index, 0, payload.Profiles.Count - 1)].Id;
+        RefreshProfiles(nextId);
+        FocusProfile(nextId);
+        SetStatus($"Connection \"{removedName}\" deleted.");
     }
 
     private async void BtnConnect_Click(object? sender, RoutedEventArgs e)
     {
-        if (sender is Button b && b.Tag is RdpProfile p)
+        if (ProfileFromMenu(sender) is { } p)
         {
             await ValidateAndLaunchProfileAsync(p);
         }
@@ -873,15 +963,26 @@ public partial class MainWindow : Window
         {
             string hostDisplay = $"{active.Host}:{active.Port}";
             string nameDisplay = string.IsNullOrWhiteSpace(active.ProfileName) ? hostDisplay : active.ProfileName;
-            bool disconnectAndReconnect = await Dialogs.ConfirmAsync(
+            int choice = await Dialogs.ChooseAsync(
                 this,
-                "Active Session Detected",
-                $"A Remote Desktop session to \"{nameDisplay}\" ({hostDisplay}) is currently active.\n\n" +
-                "Do you want to disconnect the active session and start a new connection, or abort and keep the current session running?",
-                confirmText: "Disconnect & Connect",
-                danger: true);
+                "Already connected",
+                $"\"{nameDisplay}\" ({hostDisplay}) is already open in Remote Desktop.",
+                new[] { "Show session", "Disconnect and reconnect" },
+                defaultIndex: 0, dangerIndex: 1);
 
-            if (!disconnectAndReconnect)
+            if (choice == 0)
+            {
+                bool shown = false;
+                try
+                {
+                    active.Process.Refresh();
+                    shown = !active.Process.HasExited && SystemPromptFocus.RestoreAndActivate(active.Process.MainWindowHandle);
+                }
+                catch { }
+                SetStatus(shown ? $"Showing the open session to {nameDisplay}." : $"Could not find the window for {nameDisplay}. Find it on the taskbar.", isError: !shown);
+                return;
+            }
+            if (choice != 1)
             {
                 SetStatus($"Connection to {p.Name} cancelled. Active session was kept.");
                 return;
@@ -904,11 +1005,12 @@ public partial class MainWindow : Window
         RdpLauncher.LaunchFailed += OnLaunchFailed;
 
         _failedProfile = null;
+        _overlayReturnProfileId = p.Id;
         BtnRetryLaunch.IsVisible = false;
         BtnCancelLaunch.Content = "Cancel";
         Avalonia.Automation.AutomationProperties.SetName(BtnCancelLaunch, "Cancel Connection");
         ProgLaunch.IsVisible = true;
-        TxtLaunchTitle.Text = p.EnableWol ? "WAKE-ON-LAN & CONNECT" : "CONNECTING TO REMOTE DESKTOP";
+        TxtLaunchTitle.Text = p.EnableWol ? "Waking the PC and connecting" : "Connecting";
         TxtLaunchTarget.Text = $"{p.Name}  ·  {p.DisplayHost}";
         ProgLaunch.IsIndeterminate = true;
         ProgLaunch.Value = 0;
@@ -930,7 +1032,7 @@ public partial class MainWindow : Window
                 TxtLaunchSubStatus.Text = u.Step;
                 if (u.CanSkip)
                 {
-                    BtnSkipStage.Content = u.SkipStageLabel ?? "SKIP";
+                    BtnSkipStage.Content = u.SkipStageLabel ?? "Skip";
                     BtnSkipStage.IsEnabled = true;
                     BtnSkipStage.IsVisible = true;
                 }
@@ -1109,7 +1211,7 @@ public partial class MainWindow : Window
         TxtLaunchDetails.IsVisible = !string.IsNullOrWhiteSpace(details);
         _failedProfile = p;
         _failedFromShortcut = fromShortcut;
-        TxtLaunchTitle.Text = "CONNECTION FAILED";
+        TxtLaunchTitle.Text = "Connection failed";
         TxtLaunchStep.Text = reason;
         TxtLaunchSubStatus.Text = "";
         TxtLaunchCountdown.IsVisible = false;
@@ -1133,6 +1235,7 @@ public partial class MainWindow : Window
         TxtLaunchDetails.IsVisible = false;
         BtnRetryLaunch.IsVisible = false;
         _failedProfile = null;
+        FocusProfile(_overlayReturnProfileId);
     }
 
     private async void BtnRetryLaunch_Click(object? sender, RoutedEventArgs e)
@@ -1171,7 +1274,7 @@ public partial class MainWindow : Window
 
     private async void BtnShortcut_Click(object? sender, RoutedEventArgs e)
     {
-        if (sender is not Button b || b.Tag is not RdpProfile p) return;
+        if (ProfileFromMenu(sender) is not { } p) return;
         if (_busy) return;
         SessionManager.Current.Touch();
 

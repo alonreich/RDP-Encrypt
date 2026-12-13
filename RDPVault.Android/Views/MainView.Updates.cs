@@ -109,8 +109,7 @@ public partial class MainView
     private void SetUpdateStatus(string text, bool error)
     {
         TxtSettingsUpdateStatus.Text = text;
-        TxtSettingsUpdateStatus.Foreground = new Avalonia.Media.SolidColorBrush(
-            Avalonia.Media.Color.Parse(error ? "#FF6B6B" : "#8A8A93"));
+        TxtSettingsUpdateStatus.Foreground = ThemeBrush(error ? "ErrorTextBrush" : "DimTextBrush");
         TxtSettingsUpdateStatus.IsVisible = true;
     }
 

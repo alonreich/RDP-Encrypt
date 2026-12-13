@@ -453,7 +453,7 @@ public static class RdpLauncher
                         ProgressPercent = percent,
                         IsIndeterminate = false,
                         CanSkip = true,
-                        SkipStageLabel = "SKIP WAKE-ON-LAN"
+                        SkipStageLabel = "Skip wake-up"
                     });
 
                     try
@@ -506,14 +506,14 @@ public static class RdpLauncher
                             ProgressPercent = percent,
                             IsIndeterminate = false,
                             CanSkip = true,
-                            SkipStageLabel = "SKIP PORT KNOCKING"
+                            SkipStageLabel = "Skip knock"
                         });
                         await Task.Delay(1000, ct);
                     }
                 }
             }
             catch (OperationCanceledException) { Cancelled("Connection cancelled."); return false; }
-            catch (Exception ex) { Fail("The port knock could not be sent. Check the knock settings in this profile and that this PC is online.", ex); return false; }
+            catch (Exception ex) { Fail("The port knock could not be sent. Check the knock settings in this connection and that this PC is online.", ex); return false; }
             finally
             {
                 progress?.Invoke(new LaunchProgressUpdate { CanSkip = false, IsIndeterminate = true });
@@ -529,7 +529,7 @@ public static class RdpLauncher
         progress?.Invoke(new LaunchProgressUpdate
         {
             Step = "Preparing Connection",
-            Details = $"Configuring temporary connection profile for {p.DisplayHost}...",
+            Details = $"Preparing the connection to {p.DisplayHost}...",
             IsIndeterminate = true
         });
 

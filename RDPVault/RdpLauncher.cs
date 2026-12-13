@@ -830,7 +830,7 @@ public static class RdpLauncher
         }
         else
         {
-            sb.AppendLine("gatewayhostname:s:" + p.GatewayHost);
+            sb.AppendLine("gatewayhostname:s:" + RdpFileText.SingleLine(p.GatewayHost));
             sb.AppendLine("gatewayusagemethod:i:" + (string.IsNullOrEmpty(p.GatewayHost) ? 0 : 1));
             sb.AppendLine("gatewaycredentialssource:i:4");
             sb.AppendLine("gatewayprofileusagemethod:i:" + (string.IsNullOrEmpty(p.GatewayHost) ? 0 : 1));
@@ -839,7 +839,7 @@ public static class RdpLauncher
         sb.AppendLine("use redirection server name:i:0");
         if (!string.IsNullOrEmpty(p.Username))
         {
-            sb.AppendLine("username:s:" + p.Username);
+            sb.AppendLine("username:s:" + RdpFileText.SingleLine(p.Username));
             sb.AppendLine("domain:s:");
         }
 

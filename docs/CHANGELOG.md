@@ -15,6 +15,12 @@ Each version has two parts:
 ## [Unreleased]
 
 ### What's new
+- A save that fails halfway (full disk, file locked by another program) no longer empties the backup copy of your vault.
+- A damaged vault file now says it is damaged instead of "Wrong password", so trying your correct password no longer counts as a failed attempt.
+- Windows: after restoring a backup, nothing can write the old vault back over it before the vault locks.
+- Windows: a custom window size taller than it is wide (portrait monitor) now opens exactly as set instead of turned sideways.
+- Windows: a username with a line break is refused, so it can no longer change other connection settings such as drive sharing.
+- Restoring a file that is not an RDP Vault backup now says so in plain words instead of showing a technical error.
 - Windows: new connections now follow the display options in Settings (full screen, all monitors, window size, shrink to fit) until you pick something else.
 - Windows: Settings > Security > Danger Zone has "Restore from backup..." to put a backup back without the phone.
 - Settings is tidier: no repeated notes, options that have no effect are grayed out, the Danger Zone stays readable in contrast themes, and Settings reopens where you left it.
@@ -41,6 +47,13 @@ Each version has two parts:
 - Android: Settings is reordered (auto-lock first), labels are shorter, and restoring a backup, a new Recovery Code and changing the password sit together in a red Danger Zone at the bottom.
 
 ### Technical
+- WriteBytesAtomic copies the vault to .bak.tmp and moves it over .bak; a failed copy deletes .bak.tmp and leaves the old .bak (was: FileMode.Create truncated .bak, error swallowed). ShredVault also removes .bak.tmp (AppPaths.BackupTempSuffix).
+- VaultCrypto.Open / OpenWithRecoveryCode throw InvalidDataException before Argon2 when the Wrap / Recovery blob is malformed (nonce != 12 bytes or ciphertext != 48 bytes), so a structurally damaged header never reaches RecordFailure.
+- SessionManager.ReplaceVault wraps the Windows restore write and sets _vaultReplaced; Save, RegenerateRecoveryCode, ChangePasswordCore, SealHelloLocked and DisableHelloSeal throw VaultReplacedMessage until LockCore clears it (a cert-pin save during the "Backup restored" dialog went to the pending queue instead of overwriting the restore).
+- RdpProfile.ResolveResolution no longer swaps portrait sizes; the Android RdpLauncher swaps non-device sizes itself, so Android behaviour is unchanged.
+- New RdpFileText (Models.cs): BuildRdpFile strips control characters from username and the raw gatewayhostname; ProfileEditorWindow rejects control characters in the username.
+- VaultValidation.Read: files under 64 bytes, non-object JSON and JsonException now throw InvalidDataException(NotAVaultMessage) instead of the 16 MB message or a raw JsonReaderException.
+- Tests: RDPVault.Tests/QaAuditTests.cs (backup copy fault injection, damaged headers, crash leftovers, lock during save, password change, shredding, endpoint parsing, restore guard, .rdp one-line values); RDPVault.Tests/Run-Tests.ps1 writes logs\<TestFile>.log + logs\<TestFile>\ per test file.
 - Settings audit (10 items): `ProfileEditorWindow` new connections start on display index 0 ("Same as Settings", InheritGlobal). `SettingsWindow` Danger Zone/separators use new tokens `SeparatorBrush`, `DangerZoneBgBrush`, `DangerZoneBorderBrush`, `DangerHeadingBrush` (both `App.axaml`, `UiPalette` high contrast). `UpdateDisplayDependencies` disables Shrink to fit in full screen and Use all monitors when windowed. New `BtnRestoreVault_Click` (VaultValidation.Read, VaultCrypto.Open with `Dialogs.AskPasswordAsync`, typed RESTORE, `.before-restore` copy + `WriteBytesAtomic` under `RunWriterAsync`, then Lock). Settings position kept in memory (`_lastPosition`, checked with `Screens.ScreenFromPoint`). Merged duplicate hints, shorter trace-scope hint. Android: `ChkSettingsPreserveNative` → `ChkSettingsSmartSizing` (no inversion of `DefaultSmartSizing`), header "Settings", "1 hour", clipboard label, removed leftover `LetterSpacing`. Tests: `SettingsAuditTests`.
 - UI audit (19 items): color tokens as `SolidColorBrush` resources in both `App.axaml` files (`InputBorderBrush` #6B6B75, `FocusBrush` #3A8FE0 2 px), shared TextBox/ComboBox styles, new `UiPalette` (`Get`, `ApplyHighContrastIfOn` via `SPI_GETHIGHCONTRAST` + `GetSysColor`), Android `MainView.ThemeBrush`. `MainWindow`: `RefreshProfiles(selectId)`, `FocusProfile` after the launch overlay, `OnMainKeyDown`, card `ContextMenu` + `MenuFlyout`, `Dialogs.ChooseAsync` + `SystemPromptFocus.RestoreAndActivate` for "Already connected". `RdpProfile.DefaultWolWaitSeconds` = 25; `ProfileEditorWindow.UsesAdvancedOptions`. Accessible names now contain the visible label (extra text in `HelpText`). New `UiConsistencyTests`.
 - Windows: `VaultSettings.AfterConnect` (Minimize / CloseAndLock / KeepOpen), applied by `MainWindow.ApplyAfterConnect` after the connection check; `CloseToBackground` is shared with "Close anyway".

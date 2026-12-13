@@ -25,6 +25,7 @@ public static class RdpLauncher
         var endpoint = ConnectionEndpoint.FromProfile(profile);
         var (width, height, matchDevice) = profile.ResolveResolution(settings);
         if (matchDevice) (width, height) = DeviceLandscapeSize(context, width, height);
+        else if (width < height) (width, height) = (height, width);
         bool smartSizing = profile.ResolveSmartSizing(settings);
         bool allowClipboard = profile.ResolveAllowClipboard(settings);
         bool suppressCert = profile.SuppressCertWarningsOverride switch

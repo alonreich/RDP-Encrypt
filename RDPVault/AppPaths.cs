@@ -8,6 +8,7 @@ public static class AppPaths
     public const string VaultFileName = "vault.rdpv";
     public const string BackupSuffix = ".bak";
     public const string TempSuffix = ".tmp";
+    public const string BackupTempSuffix = ".bak.tmp";
     public const string BeforeRestoreSuffix = ".before-restore";
 
     public static string ExeDir => AppContext.BaseDirectory;

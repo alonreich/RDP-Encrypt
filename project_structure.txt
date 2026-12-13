@@ -205,7 +205,10 @@ RDP_Encrypt\
 ├── RDPVault.Core\RDPVault.Core.csproj   (links the shared files listed in SECTION 2 + AppVersion,
 │                                         ReleaseNotes, UpdateChecker; embeds docs\CHANGELOG.md)
 ├── RDPVault.Tests\                xUnit tests on RDPVault.Core (version, changelog, update check,
-│                                 vault crypto round-trip, format validation)
+│                                 vault crypto round-trip, format validation, QaAuditTests: save /
+│                                 backup / crash-leftover chaos cases; Skip = "QA #n" marks a known open
+│                                 defect). Run-Tests.ps1 runs each test file and overwrites
+│                                 logs\<TestFile>.log + logs\<TestFile>\ (trx) every run.
 ├── RDPVault.Android\
 │   ├── AndroidManifest.xml      permissions, configChanges, RdpSessionActivity, FileProvider
 │   ├── MainActivity.cs          AvaloniaActivity host: lifecycle, auto-lock, FLAG_SECURE, keep-awake,
@@ -313,8 +316,9 @@ Payload: { Profiles:[RdpProfile], Settings:VaultSettings, PendingRecoveryCode }
     DefaultResolution 1920x1080 (+ DefaultWidth/Height, always set together via ApplyDefaultResolution;
     edited on both platforms), DefaultSmartSizing false, DeepSweep false, SweepScope OwnHostsOnly,
     WarnIfDriveNotEncrypted false.
-Errors: Wrap tag failure -> WrongPasswordException ("Wrong password.", subclass of InvalidDataException);
-  Data/JSON failure -> plain InvalidDataException, one sentence pointing at the .bak. ONLY
+Errors: Wrap tag failure -> WrongPasswordException ("Wrong password.", subclass of IOException);
+  Data/JSON failure, or a Wrap / Recovery blob whose nonce is not 12 bytes or whose ciphertext is not 48
+  bytes (checked before Argon2) -> plain InvalidDataException, one sentence pointing at the .bak. ONLY
   WrongPasswordException counts as a failed unlock (throttle / self-destruct) on both platforms: a correct
   password on a damaged vault must never move the counter (self-destruct would shred the .bak too).
 
@@ -324,7 +328,8 @@ Save (VaultCrypto.Save / WriteBytesAtomic):
   - All-or-nothing: on failure V, Kdf.Salt, Wrap, Recovery, RecoverySalt, Seals, Data and
     PendingRecoveryCode are restored, and a new Recovery Code is handed out only after it is on disk.
   - Write: temp file (vault + ".tmp") with FileOptions.WriteThrough + Flush(true); current vault copied
-    durably to ".bak"; File.Move(tmp -> vault, overwrite). Up to 3 attempts on IOException (50·n ms).
+    durably to ".bak.tmp" and moved over ".bak" (a failed copy deletes .bak.tmp and keeps the old .bak);
+    File.Move(tmp -> vault, overwrite). Up to 3 attempts on IOException (50·n ms).
     There is always one previous good copy.
   - Android import / restore use the same WriteBytesAtomic; picked files are read with a 16 MB cap and
     must parse as a VaultFile (VaultValidation) before anything is overwritten.
@@ -468,8 +473,10 @@ Knock (IcmpKnock.cs): ICMP echo with a 97-223-byte payload (never a multiple of 
 .rdp file: UTF-8 no BOM at %TEMP%\rdpv_{Id}_{launchGuid}.rdp (unique per launch, so an older session's exit
   cleanup can only delete its own file). full address host[:port] + server port; screen mode /
   desktopwidth / desktopheight / use multimon from profile + defaults (an explicit windowed resolution
-  forces FullScreenOverride=Disabled); redirectclipboard from profile/default; printers / smart cards
-  per profile; redirectdrives + drivestoredirect:s:* only if AllowDrives; username (password NEVER);
+  forces FullScreenOverride=Disabled; a portrait custom size stays portrait, only Android's RdpLauncher turns
+  a portrait size landscape); redirectclipboard from profile/default; printers / smart cards
+  per profile; redirectdrives + drivestoredirect:s:* only if AllowDrives; username (password NEVER;
+  control characters stripped by RdpFileText.SingleLine, and the editor refuses them);
   gatewayhostname/usagemethod; enablecredsspsupport:i:1; negotiate security layer:i:1;
   prompt for credentials:i:0; autoreconnection enabled:i:1.
   authentication level: 0 when SuppressCertWarnings resolves true (DEFAULT since 2026-12, product decision
@@ -551,7 +558,8 @@ SettingsWindow: tabs Security (auto-lock, Hello, password + Recovery Code, red D
   VaultValidation.Read) to a file the user picks. Danger Zone "Restore from backup..." reads a .rdpv
   (max VaultValidation.MaxFileBytes, VaultValidation.Read), checks it with VaultCrypto.Open and the backup's
   password (Dialogs.AskPasswordAsync), asks for typed RESTORE, then under the writer queue copies the vault
-  to .before-restore and WriteBytesAtomic(keepBackup) the backup bytes, then locks. Last tab, size and
+  to .before-restore and WriteBytesAtomic(keepBackup) the backup bytes inside SessionManager.ReplaceVault,
+  which makes every later vault write fail (VaultReplacedMessage) until the lock, then locks. Last tab, size and
   position (if still on a screen) are kept in memory until the app exits. Every control has ToolTip.Tip and an accessible name.
 Dialogs.cs: ConfirmAsync (danger: Cancel is default + focused; optional type-to-confirm), ChooseAsync
   (several choices + Cancel; closing the window = Cancel = -1), MessageAsync, CreateVaultAsync, ShowRecoveryCodeAsync (cannot be closed via title bar), AskRecoveryCodeAsync,

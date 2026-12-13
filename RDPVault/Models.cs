@@ -188,10 +188,6 @@ public class RdpProfile
                   Height > 0 ? Height : (settings?.DefaultHeight > 0 ? settings.DefaultHeight : 1080), false)
         };
 
-        if (w < h && w > 0 && h > 0)
-        {
-            (w, h) = (h, w);
-        }
         return (w, h, native);
     }
 
@@ -378,6 +374,14 @@ public class VaultFile
 [JsonSerializable(typeof(SweepScope))]
 public partial class VaultJsonContext : JsonSerializerContext
 {
+}
+
+public static class RdpFileText
+{
+    public static bool HasControlCharacters(string? value) => value != null && value.Any(char.IsControl);
+
+    public static string SingleLine(string? value)
+        => string.IsNullOrEmpty(value) ? "" : new string(value.Where(c => !char.IsControl(c)).ToArray());
 }
 
 public static class MacAddressHelper

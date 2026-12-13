@@ -173,6 +173,7 @@ public static class SecurityEnforcer
         foreach (string path in new[] { vaultPath,
                                         vaultPath + AppPaths.BackupSuffix,
                                         vaultPath + AppPaths.TempSuffix,
+                                        vaultPath + AppPaths.BackupTempSuffix,
                                         vaultPath + AppPaths.BeforeRestoreSuffix,
                                         pendingCerts })
         {

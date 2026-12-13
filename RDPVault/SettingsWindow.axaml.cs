@@ -258,11 +258,11 @@ public partial class SettingsWindow : Window
             if (!go) return;
 
             string path = SessionManager.Current.VaultPath;
-            await SessionManager.Current.RunWriterAsync(() =>
+            await SessionManager.Current.RunWriterAsync(() => SessionManager.Current.ReplaceVault(() =>
             {
                 if (File.Exists(path)) File.Copy(path, path + AppPaths.BeforeRestoreSuffix, overwrite: true);
                 VaultCrypto.WriteBytesAtomic(data, path, keepBackup: true);
-            });
+            }));
             written = true;
 
             await Dialogs.MessageAsync(this, "Backup restored",

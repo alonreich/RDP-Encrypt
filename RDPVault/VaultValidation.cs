@@ -5,17 +5,25 @@ namespace RDPVault;
 public static class VaultValidation
 {
     public const int MaxFileBytes = 16 * 1024 * 1024;
+    public const string NotAVaultMessage = "This file is not an RDP Vault backup.";
 
     public static VaultFile Read(byte[] data)
     {
-        if (data.Length is < 64 or > MaxFileBytes) throw new InvalidDataException("Choose a vault backup smaller than 16 MB.");
-        using var json = JsonDocument.Parse(data, new JsonDocumentOptions { MaxDepth = 32 });
-        var root = json.RootElement;
-        foreach (string required in new[] { "Kdf", "Wrap", "Data" })
-            if (!root.TryGetProperty(required, out var value) || value.ValueKind != JsonValueKind.Object)
-                throw new InvalidDataException("This backup is missing required encrypted contents.");
-        var file = JsonSerializer.Deserialize(data, VaultJsonContext.Default.VaultFile)
-            ?? throw new InvalidDataException("This is not a vault backup.");
+        if (data.Length > MaxFileBytes) throw new InvalidDataException("Choose a vault backup smaller than 16 MB.");
+        if (data.Length < 64) throw new InvalidDataException(NotAVaultMessage);
+        VaultFile file;
+        try
+        {
+            using var json = JsonDocument.Parse(data, new JsonDocumentOptions { MaxDepth = 32 });
+            var root = json.RootElement;
+            if (root.ValueKind != JsonValueKind.Object) throw new InvalidDataException(NotAVaultMessage);
+            foreach (string required in new[] { "Kdf", "Wrap", "Data" })
+                if (!root.TryGetProperty(required, out var value) || value.ValueKind != JsonValueKind.Object)
+                    throw new InvalidDataException("This backup is missing required encrypted contents.");
+            file = JsonSerializer.Deserialize(data, VaultJsonContext.Default.VaultFile)
+                ?? throw new InvalidDataException(NotAVaultMessage);
+        }
+        catch (JsonException) { throw new InvalidDataException(NotAVaultMessage); }
         if (file.V is not (1 or 2)) throw new InvalidDataException("This vault format is not supported by this version of RDP Vault.");
         if (file.Kdf == null || file.Kdf.Mem is < 65536 or > 262144 || file.Kdf.Iter is < 1 or > 10 || file.Kdf.Lanes is < 1 or > 16)
             throw new InvalidDataException("This vault has unsupported encryption settings.");

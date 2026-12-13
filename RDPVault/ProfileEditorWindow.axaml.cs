@@ -257,6 +257,12 @@ public partial class ProfileEditorWindow : Window
 
         if (name.Length == 0) { _invalidField = TxtName; error = "Give this connection a name so you can find it in the list."; return false; }
         if (host.Length == 0) { _invalidField = TxtHost; error = "Enter the host name or IP address to connect to."; return false; }
+        if (RdpFileText.HasControlCharacters(TxtUsername.Text))
+        {
+            _invalidField = TxtUsername;
+            error = "The username cannot contain line breaks or tabs.";
+            return false;
+        }
 
         if (portText.Length == 0) portText = "3389";
         if (!int.TryParse(portText, out int port) || port < 1 || port > 65535)

@@ -27,6 +27,24 @@ public sealed class SessionManager : IDisposable
     public bool UnlockedViaRecovery { get; private set; }
 
     private readonly object _gate = new();
+    private bool _vaultReplaced;
+
+    public const string VaultReplacedMessage =
+        "The vault was replaced by a restored backup. Lock it and unlock it again before making changes.";
+
+    private void ThrowIfVaultReplaced()
+    {
+        if (_vaultReplaced) throw new InvalidOperationException(VaultReplacedMessage);
+    }
+
+    public void ReplaceVault(Action write)
+    {
+        lock (_gate)
+        {
+            write();
+            _vaultReplaced = true;
+        }
+    }
 
     private DispatcherTimer? _lockTimer;
     private DispatcherTimer? _usbTimer;
@@ -368,6 +386,7 @@ public sealed class SessionManager : IDisposable
         {
             if (File == null || Master == null || Payload == null)
                 throw new InvalidOperationException("The vault is locked - unlock it before saving changes.");
+            ThrowIfVaultReplaced();
 
             VaultCrypto.Save(File, Master, Payload, VaultPath, newPassword);
             ApplySweepConfig();
@@ -420,6 +439,7 @@ public sealed class SessionManager : IDisposable
         {
             if (File == null || Master == null || Payload == null)
                 throw new InvalidOperationException("The vault is locked.");
+            ThrowIfVaultReplaced();
 
             string? code = null;
             VaultCrypto.Save(File, Master, Payload, VaultPath,
@@ -451,6 +471,7 @@ public sealed class SessionManager : IDisposable
             throw new InvalidOperationException("The vault is locked.");
         if (newPassword.Length < 10)
             throw new ArgumentException("The new master password must be at least 10 characters.");
+        ThrowIfVaultReplaced();
 
         if (!UnlockedViaRecovery)
         {
@@ -488,6 +509,7 @@ public sealed class SessionManager : IDisposable
         Payload?.ClearSensitiveMemory();
         Payload = null;
         UnlockedViaRecovery = false;
+        _vaultReplaced = false;
         Touch();
 
         OnUi(() => Locked?.Invoke());
@@ -595,6 +617,7 @@ public sealed class SessionManager : IDisposable
     private HelloEnrollResult SealHelloLocked(string keyId, byte[] signature)
     {
         if (File == null || Master == null || Payload == null) return HelloEnrollResult.NotSupported;
+        ThrowIfVaultReplaced();
         {
             var seal = VaultCrypto.SealTpm(Master, keyId, signature, File);
 
@@ -615,6 +638,7 @@ public sealed class SessionManager : IDisposable
         {
             if (File == null || Master == null || Payload == null)
                 throw new InvalidOperationException("The vault is locked.");
+            ThrowIfVaultReplaced();
             string id = VaultCrypto.CurrentMachineId();
             var seals = File.Seals.Where(s => s.MachineId != id).ToList();
             VaultCrypto.Save(File, Master, Payload, VaultPath, newSeals: seals);

@@ -155,6 +155,7 @@ public static class VaultCrypto
 
     public static (byte[] Master, VaultPayload Payload) Open(VaultFile file, string password)
     {
+        if (!IsWellFormed(file.Wrap, MasterKeyBytes + TagBytes)) throw new InvalidDataException(DamagedHeaderMessage);
         byte[] passwordKey = DerivePasswordKey(password, file.Kdf);
         byte[]? master = null;
         try
@@ -177,6 +178,7 @@ public static class VaultCrypto
     public static (byte[] Master, VaultPayload Payload)? OpenWithRecoveryCode(VaultFile file, string typedCode)
     {
         if (file.Recovery == null || string.IsNullOrEmpty(file.RecoverySalt)) return null;
+        if (!IsWellFormed(file.Recovery, MasterKeyBytes + TagBytes)) throw new InvalidDataException(DamagedHeaderMessage);
 
         string normalized = RecoveryCode.Normalize(typedCode);
         if (normalized.Length < 16) return null;
@@ -201,6 +203,20 @@ public static class VaultCrypto
     }
 
     public static VaultPayload OpenPayload(VaultFile file, byte[] master) => OpenPayloadOrThrow(file, master);
+
+    private const string DamagedHeaderMessage =
+        "This vault file is damaged and could not be opened. Restore the .bak copy next to it.";
+
+    private static bool IsWellFormed(VaultFile.WrappedBlob? blob, int ctBytes)
+    {
+        if (blob == null) return false;
+        try
+        {
+            return Convert.FromBase64String(blob.Nonce ?? "").Length == NonceBytes &&
+                   Convert.FromBase64String(blob.Ct ?? "").Length == ctBytes;
+        }
+        catch (FormatException) { return false; }
+    }
 
     private static VaultPayload OpenPayloadOrThrow(VaultFile file, byte[] master)
     {
@@ -343,8 +359,16 @@ public static class VaultCrypto
 
                     if (keepBackup && File.Exists(vaultPath))
                     {
-                        try { CopyDurable(vaultPath, bak); }
-                        catch { }
+                        string bakTmp = vaultPath + AppPaths.BackupTempSuffix;
+                        try
+                        {
+                            CopyDurable(vaultPath, bakTmp);
+                            File.Move(bakTmp, bak, overwrite: true);
+                        }
+                        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                        {
+                            try { File.Delete(bakTmp); } catch (Exception) { }
+                        }
                     }
                     File.Move(tmp, vaultPath, overwrite: true);
                     break;

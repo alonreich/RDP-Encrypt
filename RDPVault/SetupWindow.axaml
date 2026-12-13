@@ -1,11 +1,10 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="RDPVault.SetupWindow"
-        Title="RDP Vault Setup" Width="550" Height="420"
+        Title="RDP Vault Setup" Width="550" MinHeight="420" MaxHeight="900" SizeToContent="Height"
         Icon="avares://RDPVault/Assets/icon.ico"
         WindowStartupLocation="CenterScreen" CanResize="False"
-        Background="{DynamicResource BgBrush}" Foreground="{DynamicResource TextBrush}" FontFamily="Inter, Arial"
-        Topmost="True">
+        Background="{DynamicResource BgBrush}" Foreground="{DynamicResource TextBrush}" FontFamily="Inter, Arial">
 
     <Window.Styles>
         <Style Selector="Button">
@@ -13,25 +12,27 @@
         </Style>
     </Window.Styles>
 
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
     <Grid Margin="30">
         <StackPanel Name="PnlSelection" Spacing="16" VerticalAlignment="Center">
             <TextBlock Text="Step 1 of 2: How to run" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Center"/>
             <TextBlock Text="Welcome to RDP Vault" FontSize="22" FontWeight="Bold" HorizontalAlignment="Center"/>
             <TextBlock Text="How would you like to run the application?" FontSize="14" Foreground="{DynamicResource DimTextBrush}" HorizontalAlignment="Center"/>
-            <TextBlock Name="TxtVersionInfo" Text="" FontSize="12" Foreground="#A0C0E0" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="0,0,0,10"/>
+            <TextBlock Name="TxtVersionInfo" Text="" FontSize="12" Foreground="{DynamicResource InfoTextBrush}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="0,0,0,10"/>
             
             <Grid ColumnDefinitions="*,20,*">
                 <Button Grid.Column="0" Name="BtnInstall" Classes="Accent" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Click="BtnInstall_Click" AutomationProperties.Name="Install to this PC">
                     <StackPanel Spacing="6">
                         <TextBlock Name="TxtInstallTitle" Text="Install to this PC" FontSize="16" FontWeight="Bold" HorizontalAlignment="Center"/>
-                        <TextBlock Name="TxtInstallSubtitle" Text="Registers shortcuts and uninstaller" FontSize="11" Foreground="#A0C0E0" HorizontalAlignment="Center"/>
+                        <TextBlock Name="TxtInstallSubtitle" Text="Registers shortcuts and uninstaller" FontSize="11" Foreground="{DynamicResource AccentTextBrush}" HorizontalAlignment="Center"/>
                     </StackPanel>
                 </Button>
                 
-                <Button Grid.Column="2" Name="BtnPortable" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Click="BtnPortable_Click" AutomationProperties.Name="Run Portably">
+                <Button Grid.Column="2" Name="BtnPortable" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Click="BtnPortable_Click" AutomationProperties.Name="Run portable">
                     <StackPanel Spacing="6">
-                        <TextBlock Text="Run Portably" FontSize="16" FontWeight="Bold" HorizontalAlignment="Center"/>
-                        <TextBlock Text="Ideal for USB drives (No traces)" FontSize="11" Foreground="{DynamicResource DimTextBrush}" HorizontalAlignment="Center"/>
+                        <TextBlock Text="Run portable" FontSize="16" FontWeight="Bold" HorizontalAlignment="Center"/>
+                        <TextBlock Text="For USB drives, leaves no traces"
+ FontSize="11" Foreground="{DynamicResource DimTextBrush}" HorizontalAlignment="Center"/>
                     </StackPanel>
                 </Button>
             </Grid>
@@ -55,4 +56,5 @@
             <Button Name="BtnFinish" Content="Launch RDP Vault" Classes="Accent" HorizontalAlignment="Center" IsVisible="False" Click="BtnFinish_Click" AutomationProperties.Name="Launch RDP Vault"/>
         </StackPanel>
     </Grid>
+    </ScrollViewer>
 </Window>

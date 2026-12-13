@@ -342,6 +342,8 @@ public partial class MainView : UserControl
             }
         };
 
+        BtnDuplicateProfile.Click += (_, _) => DuplicateProfileInEditor();
+
         BtnDeleteProfile.Click += (_, _) =>
         {
             if (_editingProfile != null)
@@ -905,7 +907,7 @@ public partial class MainView : UserControl
             MainActivity.Instance?.BeginExternalActivity();
             var file = await top.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
             {
-                Title = "Save recovery code",
+                Title = "Save Recovery Code",
                 DefaultExtension = "txt",
                 SuggestedFileName = $"rdpvault_recovery_{DateTime.Now:yyyyMMdd_HHmm}.txt"
             });
@@ -940,10 +942,10 @@ public partial class MainView : UserControl
         {
             var intent = new global::Android.Content.Intent(global::Android.Content.Intent.ActionSend);
             intent.SetType("text/plain");
-            intent.PutExtra(global::Android.Content.Intent.ExtraSubject, "RDP Vault recovery code");
+            intent.PutExtra(global::Android.Content.Intent.ExtraSubject, "RDP Vault Recovery Code");
             intent.PutExtra(global::Android.Content.Intent.ExtraText, RecoveryCode.Format(_activeRecoveryCode));
 
-            var chooser = global::Android.Content.Intent.CreateChooser(intent, "Send recovery code to...");
+            var chooser = global::Android.Content.Intent.CreateChooser(intent, "Send Recovery Code to...");
             chooser?.AddFlags(global::Android.Content.ActivityFlags.NewTask);
 
             MainActivity.Instance?.BeginExternalActivity();
@@ -1305,7 +1307,7 @@ public partial class MainView : UserControl
 
         if (code.Length != 52)
         {
-            TxtRecoveryUnlockError.Text = $"The recovery code is 52 characters. You have entered {code.Length}.";
+            TxtRecoveryUnlockError.Text = $"The Recovery Code is 52 characters. You have entered {code.Length}.";
             TxtRecoveryUnlockError.IsVisible = true;
             return;
         }
@@ -1368,7 +1370,7 @@ public partial class MainView : UserControl
                 }
                 catch { }
 
-                TxtRecoveryUnlockError.Text = "That recovery code does not match this vault. Check for mistyped characters.";
+                TxtRecoveryUnlockError.Text = "That Recovery Code does not match this vault. Check for mistyped characters.";
                 TxtRecoveryUnlockError.IsVisible = true;
                 return;
             }
@@ -1831,7 +1833,7 @@ public partial class MainView : UserControl
 
         var btnEdit = new Button
         {
-            Content = "✏ Edit",
+            Content = "Edit",
             Background = ThemeBrush("InputBgBrush"),
             Foreground = ThemeBrush("TextBrush"),
             BorderBrush = ThemeBrush("PanelBorderBrush"),
@@ -1864,6 +1866,27 @@ public partial class MainView : UserControl
         };
 
         return border;
+    }
+
+    private void DuplicateProfileInEditor()
+    {
+        if (_editingProfile == null) return;
+        if (HasUnsavedProfileEdits())
+        {
+            ShowProfileError("Save or cancel your changes first, then duplicate.", false);
+            return;
+        }
+        string baseName = string.IsNullOrWhiteSpace(TxtProfileName.Text) ? (TxtProfileHost.Text ?? "") : TxtProfileName.Text!;
+        _editingProfile = null;
+        TxtEditorTitle.Text = "Add connection";
+        BtnDeleteProfile.IsVisible = false;
+        BtnDuplicateProfile.IsVisible = false;
+        TxtProfileError.IsVisible = false;
+        TxtProfilePass.Text = "";
+        CaptureProfileEditorInitialState();
+        TxtProfileName.Text = baseName.Trim() + " (copy)";
+        ScrollProfileEditor.Offset = new Vector(0, 0);
+        TxtProfileHost.Focus();
     }
 
     private void CaptureProfileEditorInitialState()
@@ -1942,7 +1965,7 @@ public partial class MainView : UserControl
 
         if (profile == null)
         {
-            TxtEditorTitle.Text = "New Connection";
+            TxtEditorTitle.Text = "Add connection";
             TxtProfileName.Text = "";
             TxtProfileHost.Text = "";
             TxtProfilePort.Text = "3389";
@@ -1973,11 +1996,12 @@ public partial class MainView : UserControl
             TxtProfileNotes.Text = "";
             CmbProfileSuppressCert.SelectedIndex = 0;
             BtnDeleteProfile.IsVisible = false;
+            BtnDuplicateProfile.IsVisible = false;
             SetAdvancedVisible(false);
         }
         else
         {
-            TxtEditorTitle.Text = "Edit Connection";
+            TxtEditorTitle.Text = "Edit connection";
             TxtProfileName.Text = profile.Name;
             TxtProfileHost.Text = profile.Host;
             TxtProfilePort.Text = profile.Port.ToString();
@@ -2046,6 +2070,7 @@ public partial class MainView : UserControl
                 _ => 0
             };
             BtnDeleteProfile.IsVisible = true;
+            BtnDuplicateProfile.IsVisible = true;
 
             SetAdvancedVisible(false);
         }
@@ -2059,17 +2084,12 @@ public partial class MainView : UserControl
         string name = TxtProfileName.Text?.Trim() ?? "";
         string host = TxtProfileHost.Text?.Trim() ?? "";
 
-        if (string.IsNullOrWhiteSpace(name))
-        {
-            ShowProfileError("Connection name is required.", false);
-            return;
-        }
-
         if (string.IsNullOrWhiteSpace(host))
         {
             ShowProfileError("Host IP or hostname is required.", false);
             return;
         }
+        if (string.IsNullOrWhiteSpace(name)) name = host;
 
         if (!int.TryParse(TxtProfilePort.Text, out int port) || port < 1 || port > 65535)
         {
@@ -2676,25 +2696,21 @@ public partial class MainView : UserControl
             var oldKeyIds = (_vaultFile.Seals ?? new List<SealEntry>())
                 .Select(s => s.KeyId).Where(id => !string.IsNullOrEmpty(id)).ToList();
 
-            string freshCode = "";
             var saveFile = _vaultFile;
             var saveKey = _masterKey;
             var savePayload = _payload;
             int generation = _lockGeneration;
             await RunVaultSaveAsync(() => VaultCrypto.Save(saveFile, saveKey, savePayload, VaultPath,
-                newPassword: newPass, newSeals: new List<SealEntry>(), regenerateRecovery: true,
-                recoveryCodeOut: c => freshCode = c, retainRecoveryUntilAcknowledged: true));
+                newPassword: newPass, newSeals: new List<SealEntry>()));
 
             foreach (string keyId in oldKeyIds) AndroidHardwareKeyStore.DeleteHardwareKey(keyId);
 
             AppPrefs.MarkVaultChanged();
             if (generation != _lockGeneration) return;
 
-            TxtSettingsCurrentPass.Text = "";
-            TxtSettingsNewPass.Text = "";
-            TxtSettingsConfirmPass.Text = "";
+            ShowSettings();
+            ShowToast("Master password changed. Your Recovery Code still works. Fingerprint unlock is off until you turn it on again.");
 
-            ShowRecoveryDisplay(freshCode);
         }
         catch (Exception ex)
         {

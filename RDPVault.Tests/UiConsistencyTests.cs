@@ -101,7 +101,8 @@ public class UiConsistencyTests
     public void ProfileEditorWolCheckboxNameMatchesItsText()
     {
         string xaml = Read("RDPVault/ProfileEditorWindow.axaml");
-        Assert.Contains("AutomationProperties.Name=\"Send Wake-on-LAN magic packet before connecting\"", xaml);
+        Assert.Contains("AutomationProperties.Name=\"Wake the PC first\"", xaml);
+        Assert.Contains("<TextBlock Text=\"Wake the PC first\"", xaml);
     }
 
     [Fact]
@@ -186,7 +187,155 @@ public class UiConsistencyTests
     }
 
     [Fact]
+    public void WindowsXamlHasNoLiteralColors()
+    {
+        foreach (string f in WindowsXaml)
+            Assert.DoesNotMatch(new Regex("\"#[0-9A-Fa-f]{6,8}\""), Read(f));
+        string palette = Read("RDPVault/UiPalette.cs");
+        string app = Read("RDPVault/App.axaml");
+        foreach (string key in new[] { "InfoBarBgBrush", "InfoBarBorderBrush", "WarnBarBgBrush", "WarnBarBorderBrush", "ScrimBrush" })
+        {
+            Assert.Contains($"x:Key=\"{key}\"", app);
+            Assert.Contains($"Set(\"{key}\"", palette);
+        }
+    }
+
+    [Fact]
+    public void DialogWindowsCountAsActivity()
+    {
+        string shell = Regex.Match(Read("RDPVault/Dialogs.cs"), "private static Window Shell\\([\\s\\S]*?return w;").Value;
+        Assert.Contains("PointerPressedEvent", shell);
+        Assert.Contains("KeyDownEvent", shell);
+        Assert.Contains("SessionManager.Current.Touch()", shell);
+    }
+
+    [Fact]
+    public void ChangePasswordErrorsStayInTheDialog()
+    {
+        string dialogs = Read("RDPVault/Dialogs.cs");
+        Assert.Contains("Func<string?, string, Task<string?>>? apply", dialogs);
+        Assert.Contains("error.Text = failure;", dialogs);
+        Assert.Contains("apply: MainWindow.TryChangePasswordAsync", Read("RDPVault/SettingsWindow.axaml.cs"));
+        Assert.Contains("apply: (_, newPassword) => TryChangePasswordAsync(null, newPassword)", Read("RDPVault/MainWindow.axaml.cs"));
+    }
+
+    [Fact]
+    public void SelectedCardHasAVisibleBorder()
+    {
+        string xaml = Read("RDPVault/MainWindow.axaml");
+        Assert.Contains("<Border Classes=\"card\"", xaml);
+        Assert.Matches("ListBoxItem:selected Border\\.card\">\\s*<Setter Property=\"BorderBrush\" Value=\"\\{DynamicResource FocusBrush\\}\"", xaml);
+    }
+
+    [Fact]
+    public void AndroidPasswordChangeKeepsTheRecoveryCode()
+    {
+        string code = Read("RDPVault.Android/Views/MainView.axaml.cs");
+        string method = Regex.Match(code, "private async Task ChangeMasterPasswordAsync\\(\\)[\\s\\S]*?\\n    }\\n").Value;
+        Assert.NotEmpty(method);
+        Assert.DoesNotContain("regenerateRecovery: true", method);
+        Assert.DoesNotContain("ShowRecoveryDisplay", method);
+        Assert.Contains("Your Recovery Code keeps working.", Read(AndroidXaml));
+        Assert.Contains("Your Recovery Code still works.", Read("RDPVault/SettingsWindow.axaml.cs"));
+    }
+
+    [Fact]
+    public void SearchEnterConnectsAndFailureOffersEdit()
+    {
+        string code = Read("RDPVault/MainWindow.axaml.cs");
+        Assert.Contains("e.Key == Key.Enter && FirstListedProfile() is { } first", code);
+        Assert.Contains("e.Key == Key.Down && FirstListedProfile() is { } top", code);
+        Assert.Contains("Name=\"BtnEditFailed\"", Read("RDPVault/MainWindow.axaml"));
+        Assert.Matches("private void ShowLaunchFailure\\([\\s\\S]*?BtnEditFailed\\.IsVisible = true;", code);
+        Assert.Matches("private async void BtnEditFailed_Click[\\s\\S]*?if \\(!await EditProfileAsync\\(p\\)\\) return;[\\s\\S]*?ValidateAndLaunchProfileAsync", code);
+    }
+
+    [Fact]
+    public void EditorFillsCustomSizeAndNameIsOptional()
+    {
+        string code = Read("RDPVault/ProfileEditorWindow.axaml.cs");
+        Assert.Contains("TxtCustomWidth.Text = \"1920\";", Regex.Match(code, "CmbDisplayMode\\.SelectionChanged \\+=[\\s\\S]*?};").Value);
+        Assert.DoesNotContain("Give this connection a name", code);
+        Assert.Contains("Profile.Name = typedName.Length > 0 ? typedName : (TxtHost.Text ?? \"\").Trim();", code);
+        string android = Read("RDPVault.Android/Views/MainView.axaml.cs");
+        Assert.DoesNotContain("Connection name is required.", android);
+        Assert.Contains("if (string.IsNullOrWhiteSpace(name)) name = host;", android);
+    }
+
+    [Fact]
+    public void BothAppsCanDuplicateAConnection()
+    {
+        string xaml = Read("RDPVault/MainWindow.axaml");
+        Assert.Equal(2, Regex.Matches(xaml, "<MenuItem Header=\"Duplicate\" Click=\"BtnDuplicate_Click\"/>").Count);
+        string editor = Read("RDPVault/ProfileEditorWindow.axaml.cs");
+        Assert.Matches("ForDuplicate[\\s\\S]*?copy\\.Id = Guid\\.NewGuid\\(\\)[\\s\\S]*?copy\\.Password = \"\";", editor);
+        Assert.Contains("Name=\"BtnDuplicateProfile\"", Read(AndroidXaml));
+        Assert.Matches("private void DuplicateProfileInEditor\\(\\)[\\s\\S]*?_editingProfile = null;[\\s\\S]*?TxtProfilePass\\.Text = \"\";", Read("RDPVault.Android/Views/MainView.axaml.cs"));
+    }
+
+    [Fact]
+    public void AndroidPasswordFieldsHaveVisibleLabels()
+    {
+        foreach (Match m in Regex.Matches(Read(AndroidXaml), "<TextBox\\b[^>]*PasswordChar=[^>]*>", RegexOptions.Singleline))
+            Assert.DoesNotContain("Watermark=", m.Value);
+    }
+
+    [Fact]
+    public void TypeToConfirmHasAVisibleLabel()
+    {
+        Assert.Contains("body.Children.Add(Labeled($\"Type {typeToConfirm} to confirm\", typed));", Read("RDPVault/Dialogs.cs"));
+    }
+
+    [Fact]
+    public void BackupAndRestoreSitTogether()
+    {
+        string xaml = Read("RDPVault/SettingsWindow.axaml");
+        int backup = xaml.IndexOf("Name=\"BtnBackupVault\"", StringComparison.Ordinal);
+        int restore = xaml.IndexOf("Name=\"BtnRestoreVault\"", StringComparison.Ordinal);
+        Assert.True(backup > 0 && restore > backup);
+        Assert.DoesNotContain("<TextBlock Classes=\"h\"", xaml[backup..restore]);
+        Assert.DoesNotContain("TabSettings.SelectedIndex = 0;\n        TxtRestoreStatus", Read("RDPVault/SettingsWindow.axaml.cs"));
+    }
+
+    [Fact]
+    public void OneConceptHasOneName()
+    {
+        string android = Read(AndroidXaml);
+        string androidCode = Read("RDPVault.Android/Views/MainView.axaml.cs");
+        foreach (string bad in new[] { "Save Connection", "Delete Connection", "Connection Name", "Emergency Recovery Code", "Unlock Vault", "New Master Password" })
+            Assert.DoesNotContain(bad, android);
+        foreach (string bad in new[] { "\"New Connection\"", "\"Edit Connection\"", "\"✏ Edit\"" })
+            Assert.DoesNotContain(bad, androidCode);
+        Assert.DoesNotMatch(new Regex("\"[^\"]*recovery code[^\"]*\""), android + androidCode);
+        foreach (string f in WindowsXaml)
+            foreach (string bad in new[] { "Unlock Vault", "Lock Vault", "Run Portably", "Display name", "Custom Width", "Cancel Connection" })
+                Assert.DoesNotContain(bad, Read(f));
+        Assert.DoesNotContain("\"Uninstall Failed\"", Read("RDPVault/UninstallWindow.axaml.cs"));
+    }
+
+    [Fact]
+    public void SettingsHasNoDuplicateHeadingOrFakeLink()
+    {
+        string xaml = Read("RDPVault/SettingsWindow.axaml");
+        Assert.DoesNotContain("<TextBlock Grid.Row=\"0\" Text=\"Settings\"", xaml);
+        Assert.DoesNotMatch(new Regex("<TextBlock Classes=\"hint\" Foreground=\"\\{DynamicResource LinkBrush\\}\""), xaml);
+    }
+
+    [Fact]
+    public void SetupWindowsGrowWithTheirContent()
+    {
+        foreach (string f in new[] { "RDPVault/SetupWindow.axaml", "RDPVault/UninstallWindow.axaml" })
+        {
+            string xaml = Read(f);
+            Assert.Contains("SizeToContent=\"Height\"", xaml);
+            Assert.DoesNotContain("Topmost=\"True\"", xaml);
+            Assert.Contains("<ScrollViewer", xaml);
+        }
+    }
+
+    [Fact]
     public void MainWindowOffersShortcutsAndCardMenu()
+
     {
         string xaml = Read("RDPVault/MainWindow.axaml");
         string code = Read("RDPVault/MainWindow.axaml.cs");

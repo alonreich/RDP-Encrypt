@@ -20,7 +20,8 @@ public static class Dialogs
     private static readonly IBrush Warn = UiPalette.Get("WarnBrush");
 
     private static Window Shell(string title, double width, double height)
-        => new()
+    {
+        var w = new Window
         {
             Title = title,
             Width = width,
@@ -36,6 +37,12 @@ public static class Dialogs
             FontFamily = new FontFamily("Inter, Arial"),
             ShowInTaskbar = false
         };
+        w.AddHandler(InputElement.PointerPressedEvent, (_, _) => SessionManager.Current.Touch(),
+                     Avalonia.Interactivity.RoutingStrategies.Tunnel, handledEventsToo: true);
+        w.AddHandler(InputElement.KeyDownEvent, (_, _) => SessionManager.Current.Touch(),
+                     Avalonia.Interactivity.RoutingStrategies.Tunnel, handledEventsToo: true);
+        return w;
+    }
 
     private static Grid CreateDialogContent(Control scrollableBody, Control bottomActionRow)
     {
@@ -115,7 +122,8 @@ public static class Dialogs
         var w = Shell(title, 460, typeToConfirm == null ? 230 : 290);
         var confirm = Btn(confirmText, accent: !danger, danger: danger);
         var cancel = Btn("Cancel");
-        var typed = Field($"Type {typeToConfirm} to confirm");
+        var typed = Field(typeToConfirm ?? "");
+
 
         confirm.IsDefault = typeToConfirm == null && !danger;
         cancel.IsCancel = true;
@@ -140,7 +148,7 @@ public static class Dialogs
         var body = new StackPanel { Spacing = 14 };
         body.Children.Add(Label(title, 17, danger ? DangerText : Text, bold: true));
         body.Children.Add(Label(message, 13, Dim));
-        if (typeToConfirm != null) body.Children.Add(typed);
+        if (typeToConfirm != null) body.Children.Add(Labeled($"Type {typeToConfirm} to confirm", typed));
 
         var row = new StackPanel
         {
@@ -479,7 +487,8 @@ public static class Dialogs
         return w.ShowDialog<string?>(owner);
     }
 
-    public static Task<(string Old, string New)?> ChangePasswordAsync(Window owner, bool requireOldPassword = true)
+    public static Task<(string Old, string New)?> ChangePasswordAsync(Window owner, bool requireOldPassword = true,
+                                                                     Func<string?, string, Task<string?>>? apply = null)
     {
         var w = Shell("Change master password", 470, requireOldPassword ? 400 : 360);
         var oldPw = Field("Current master password", password: true);
@@ -505,9 +514,37 @@ public static class Dialogs
         oldPw.TextChanged += (_, _) => Validate();
         new1.TextChanged += (_, _) => Validate();
         new2.TextChanged += (_, _) => Validate();
+        bool applying = false;
+        w.Closing += (_, e) => { if (applying) e.Cancel = true; };
+
+        async Task SubmitAsync()
+        {
+            if (!save.IsEnabled || applying) return;
+            string oldText = oldPw.Text ?? "", newText = new1.Text ?? "";
+            if (apply == null) { w.Close(((string, string)?)(oldText, newText)); return; }
+
+            applying = true;
+            save.IsEnabled = false;
+            cancel.IsEnabled = false;
+            error.Text = "";
+            string? failure;
+            try { failure = await apply(requireOldPassword ? oldText : null, newText); }
+            finally
+            {
+                applying = false;
+                cancel.IsEnabled = true;
+            }
+            if (failure == null) { w.Close(((string, string)?)(oldText, newText)); return; }
+
+            Validate();
+            error.Text = failure;
+            if (requireOldPassword) { oldPw.Focus(); oldPw.SelectAll(); }
+            else new1.Focus();
+        }
+
         oldPw.KeyDown += (_, e) => { if (e.Key == Key.Enter) new1.Focus(); };
         new1.KeyDown += (_, e) => { if (e.Key == Key.Enter) new2.Focus(); };
-        new2.KeyDown += (_, e) => { if (e.Key == Key.Enter && save.IsEnabled) w.Close(((string, string)?)(oldPw.Text ?? "", new1.Text ?? "")); };
+        new2.KeyDown += (_, e) => { if (e.Key == Key.Enter) _ = SubmitAsync(); };
         w.Opened += (_, _) => { if (requireOldPassword) oldPw.Focus(); else new1.Focus(); };
 
         var body = new StackPanel { Spacing = 12 };
@@ -537,7 +574,8 @@ public static class Dialogs
         row.Children.Add(save);
         w.Content = CreateDialogContent(body, row);
 
-        save.Click += (_, _) => w.Close(((string, string)?)(oldPw.Text ?? "", new1.Text ?? ""));
+        save.Click += (_, _) => _ = SubmitAsync();
+
         cancel.Click += (_, _) => w.Close(null);
         return w.ShowDialog<(string Old, string New)?>(owner);
     }

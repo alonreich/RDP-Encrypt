@@ -1,11 +1,10 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="RDPVault.UninstallWindow"
-        Title="RDP Vault Uninstaller" Width="600" Height="450"
+        Title="RDP Vault Uninstaller" Width="600" MinHeight="450" MaxHeight="900" SizeToContent="Height"
         Icon="avares://RDPVault/Assets/icon.ico"
         WindowStartupLocation="CenterScreen" CanResize="False"
-        Background="{DynamicResource BgBrush}" Foreground="{DynamicResource TextBrush}" FontFamily="Inter, Arial"
-        Topmost="True">
+        Background="{DynamicResource BgBrush}" Foreground="{DynamicResource TextBrush}" FontFamily="Inter, Arial">
 
     <Window.Styles>
         <Style Selector="Button">
@@ -13,6 +12,7 @@
         </Style>
     </Window.Styles>
 
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
     <Grid Margin="30">
         <StackPanel Name="PnlChoice" Spacing="14" VerticalAlignment="Center">
             <TextBlock Text="Step 1 of 2: Choose what to keep" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Center"/>
@@ -26,7 +26,7 @@
                 <StackPanel Spacing="4">
                     <TextBlock Text="Uninstall and keep my vault" FontSize="15" FontWeight="Bold"
                                HorizontalAlignment="Center"/>
-                    <TextBlock Name="TxtKeepHint" FontSize="11" Foreground="#C8DCF5"
+                    <TextBlock Name="TxtKeepHint" FontSize="11" Foreground="{DynamicResource AccentTextBrush}"
                                HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center"/>
                 </StackPanel>
             </Button>
@@ -37,7 +37,8 @@
                     <TextBlock Text="Uninstall and erase my vault" FontSize="15" FontWeight="Bold"
                                HorizontalAlignment="Center"/>
                     <TextBlock Text="Every saved connection and password is destroyed and cannot be recovered"
-                               FontSize="11" Foreground="#F0C0C0" HorizontalAlignment="Center"
+                               FontSize="11" Foreground="{DynamicResource AccentTextBrush}"
+ HorizontalAlignment="Center"
                                TextWrapping="Wrap" TextAlignment="Center"/>
                 </StackPanel>
             </Button>
@@ -60,4 +61,5 @@
                     IsVisible="False" Click="BtnClose_Click" AutomationProperties.Name="Close"/>
         </StackPanel>
     </Grid>
+    </ScrollViewer>
 </Window>

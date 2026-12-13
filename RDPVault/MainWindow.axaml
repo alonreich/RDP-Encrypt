@@ -24,10 +24,18 @@
             <Setter Property="CornerRadius" Value="6"/>
         </Style>
         <Style Selector="ListBoxItem:pointerover /template/ ContentPresenter">
-            <Setter Property="Background" Value="#15151A"/>
+            <Setter Property="Background" Value="Transparent"/>
         </Style>
         <Style Selector="ListBoxItem:selected /template/ ContentPresenter">
-            <Setter Property="Background" Value="#1A1A22"/>
+            <Setter Property="Background" Value="Transparent"/>
+        </Style>
+        <Style Selector="ListBoxItem:pointerover Border.card">
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}"/>
+        </Style>
+        <Style Selector="ListBoxItem:selected Border.card">
+            <Setter Property="BorderBrush" Value="{DynamicResource FocusBrush}"/>
+            <Setter Property="BorderThickness" Value="2"/>
+            <Setter Property="Padding" Value="11"/>
         </Style>
     </Window.Styles>
 
@@ -43,9 +51,9 @@
                 <StackPanel Name="PnlUnlock" Spacing="12">
                     <TextBox Name="TxtPassword" PasswordChar="•" Watermark="Master password" KeyDown="TxtPassword_KeyDown"
                              AutomationProperties.Name="Master password"/>
-                    <Button Name="BtnUnlock" Content="Unlock Vault" Classes="Accent"
+                    <Button Name="BtnUnlock" Content="Unlock" Classes="Accent"
                             HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Click="BtnUnlock_Click"
-                            AutomationProperties.Name="Unlock Vault"/>
+                            AutomationProperties.Name="Unlock"/>
                     <Button Name="BtnHello" Content="Unlock with Windows Hello"
                             HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                             Click="BtnHello_Click" IsVisible="False"
@@ -63,10 +71,10 @@
                             AutomationProperties.Name="Create a new vault"/>
                 </StackPanel>
 
-                <TextBlock Name="TxtLockStatus" AutomationProperties.LiveSetting="Polite" Foreground="#A0D8FF" FontSize="13" HorizontalAlignment="Center"
+                <TextBlock Name="TxtLockStatus" AutomationProperties.LiveSetting="Polite" Foreground="{DynamicResource InfoTextBrush}" FontSize="13" HorizontalAlignment="Center"
                            IsVisible="False" TextWrapping="Wrap" TextAlignment="Center"/>
                 <ProgressBar Name="ProgUnlock" IsIndeterminate="True" Height="4" Margin="0,4,0,0" IsVisible="False" Foreground="{DynamicResource AccentBrush}"/>
-                <TextBlock Name="TxtLockError" AutomationProperties.LiveSetting="Assertive" Foreground="#FFA0A0" FontSize="13" HorizontalAlignment="Center"
+                <TextBlock Name="TxtLockError" AutomationProperties.LiveSetting="Assertive" Foreground="{DynamicResource ErrorTextBrush}" FontSize="13" HorizontalAlignment="Center"
                            IsVisible="False" TextWrapping="Wrap" TextAlignment="Center"/>
             </StackPanel>
         </Border>
@@ -75,7 +83,7 @@
             <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,14">
                 <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10">
                     <TextBlock Text="RDP VAULT" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource StrongTextBrush}" VerticalAlignment="Center" LetterSpacing="1"/>
-                    <Border Background="#16181F" CornerRadius="4" Padding="6,2" VerticalAlignment="Center">
+                    <Border Background="{DynamicResource PanelBrush}" CornerRadius="4" Padding="6,2" VerticalAlignment="Center">
                         <TextBlock Name="TxtCount" Text="0 connections" FontSize="12" Foreground="{DynamicResource InfoTextBrush}"/>
                     </Border>
                 </StackPanel>
@@ -84,13 +92,13 @@
                     <TextBlock Name="TxtIdle" Text="" FontSize="12" Foreground="{DynamicResource InfoTextBrush}" VerticalAlignment="Center"/>
                     <Button Name="BtnSettings" Content="Settings" Click="BtnSettings_Click"
                             AutomationProperties.Name="Settings"/>
-                    <Button Name="BtnLock" Content="Lock Vault" Click="BtnLock_Click"
+                    <Button Name="BtnLock" Content="Lock" Click="BtnLock_Click"
                             ToolTip.Tip="Lock the vault (Ctrl+L)"
-                            AutomationProperties.Name="Lock Vault"/>
+                            AutomationProperties.Name="Lock"/>
                 </StackPanel>
             </Grid>
 
-            <TextBox Grid.Row="1" Name="TxtSearch" Watermark="Search name, host, user, notes (Ctrl+F)" Margin="0,0,0,10"
+            <TextBox Grid.Row="1" Name="TxtSearch" Watermark="Search name, host, user, notes (Ctrl+F, Enter connects)" Margin="0,0,0,10"
                      AutomationProperties.Name="Search connections">
                 <TextBox.InnerRightContent>
                     <Button Name="BtnClearSearch" Content="✕" Classes="Link" Margin="0,0,6,0" IsVisible="False"
@@ -100,10 +108,10 @@
             </TextBox>
 
             <StackPanel Grid.Row="2">
-            <Border Name="UpdateBar" IsVisible="False" Background="#0C1A2A" BorderBrush="#1F4A7A"
+            <Border Name="UpdateBar" IsVisible="False" Background="{DynamicResource InfoBarBgBrush}" BorderBrush="{DynamicResource InfoBarBorderBrush}"
                     BorderThickness="1" CornerRadius="4" Padding="12,6" Margin="0,0,0,10">
                 <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto">
-                    <TextBlock Grid.Column="0" Name="TxtUpdate" AutomationProperties.LiveSetting="Polite" Foreground="#A0D8FF"
+                    <TextBlock Grid.Column="0" Name="TxtUpdate" AutomationProperties.LiveSetting="Polite" Foreground="{DynamicResource InfoTextBrush}"
                                FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center"/>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" Margin="8,0,0,0">
                         <Button Name="BtnUpdateNotes" Content="What's new" Click="BtnUpdateNotes_Click"
@@ -120,7 +128,7 @@
                 </Grid>
             </Border>
 
-            <Border Name="WarnBar" IsVisible="False" Background="#2A1F0A" BorderBrush="#5A431A"
+            <Border Name="WarnBar" IsVisible="False" Background="{DynamicResource WarnBarBgBrush}" BorderBrush="{DynamicResource WarnBarBorderBrush}"
                     BorderThickness="1" CornerRadius="4" Padding="12,6" Margin="0,0,0,10">
                 <Grid ColumnDefinitions="*,Auto">
                     <TextBlock Grid.Column="0" Name="TxtWarn" Foreground="{DynamicResource WarnBrush}" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center"/>
@@ -137,12 +145,13 @@
                 <ListBox Name="LstProfiles" AutomationProperties.HelpText="Enter or double-click connects. F2 edits. Delete deletes. Right-click for more.">
                     <ListBox.ItemTemplate>
                         <DataTemplate x:DataType="local:RdpProfile">
-                            <Border Background="{DynamicResource CardBrush}" BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="1"
+                            <Border Classes="card" Background="{DynamicResource CardBrush}" BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="1"
                                     CornerRadius="6" Padding="12" ContextRequested="Card_ContextRequested">
                                 <Border.ContextMenu>
                                     <ContextMenu>
                                         <MenuItem Header="Connect" Click="BtnConnect_Click" InputGesture="Enter"/>
                                         <MenuItem Header="Edit" Click="BtnEdit_Click" InputGesture="F2"/>
+                                        <MenuItem Header="Duplicate" Click="BtnDuplicate_Click"/>
                                         <MenuItem Header="Create desktop shortcut" Click="BtnShortcut_Click"/>
                                         <Separator/>
                                         <MenuItem Header="Delete" Click="BtnDelete_Click" InputGesture="Delete"/>
@@ -152,7 +161,7 @@
                                     <StackPanel Grid.ColumnSpan="2" Spacing="2" Margin="0,0,0,10">
                                         <TextBlock Text="{Binding Name}" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource StrongTextBrush}"
                                                    TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}"/>
-                                        <TextBlock Text="{Binding CardSubtitle}" FontSize="12" Foreground="#A8A8B3"
+                                        <TextBlock Text="{Binding CardSubtitle}" FontSize="12" Foreground="{DynamicResource HintTextBrush}"
                                                    TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding CardSubtitle}"/>
                                     </StackPanel>
                                     <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
@@ -166,10 +175,11 @@
                                     </StackPanel>
                                     <Button Grid.Row="1" Grid.Column="1" Content="⋯" Tag="{Binding .}" Click="BtnMore_Click"
                                             VerticalAlignment="Center" VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
-                                            ToolTip.Tip="More: desktop shortcut, delete"
+                                            ToolTip.Tip="More: duplicate, desktop shortcut, delete"
                                             AutomationProperties.Name="{Binding Name, StringFormat='More actions for {0}'}">
                                         <Button.Flyout>
                                             <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                                <MenuItem Header="Duplicate" Click="BtnDuplicate_Click"/>
                                                 <MenuItem Header="Create desktop shortcut" Click="BtnShortcut_Click"/>
                                                 <Separator/>
                                                 <MenuItem Header="Delete" Click="BtnDelete_Click" InputGesture="Delete"/>
@@ -192,7 +202,7 @@
             </Grid>
         </Grid>
 
-        <Border Name="OverlayLaunch" Background="#E00A0A0C" IsVisible="False" ZIndex="200">
+        <Border Name="OverlayLaunch" Background="{DynamicResource ScrimBrush}" IsVisible="False" ZIndex="200">
             <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="1" CornerRadius="8"
                     Width="460" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="24">
                 <StackPanel Spacing="16">
@@ -203,16 +213,16 @@
                     </StackPanel>
 
                     <StackPanel Spacing="6">
-                        <ProgressBar Name="ProgLaunch" Height="6" CornerRadius="3" Foreground="{DynamicResource AccentBrush}" Background="#24242A"
+                        <ProgressBar Name="ProgLaunch" Height="6" CornerRadius="3" Foreground="{DynamicResource AccentBrush}" Background="{DynamicResource ButtonBrush}"
                                      IsIndeterminate="True" Minimum="0" Maximum="100"/>
                         <TextBlock Name="TxtLaunchCountdown" Text="" FontSize="11" Foreground="{DynamicResource LinkBrush}"
                                    HorizontalAlignment="Right" IsVisible="False"/>
                     </StackPanel>
 
-                    <Border Background="{DynamicResource BgBrush}" BorderBrush="#24242A" BorderThickness="1" CornerRadius="4" Padding="12,10">
+                    <Border Background="{DynamicResource BgBrush}" BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="12,10">
                         <Grid ColumnDefinitions="Auto,*">
-                            <TextBlock Text="▶ " FontSize="12" Foreground="#007AE8" VerticalAlignment="Top"/>
-                            <TextBlock Grid.Column="1" Name="TxtLaunchStep" AutomationProperties.LiveSetting="Polite" Text="Initializing connection..."
+                            <TextBlock Text="▶ " FontSize="12" Foreground="{DynamicResource LinkBrush}" VerticalAlignment="Top"/>
+                            <TextBlock Grid.Column="1" Name="TxtLaunchStep" AutomationProperties.LiveSetting="Polite" Text="Starting..."
                                        FontSize="12" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap"/>
                         </Grid>
                     </Border>
@@ -224,15 +234,23 @@
                                 Click="BtnSkipStage_Click" IsVisible="False" Margin="0,0,8,0"
                                 VerticalAlignment="Center" VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
                                 AutomationProperties.HelpText="Skip this wait and continue"/>
-                        <Button Grid.Column="0" Name="BtnRetryLaunch" Content="Retry" Classes="Accent"
-                                Click="BtnRetryLaunch_Click" IsVisible="False" Margin="0,0,8,0"
-                                VerticalAlignment="Center" VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
-                                AutomationProperties.Name="Retry connection"/>
+                        <StackPanel Grid.Column="0" Orientation="Horizontal">
+                            <Button Name="BtnRetryLaunch" Content="Retry" Classes="Accent"
+                                    Click="BtnRetryLaunch_Click" IsVisible="False" Margin="0,0,8,0"
+                                    VerticalAlignment="Center" VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
+                                    AutomationProperties.Name="Retry connection"/>
+                            <Button Name="BtnEditFailed" Content="Edit connection"
+                                    Click="BtnEditFailed_Click" IsVisible="False" Margin="0,0,8,0"
+                                    VerticalAlignment="Center" VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
+                                    AutomationProperties.Name="Edit connection"
+                                    AutomationProperties.HelpText="Fix the connection, then it connects again"/>
+                        </StackPanel>
                         <TextBlock Name="TxtLaunchSubStatus" Grid.Column="1" Text="" FontSize="11" Foreground="{DynamicResource DimTextBrush}"
                                    VerticalAlignment="Center" TextWrapping="Wrap"/>
                         <Button Grid.Column="2" Name="BtnCancelLaunch" Content="Cancel" Click="BtnCancelLaunch_Click"
                                 VerticalAlignment="Center" VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
-                                AutomationProperties.Name="Cancel Connection"/>
+                                AutomationProperties.Name="Cancel connection"/>
+
                     </Grid>
                 </StackPanel>
             </Border>

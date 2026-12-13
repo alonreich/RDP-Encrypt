@@ -44,6 +44,11 @@
         <SolidColorBrush x:Key="DangerZoneBgBrush" Color="#1A0A0A"/>
         <SolidColorBrush x:Key="DangerZoneBorderBrush" Color="#4A1A1A"/>
         <SolidColorBrush x:Key="DangerHeadingBrush" Color="#E86060"/>
+        <SolidColorBrush x:Key="InfoBarBgBrush" Color="#0C1A2A"/>
+        <SolidColorBrush x:Key="InfoBarBorderBrush" Color="#1F4A7A"/>
+        <SolidColorBrush x:Key="WarnBarBgBrush" Color="#2A1F0A"/>
+        <SolidColorBrush x:Key="WarnBarBorderBrush" Color="#5A431A"/>
+        <SolidColorBrush x:Key="ScrimBrush" Color="#E00A0A0C"/>
     </Application.Resources>
 
     <Application.Styles>

@@ -27,9 +27,7 @@
     </Window.Styles>
 
     <Grid RowDefinitions="Auto,*,Auto">
-        <TextBlock Grid.Row="0" Text="Settings" FontSize="18" FontWeight="Bold" Margin="24,20,24,10"/>
-
-        <TabControl Name="TabSettings" Grid.Row="1" Margin="16,0,16,10">
+        <TabControl Name="TabSettings" Grid.Row="1" Margin="16,12,16,10">
             <TabItem Header="Security">
                 <ScrollViewer Margin="8,12,8,0">
                     <StackPanel Spacing="16">
@@ -38,7 +36,7 @@
                             <ComboBox Name="CmbLockMinutes" Width="220" HorizontalAlignment="Left"
                                       AutomationProperties.Name="Auto-lock"
                                       AutomationProperties.HelpText="How long the vault waits with nobody using it before it locks itself."
-                                      ToolTip.Tip="How long RDP Vault waits while nobody touches it before it locks itself. After that you type your master password (or use Windows Hello) again. Remote Desktop windows that are already open keep running.">
+                                      ToolTip.Tip="After it locks, unlock with your master password or Windows Hello.">
                                 <ComboBoxItem Content="1 minute"/>
                                 <ComboBoxItem Content="5 minutes"/>
                                 <ComboBoxItem Content="15 minutes"/>
@@ -53,7 +51,7 @@
 
                         <Border Height="1" Background="{DynamicResource SeparatorBrush}"/>
 
-                        <TextBlock Classes="hint" Foreground="{DynamicResource LinkBrush}"
+                        <TextBlock Classes="hint"
                                    Text="Windows Hello, password and Recovery Code change right away. Save and Cancel do not affect them."/>
 
                         <StackPanel Spacing="6">
@@ -113,13 +111,6 @@
                                 </Grid>
                                 <TextBlock Name="TxtSelfDestructError" Classes="inlineError" IsVisible="False"/>
                                 <TextBlock Name="TxtSelfDestructNote" Classes="hint" Text=""/>
-                                <Border Height="1" Background="{DynamicResource DangerZoneBorderBrush}" Margin="0,6,0,2"/>
-                                <TextBlock Classes="hint" Text="Replaces everything in this vault with a backup file. A copy of the current vault is kept."/>
-                                <Button Name="BtnRestoreVault" Content="Restore from backup..." Click="BtnRestoreVault_Click" HorizontalAlignment="Left"
-                                        Classes="DangerQuiet"
-                                        AutomationProperties.HelpText="Replace this vault with a backup file"
-                                        ToolTip.Tip="Opens a backup made with Back up vault (or on the phone) and puts it in place of this vault. You type the backup's master password first, then RESTORE to confirm. Afterwards the vault locks and opens with the backup's password."/>
-                                <TextBlock Name="TxtRestoreStatus" Classes="inlineError" IsVisible="False" AutomationProperties.LiveSetting="Assertive"/>
                             </StackPanel>
                         </Border>
                     </StackPanel>
@@ -134,7 +125,7 @@
                             <ComboBox Name="CmbAfterConnect" HorizontalAlignment="Left" Width="320"
                                       AutomationProperties.Name="After connecting"
                                       AutomationProperties.HelpText="What the vault window does once Remote Desktop has connected."
-                                      ToolTip.Tip="What the RDP Vault window does once your Remote Desktop has connected. Minimize gets it out of the way. Close also locks the vault, and RDP Vault quietly cleans up in the background after your sessions end.">
+                                      ToolTip.Tip="Minimize gets the vault window out of the way.">
                                 <ComboBoxItem Content="Minimize the vault (recommended)"/>
                                 <ComboBoxItem Content="Close and lock the vault"/>
                                 <ComboBoxItem Content="Keep the vault open"/>
@@ -267,10 +258,18 @@
                         <StackPanel Spacing="6">
                             <TextBlock Classes="h" Text="Backup"/>
                             <TextBlock Classes="hint" Text="Saves an encrypted copy of your vault, with all connections and settings. It opens only with your master password or Recovery Code. The Android app can restore it."/>
-                            <Button Name="BtnBackupVault" Content="Back up vault..." Click="BtnBackupVault_Click" HorizontalAlignment="Left"
-                                    AutomationProperties.HelpText="Back up vault to a file"
-                                    ToolTip.Tip="Saves a copy of your locked vault file wherever you choose, for example a second USB stick. If this one is lost or erased, the copy still has everything."/>
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <Button Name="BtnBackupVault" Content="Back up vault..." Click="BtnBackupVault_Click"
+                                        AutomationProperties.HelpText="Back up vault to a file"
+                                        ToolTip.Tip="For example to a second USB stick."/>
+                                <Button Name="BtnRestoreVault" Content="Restore from backup..." Click="BtnRestoreVault_Click"
+                                        Classes="DangerQuiet"
+                                        AutomationProperties.HelpText="Replace this vault with a backup file"
+                                        ToolTip.Tip="Replaces everything in this vault with a backup file. You type the backup's master password, then RESTORE. A copy of the current vault is kept, and the vault locks."/>
+                            </StackPanel>
                             <TextBlock Name="TxtBackupStatus" Classes="hint" Text="" IsVisible="False" AutomationProperties.LiveSetting="Polite"/>
+                            <TextBlock Name="TxtRestoreStatus" Classes="inlineError" IsVisible="False" AutomationProperties.LiveSetting="Assertive"/>
+
                         </StackPanel>
 
                         <Border Height="1" Background="{DynamicResource SeparatorBrush}"/>

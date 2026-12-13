@@ -117,6 +117,9 @@ Build-verified only (2026-12-01, no device available): Android app-wide lock + s
   aware reconnect, GFX + font smoothing, text clipboard (CLIPRDR), overlay Cancel, KeepScreenOn on lock,
   toolbar tooltips. Verify on a device before release: GFX renders (not black), clipboard both ways,
   gateway sign-in, reconnect after airplane mode, lock cover from Recents / notification / idle.
+Build-verified only (2026-12-13, round 3): search Enter, Duplicate, failure Edit, inline password errors, dialog
+  activity, selected-card border, Setup/Uninstall sizing, Android password captions and kept Recovery Code. Source
+  checks in UiConsistencyTests; not yet run in the live app or on a device.
 Build-verified only (2026-12-13): UI audit fixes (color tokens, input contrast, high contrast, shortcuts, card
   menu, focus return, Show session, wording). Source checks in UiConsistencyTests; not yet run in the live app:
   Narrator / TalkBack, a Windows contrast theme, Show session against a real mstsc window, 200% DPI.

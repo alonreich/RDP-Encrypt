@@ -41,12 +41,13 @@
 
                 <Border Background="{DynamicResource PanelBrush}" CornerRadius="8" BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="1" Padding="16">
                     <StackPanel Spacing="10">
-                        <TextBlock Text="Create master password" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource HintTextBrush}"/>
-                        <TextBox Name="TxtFirstRunPass" PasswordChar="●" Watermark="Master password (min 10 characters)..."
-                                 AutomationProperties.Name="Master Password" Background="{DynamicResource InputBgBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource InputBorderBrush}"/>
-                        <TextBox Name="TxtFirstRunConfirm" PasswordChar="●" Watermark="Confirm master password..."
-                                 AutomationProperties.Name="Confirm Master Password" Background="{DynamicResource InputBgBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource InputBorderBrush}"/>
-                        <TextBlock Text="There is no way to reset this password except the recovery code you are about to receive. Nothing is sent anywhere - the vault lives on this phone only."
+                        <TextBlock Text="Master password (at least 10 characters)" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource HintTextBrush}"/>
+                        <TextBox Name="TxtFirstRunPass" PasswordChar="●"
+                                 AutomationProperties.Name="Master password" Background="{DynamicResource InputBgBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource InputBorderBrush}"/>
+                        <TextBlock Text="Confirm master password" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource HintTextBrush}"/>
+                        <TextBox Name="TxtFirstRunConfirm" PasswordChar="●"
+                                 AutomationProperties.Name="Confirm master password" Background="{DynamicResource InputBgBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource InputBorderBrush}"/>
+                        <TextBlock Text="There is no way to reset this password except the Recovery Code you are about to receive. Nothing is sent anywhere - the vault lives on this phone only."
                                    FontSize="12" Foreground="{DynamicResource DimTextBrush}" TextWrapping="Wrap"/>
                     </StackPanel>
                 </Border>
@@ -118,7 +119,7 @@
                 <TextBlock Name="TxtCopyNotice" Text="" Foreground="{DynamicResource OkBrush}" FontSize="13" HorizontalAlignment="Center"
                            IsVisible="False" TextWrapping="Wrap" TextAlignment="Center"/>
 
-                <CheckBox Name="ChkConfirmRecoverySaved" Content="I have safely recorded this recovery code somewhere other than this phone" Foreground="{DynamicResource TextBrush}" Margin="0,8,0,0"/>
+                <CheckBox Name="ChkConfirmRecoverySaved" Content="I have safely recorded this Recovery Code somewhere other than this phone" Foreground="{DynamicResource TextBrush}" Margin="0,8,0,0"/>
 
                 <TextBlock Name="TxtRecoveryGateHint" Text="The Back button is disabled on this screen until the box above is ticked - losing this code means losing the vault."
                            FontSize="12" Foreground="{DynamicResource DimTextBrush}" TextWrapping="Wrap"/>
@@ -153,9 +154,9 @@
                 <Border Name="CardPasswordUnlock" Background="{DynamicResource PanelBrush}" CornerRadius="8" BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="1" Padding="16">
                     <StackPanel Spacing="12">
                         <TextBlock Text="Master password" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource HintTextBrush}"/>
-                        <TextBox Name="TxtPassword" PasswordChar="●" Watermark="Enter master password..."
-                                 AutomationProperties.Name="Master Password" Background="{DynamicResource InputBgBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource InputBorderBrush}"/>
-                        <Button Name="BtnUnlock" Content="Unlock Vault" HorizontalAlignment="Stretch"
+                        <TextBox Name="TxtPassword" PasswordChar="●"
+                                 AutomationProperties.Name="Master password" Background="{DynamicResource InputBgBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource InputBorderBrush}"/>
+                        <Button Name="BtnUnlock" Content="Unlock" HorizontalAlignment="Stretch"
                                 Background="{DynamicResource AccentBrush}" Foreground="White" MinHeight="48" CornerRadius="6" FontSize="15" FontWeight="SemiBold"/>
 
                         <Button Name="BtnSwitchToBiometric" Content="Or unlock with fingerprint"
@@ -187,7 +188,7 @@
             <StackPanel Margin="20,54,20,32" Spacing="16">
                 <StackPanel HorizontalAlignment="Center" Spacing="6" Margin="0,8,0,12">
                     <TextBlock Text="Vault recovery" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource StrongTextBrush}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"/>
-                    <TextBlock Text="Enter your 52-character recovery code to set a new master password."
+                    <TextBlock Text="Enter your 52-character Recovery Code to set a new master password."
                                FontSize="13" Foreground="{DynamicResource DimTextBrush}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"/>
                 </StackPanel>
 
@@ -195,7 +196,7 @@
                     <StackPanel Spacing="12">
                         <TextBlock Text="Recovery Code" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource HintTextBrush}"/>
                         <Grid ColumnDefinitions="*,Auto">
-                            <TextBox Grid.Column="0" Name="TxtRecoveryInput" AutomationProperties.Name="Emergency Recovery Code" Watermark="XXXX-XXXX-XXXX-... (52 characters)"
+                            <TextBox Grid.Column="0" Name="TxtRecoveryInput" AutomationProperties.Name="Recovery Code" Watermark="XXXX-XXXX-XXXX-... (52 characters)"
                                      Background="{DynamicResource InputBgBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource InputBorderBrush}" FontSize="14"
                                      AcceptsReturn="False" TextWrapping="Wrap"
                                      FontFamily="Consolas, Courier New, monospace"/>
@@ -210,18 +211,19 @@
 
                         <TextBlock Text="New master password" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource HintTextBrush}" Margin="0,4,0,0"/>
                         <Grid ColumnDefinitions="*">
-                            <TextBox Grid.Column="0" Name="TxtRecoveryNewPass" AutomationProperties.Name="New Master Password" PasswordChar="●" Watermark="New master password (min 10 chars)..."
+                            <TextBox Grid.Column="0" Name="TxtRecoveryNewPass" AutomationProperties.Name="New master password" PasswordChar="●"
                                      Background="{DynamicResource InputBgBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource InputBorderBrush}"/>
                         </Grid>
+                        <TextBlock Text="Confirm new master password" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource HintTextBrush}"/>
                         <Grid ColumnDefinitions="*">
-                            <TextBox Grid.Column="0" Name="TxtRecoveryConfirmPass" AutomationProperties.Name="Confirm New Master Password" PasswordChar="●" Watermark="Confirm new master password..."
+                            <TextBox Grid.Column="0" Name="TxtRecoveryConfirmPass" AutomationProperties.Name="Confirm new master password" PasswordChar="●"
                                      Background="{DynamicResource InputBgBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource InputBorderBrush}"/>
                         </Grid>
 
                         <TextBlock Name="TxtRecoveryUnlockError" Foreground="{DynamicResource ErrorTextBrush}" FontSize="13" HorizontalAlignment="Center"
                                    IsVisible="False" TextWrapping="Wrap" TextAlignment="Center"/>
 
-                        <TextBlock Text="Recovering replaces your master password AND issues a brand new recovery code. The code you type in here stops working the moment recovery succeeds."
+                        <TextBlock Text="Recovering replaces your master password AND issues a brand new Recovery Code. The code you type in here stops working the moment recovery succeeds."
                                    FontSize="12" Foreground="{DynamicResource WarnBrush}" TextWrapping="Wrap"/>
 
                         <Button Name="BtnSubmitRecoveryUnlock" Content="Recover &amp; Reset Password" HorizontalAlignment="Stretch"
@@ -232,7 +234,7 @@
 
                         <StackPanel Name="PnlRecoveryUnlockProgress" Spacing="6" Margin="0,4,0,0" IsVisible="False">
                             <ProgressBar IsIndeterminate="True" Height="4" Foreground="{DynamicResource AccentBrush}" Background="{DynamicResource InputBgBrush}"/>
-                            <TextBlock Text="Verifying emergency recovery code..." FontSize="13" Foreground="{DynamicResource DimTextBrush}" HorizontalAlignment="Center"/>
+                            <TextBlock Text="Checking the Recovery Code..." FontSize="13" Foreground="{DynamicResource DimTextBrush}" HorizontalAlignment="Center"/>
                         </StackPanel>
                     </StackPanel>
                 </Border>
@@ -309,7 +311,7 @@
             <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,12">
                 <Button Grid.Column="0" Name="BtnTopCancelProfile" Content="←" AutomationProperties.Name="Back" Background="{DynamicResource SecondaryButtonBrush}" Foreground="{DynamicResource TextBrush}"
                         MinWidth="46" CornerRadius="4" FontSize="18"/>
-                <TextBlock Grid.Column="1" Name="TxtEditorTitle" Text="New Connection" FontSize="17" FontWeight="Bold"
+                <TextBlock Grid.Column="1" Name="TxtEditorTitle" Text="Add connection" FontSize="17" FontWeight="Bold"
                            Foreground="{DynamicResource StrongTextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                 <Button Grid.Column="2" Name="BtnTopSaveProfile" Content="Save" Background="{DynamicResource AccentBrush}" Foreground="White"
                         Padding="20,8" CornerRadius="4" FontWeight="SemiBold" IsVisible="False"/>
@@ -319,8 +321,8 @@
                 <StackPanel Margin="0,0,0,40" Spacing="14">
                     <Border Background="{DynamicResource PanelBrush}" CornerRadius="8" BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="1" Padding="16">
                         <StackPanel Spacing="10">
-                            <TextBlock Text="Connection name" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource HintTextBrush}"/>
-                            <TextBox Name="TxtProfileName" AutomationProperties.Name="Connection Name" Watermark="e.g. Office Desktop" Background="{DynamicResource InputBgBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource InputBorderBrush}"/>
+                            <TextBlock Text="Name" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource HintTextBrush}"/>
+                            <TextBox Name="TxtProfileName" AutomationProperties.Name="Name" Watermark="Same as host if empty" Background="{DynamicResource InputBgBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource InputBorderBrush}"/>
 
                             <TextBlock Text="Host or IP address" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource HintTextBrush}"/>
                             <TextBox Name="TxtProfileHost" AutomationProperties.Name="Host or IP Address" Watermark="e.g. 192.168.1.100 or mypc.ddns.net" Background="{DynamicResource InputBgBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource InputBorderBrush}"/>
@@ -331,9 +333,10 @@
                             <TextBlock Text="Username" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource HintTextBrush}"/>
                             <TextBox Name="TxtProfileUser" AutomationProperties.Name="Username" Watermark="e.g. Administrator or DOMAIN\User" Background="{DynamicResource InputBgBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource InputBorderBrush}"/>
 
-                            <TextBlock Text="Password" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource HintTextBrush}"/>
+                            <TextBlock Text="Password (optional)" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource HintTextBrush}"/>
                             <Grid ColumnDefinitions="*">
-                                <TextBox Grid.Column="0" Name="TxtProfilePass" AutomationProperties.Name="Remote Desktop Password" PasswordChar="●" Watermark="Remote desktop password" Background="{DynamicResource InputBgBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource InputBorderBrush}"/>
+                                <TextBox Grid.Column="0" Name="TxtProfilePass" AutomationProperties.Name="Password" PasswordChar="●"
+ Background="{DynamicResource InputBgBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource InputBorderBrush}"/>
                             </Grid>
                             <TextBlock Text="Always masked. Never shown on the connections list and never copied to the clipboard."
                                        FontSize="12" Foreground="{DynamicResource DimTextBrush}" TextWrapping="Wrap"/>
@@ -465,7 +468,13 @@
 
                     <TextBlock Name="TxtProfileError" Foreground="{DynamicResource ErrorTextBrush}" FontSize="13" HorizontalAlignment="Center" IsVisible="False" TextWrapping="Wrap" TextAlignment="Center"/>
 
-                    <Button Name="BtnDeleteProfile" Content="🗑 Delete Connection" AutomationProperties.Name="Delete connection" Background="{DynamicResource DangerBrush}" Foreground="White"
+                    <Button Name="BtnDuplicateProfile" Content="Duplicate" AutomationProperties.Name="Duplicate"
+                            AutomationProperties.HelpText="Start a new connection with these settings"
+                            Background="{DynamicResource SecondaryButtonBrush}" Foreground="{DynamicResource TextBrush}"
+                            HorizontalAlignment="Center" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                            CornerRadius="6" MinWidth="220" MinHeight="44" IsVisible="False" Margin="0,10,0,0"/>
+
+                    <Button Name="BtnDeleteProfile" Content="Delete connection" AutomationProperties.Name="Delete connection" Background="{DynamicResource DangerBrush}" Foreground="White"
                             HorizontalAlignment="Center" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                             CornerRadius="6" MinWidth="220" IsVisible="False" Margin="0,10,0,0"/>
                 </StackPanel>
@@ -476,7 +485,7 @@
                     <Button Grid.Column="0" Name="BtnBottomCancelProfile" Content="Cancel" Height="48"
                             HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                             Background="{DynamicResource SecondaryButtonBrush}" Foreground="{DynamicResource TextBrush}" CornerRadius="6" FontWeight="SemiBold"/>
-                    <Button Grid.Column="2" Name="BtnBottomSaveProfile" Content="Save Connection" Height="48"
+                    <Button Grid.Column="2" Name="BtnBottomSaveProfile" Content="Save" Height="48"
                             HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                             Background="{DynamicResource AccentBrush}" Foreground="White" CornerRadius="6" FontWeight="Bold"/>
                 </Grid>
@@ -631,7 +640,7 @@
                                     ToolTip.Tip="Opens a backup file and puts it in place of the vault you have now. Everything currently in the vault is replaced."/>
                             <Border Height="1" Background="#4A1A1A" Margin="0,6"/>
                             <TextBlock Text="New Recovery Code" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"/>
-                            <TextBlock Text="Your recovery code is sealed inside the vault and cannot be read back. If you lost it, generate a fresh one - the old code stops working immediately."
+                            <TextBlock Text="Your Recovery Code is sealed inside the vault and cannot be read back. If you lost it, generate a fresh one - the old code stops working immediately."
                                        FontSize="12" Foreground="{DynamicResource DimTextBrush}" TextWrapping="Wrap"/>
                             <Button Name="BtnRegenerateRecoveryCode" Content="Make a new Recovery Code" Background="{DynamicResource SecondaryButtonBrush}" Foreground="{DynamicResource TextBrush}"
                                     CornerRadius="6" HorizontalAlignment="Stretch"
@@ -639,28 +648,32 @@
                                     ToolTip.Tip="The Recovery Code is a spare key you write on paper in case you forget your password. A new one replaces the old one, which stops working at once."/>
                             <Border Height="1" Background="#4A1A1A" Margin="0,6"/>
                             <TextBlock Text="Change master password" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"/>
+                            <TextBlock Text="Current master password" FontSize="12" Foreground="{DynamicResource HintTextBrush}"/>
                             <Grid ColumnDefinitions="*">
-                                <TextBox Grid.Column="0" Name="TxtSettingsCurrentPass" AutomationProperties.Name="Current master password" PasswordChar="●" Watermark="Current master password..."
+                                <TextBox Grid.Column="0" Name="TxtSettingsCurrentPass" AutomationProperties.Name="Current master password" PasswordChar="●"
                                          Background="{DynamicResource InputBgBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource InputBorderBrush}"/>
                             </Grid>
+                            <TextBlock Text="New master password (at least 10 characters)" FontSize="12" Foreground="{DynamicResource HintTextBrush}"/>
                             <Grid ColumnDefinitions="*">
-                                <TextBox Grid.Column="0" Name="TxtSettingsNewPass" AutomationProperties.Name="New master password" PasswordChar="●" Watermark="New master password (min 10 chars)..."
+                                <TextBox Grid.Column="0" Name="TxtSettingsNewPass" AutomationProperties.Name="New master password" PasswordChar="●"
                                          Background="{DynamicResource InputBgBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource InputBorderBrush}"/>
                             </Grid>
+                            <TextBlock Text="Confirm new master password" FontSize="12" Foreground="{DynamicResource HintTextBrush}"/>
                             <Grid ColumnDefinitions="*">
-                                <TextBox Grid.Column="0" Name="TxtSettingsConfirmPass" AutomationProperties.Name="Confirm new master password" PasswordChar="●" Watermark="Confirm new master password..."
+                                <TextBox Grid.Column="0" Name="TxtSettingsConfirmPass" AutomationProperties.Name="Confirm new master password" PasswordChar="●"
                                          Background="{DynamicResource InputBgBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource InputBorderBrush}"/>
                             </Grid>
 
-                            <TextBlock Text="Changing the master password also issues a brand new recovery code. Your old recovery code stops working."
-                                       FontSize="12" Foreground="{DynamicResource WarnBrush}" TextWrapping="Wrap"/>
+                            <TextBlock Text="Your Recovery Code keeps working. Fingerprint unlock is turned off and must be set up again."
+                                       FontSize="12" Foreground="{DynamicResource DimTextBrush}" TextWrapping="Wrap"/>
 
                             <TextBlock Name="TxtChangePasswordError" Foreground="{DynamicResource ErrorTextBrush}" FontSize="13" HorizontalAlignment="Center" IsVisible="False" TextWrapping="Wrap" TextAlignment="Center"/>
 
                             <Button Name="BtnChangeMasterPassword" Content="Change password" Background="{DynamicResource SecondaryButtonBrush}" Foreground="{DynamicResource TextBrush}"
                                     CornerRadius="6" HorizontalAlignment="Stretch"
-                                    AutomationProperties.HelpText="Changes the master password and issues a new Recovery Code."
-                                    ToolTip.Tip="Sets a new master password. You also get a new Recovery Code, and the old one stops working."/>
+                                    AutomationProperties.HelpText="Changes the master password. The Recovery Code keeps working."
+                                    ToolTip.Tip="Sets a new master password. Your Recovery Code keeps working."/>
+
 
                             <StackPanel Name="PnlChangePassProgress" Spacing="6" Margin="0,4,0,0" IsVisible="False">
                                 <ProgressBar IsIndeterminate="True" Height="4" Foreground="{DynamicResource AccentBrush}" Background="{DynamicResource InputBgBrush}"/>
@@ -754,7 +767,7 @@
                 <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="1" CornerRadius="8"
                         Margin="20" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="440" Padding="20">
                     <StackPanel Spacing="14">
-                        <TextBlock Text="Delete Connection?" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource StrongTextBrush}" TextWrapping="Wrap"/>
+                        <TextBlock Text="Delete this connection?" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource StrongTextBrush}" TextWrapping="Wrap"/>
                         <TextBlock Name="TxtConfirmDeleteMessage" Text="Are you sure you want to delete this connection? This cannot be undone."
                                    FontSize="13" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap"/>
                         <Grid ColumnDefinitions="*,10,*">
@@ -792,11 +805,12 @@
                 <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="1" CornerRadius="8"
                         Margin="20" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="440" Padding="20">
                     <StackPanel Spacing="14">
-                        <TextBlock Text="Verify Backup Password" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource StrongTextBrush}" TextWrapping="Wrap"/>
+                        <TextBlock Text="Verify backup password" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource StrongTextBrush}" TextWrapping="Wrap"/>
                         <TextBlock Text="Enter the master password for this backup file to test-open and verify its contents before restoring."
                                    FontSize="13" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap"/>
+                        <TextBlock Text="Backup master password" FontSize="12" Foreground="{DynamicResource HintTextBrush}"/>
                         <Grid ColumnDefinitions="*">
-                            <TextBox Grid.Column="0" Name="TxtVerifyBackupPass" AutomationProperties.Name="Backup master password" PasswordChar="●" Watermark="Backup master password..."
+                            <TextBox Grid.Column="0" Name="TxtVerifyBackupPass" AutomationProperties.Name="Backup master password" PasswordChar="●"
                                      Background="{DynamicResource InputBgBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource InputBorderBrush}"/>
                         </Grid>
                         <TextBlock Name="TxtVerifyBackupPassError" Foreground="{DynamicResource ErrorTextBrush}" FontSize="13" IsVisible="False" TextWrapping="Wrap"/>
@@ -869,15 +883,16 @@
                 <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="1" CornerRadius="8"
                         Margin="20" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="440" Padding="20">
                     <StackPanel Spacing="14">
-                        <TextBlock Text="Generate a new recovery code?" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource StrongTextBrush}" TextWrapping="Wrap"/>
+                        <TextBlock Text="Generate a new Recovery Code?" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource StrongTextBrush}" TextWrapping="Wrap"/>
                         <Border Background="#2A1F0A" BorderBrush="#5A431A" BorderThickness="1" CornerRadius="6" Padding="12">
-                            <TextBlock Text="Your current recovery code will stop working the moment the new one is created. If you have it written down somewhere, that copy becomes useless."
+                            <TextBlock Text="Your current Recovery Code will stop working the moment the new one is created. If you have it written down somewhere, that copy becomes useless."
                                        FontSize="13" Foreground="{DynamicResource WarnBrush}" TextWrapping="Wrap"/>
                         </Border>
-                        <TextBlock Text="Enter your master password to continue:"
-                                   FontSize="13" Foreground="{DynamicResource HintTextBrush}" TextWrapping="Wrap"/>
+                        <TextBlock Text="Master password"
+                                   FontSize="12" Foreground="{DynamicResource HintTextBrush}" TextWrapping="Wrap"/>
                         <Grid ColumnDefinitions="*,Auto">
-                            <TextBox Grid.Column="0" Name="TxtVerifyPassForRecovery" AutomationProperties.Name="Master password" PasswordChar="●" Watermark="Master password..."
+                            <TextBox Grid.Column="0" Name="TxtVerifyPassForRecovery" AutomationProperties.Name="Master password" PasswordChar="●"
+
                                      Background="{DynamicResource InputBgBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource InputBorderBrush}"/>
                         </Grid>
                         <TextBlock Name="TxtVerifyPassForRecoveryError" Foreground="{DynamicResource ErrorTextBrush}" FontSize="13" IsVisible="False" TextWrapping="Wrap"/>

@@ -15,6 +15,8 @@ Each version has two parts:
 ## [Unreleased]
 
 ### What's new
+- Easier everyday use: in search, Enter connects to the top match; "Duplicate" copies a connection; a failed connection offers "Edit connection"; the name is optional (the host is used); Backup and Restore sit together in Settings; the selected connection is clearly outlined; and the password change form keeps what you typed when the current password is wrong.
+- Changing the master password on the phone now keeps your Recovery Code, the same as on the PC. Typing in a dialog now counts as activity, so the vault no longer locks while you type. Contrast themes, password labels on Android and button names (Unlock, Lock, Save, Edit) are now clear and the same on both apps.
 - The project's documentation now lives in the docs folder with one start page (no change to the app itself).
 - A save that fails halfway (full disk, file locked by another program) no longer empties the backup copy of your vault.
 - A damaged vault file now says it is damaged instead of "Wrong password", so trying your correct password no longer counts as a failed attempt.
@@ -48,6 +50,7 @@ Each version has two parts:
 - Android: Settings is reordered (auto-lock first), labels are shorter, and restoring a backup, a new Recovery Code and changing the password sit together in a red Danger Zone at the bottom.
 
 ### Technical
+- UI/UX audit round 3: Windows .axaml colors -> tokens (InfoBarBg/Border, WarnBarBg/Border, ScrimBrush, mapped in UiPalette high contrast); Dialogs.Shell Touch handlers; ChangePasswordAsync apply callback (MainWindow.TryChangePasswordAsync) with inline errors; Border.card selected style; search Enter/Down; BtnEditFailed; ProfileEditorWindow.ForDuplicate + Duplicate menu items; custom size prefill; optional name (both apps); Restore moved next to Backup; Settings heading/tooltip clutter removed; Setup/Uninstall SizeToContent + ScrollViewer, no Topmost; Android ChangeMasterPasswordAsync no longer regenerates the Recovery Code, password captions instead of watermarks, BtnDuplicateProfile, unified labels; new UiConsistencyTests + VaultCryptoTests.PasswordChangeKeepsTheRecoveryCodeWorking.
 - Docs: project_structure.txt split into docs/README.md (entry: hard rules, routing index, repository map) plus vault-crypto, windows-runtime, connecting, windows-ui, android, security-and-regressions and build-and-release modules; ANDROID_ARCHITECTURE.md moved to docs/android-architecture.md; project_structure.txt is a one-line pointer.
 - Docs now match the code: date versioning YY.M.D (build/app.json scheme "day"), root build.log from build/RepoBuild, per-test-file logs, private repository is a Publish-Release warning, full repository map; resolved incident history, the duplicated quick reference and six copies of the signing-secret rule (now rule 12) removed.
 - Links repointed to docs/: AGENTS.md, .github/copilot-instructions.md, build-and-release.yml comment, README.md, developer_tools/Pull_Code_files.py.

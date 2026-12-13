@@ -63,6 +63,11 @@ Unlock & lock: password (UnlockThrottle, same curve as Windows), biometric, Reco
   unchanged; DefaultUseMultiMon is never rewritten.
 Settings screen order: Auto-lock, Fingerprint, Connections, Display, Updates, Backup (share / save to file),
   Screen privacy, then a red DANGER ZONE card (Restore backup, new Recovery Code, change password).
+  Changing the master password keeps the Recovery Code (same as Windows) and turns fingerprint unlock off;
+  every password field has a visible caption (no placeholder-only labels). The editor's name is optional (empty =
+  host) and "Duplicate" (editing only, no unsaved edits) turns the editor into a new connection with the same
+  settings, " (copy)" and no password.
+
 Screen privacy: FLAG_SECURE on by default (blank recents thumbnail, no screenshots); opt-out in Settings.
 Clipboard: stored passwords NEVER touch the clipboard. Recovery Code copies are flagged IS_SENSITIVE
   (API 33+) and wiped on resume after expiry (ClearPrimaryClip).

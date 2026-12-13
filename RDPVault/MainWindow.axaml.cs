@@ -59,9 +59,25 @@ public partial class MainWindow : Window
         };
         TxtSearch.KeyDown += (_, e) =>
         {
-            if (e.Key != Key.Escape || string.IsNullOrEmpty(TxtSearch.Text)) return;
-            e.Handled = true;
-            TxtSearch.Text = "";
+            if (e.KeyModifiers != KeyModifiers.None) return;
+            if (e.Key == Key.Escape && !string.IsNullOrEmpty(TxtSearch.Text))
+            {
+                e.Handled = true;
+                TxtSearch.Text = "";
+            }
+            else if (e.Key == Key.Enter && FirstListedProfile() is { } first)
+            {
+                e.Handled = true;
+                LstProfiles.SelectedItem = first;
+                ConnectSelectedProfile();
+            }
+            else if (e.Key == Key.Down && FirstListedProfile() is { } top)
+            {
+                e.Handled = true;
+                var target = LstProfiles.SelectedItem as RdpProfile ?? top;
+                FocusProfile(target.Id);
+
+            }
         };
         KeyDown += OnMainKeyDown;
 
@@ -400,6 +416,9 @@ public partial class MainWindow : Window
         }, DispatcherPriority.Background);
     }
 
+    private RdpProfile? FirstListedProfile() =>
+        LstProfiles.ItemsSource is System.Collections.Generic.IEnumerable<RdpProfile> items ? items.FirstOrDefault() : null;
+
     private static RdpProfile? ProfileFrom(object? sender) =>
         sender is Control c ? (c.Tag as RdpProfile ?? c.DataContext as RdpProfile) : null;
 
@@ -683,22 +702,13 @@ public partial class MainWindow : Window
             "Your Recovery Code opened the vault. Choose a new master password now - the old one still works " +
             "until you do, and right now the Recovery Code is the only key you are certain of.");
 
-        var result = await Dialogs.ChangePasswordAsync(this, requireOldPassword: false);
+        var result = await Dialogs.ChangePasswordAsync(this, requireOldPassword: false,
+            apply: (_, newPassword) => TryChangePasswordAsync(null, newPassword));
         if (result == null)
         {
             SetStatus("Unlocked with your Recovery Code. The master password was NOT changed.");
             ShowWarning("You unlocked with your Recovery Code and did not set a new master password. " +
                         "Open Settings > Change master password to set one - you will not be asked for the old one.");
-            return;
-        }
-
-        try
-        {
-            await SessionManager.Current.RunWriterAsync(() => SessionManager.Current.ChangePassword(null, result.Value.New));
-        }
-        catch (Exception ex)
-        {
-            await Dialogs.MessageAsync(this, "Password not changed", ex.Message, isError: true);
             return;
         }
 
@@ -733,7 +743,21 @@ public partial class MainWindow : Window
         SetStatus("Master password changed.");
     }
 
+    internal static async Task<string?> TryChangePasswordAsync(string? oldPassword, string newPassword)
+    {
+        try
+        {
+            await SessionManager.Current.RunWriterAsync(() => SessionManager.Current.ChangePassword(oldPassword, newPassword));
+            return null;
+        }
+        catch (Exception ex)
+        {
+            return ex.Message;
+        }
+    }
+
     private async void BtnHello_Click(object? sender, RoutedEventArgs e) => await AttemptHelloUnlockAsync();
+
 
     private async Task AttemptHelloUnlockAsync()
     {
@@ -841,11 +865,18 @@ public partial class MainWindow : Window
         if (saved) SetStatus("Settings saved.");
     }
 
-    private async void BtnAddProfile_Click(object? sender, RoutedEventArgs e)
+    private void BtnAddProfile_Click(object? sender, RoutedEventArgs e) => _ = AddProfileAsync(null);
+
+    private async void BtnDuplicate_Click(object? sender, RoutedEventArgs e)
+    {
+        if (ProfileFromMenu(sender) is { } p) await AddProfileAsync(p);
+    }
+
+    private async Task AddProfileAsync(RdpProfile? copyFrom)
     {
         if (_busy) return;
         SessionManager.Current.Touch();
-        var editor = new ProfileEditorWindow();
+        var editor = copyFrom == null ? new ProfileEditorWindow() : ProfileEditorWindow.ForDuplicate(copyFrom);
         if (!await editor.ShowDialog<bool>(this)) return;
         var payload = SessionManager.Current.Payload;
         if (payload == null) return;
@@ -866,15 +897,15 @@ public partial class MainWindow : Window
         if (ProfileFromMenu(sender) is { } p) await EditProfileAsync(p);
     }
 
-    private async Task EditProfileAsync(RdpProfile p)
+    private async Task<bool> EditProfileAsync(RdpProfile p)
     {
-        if (_busy) return;
+        if (_busy) return false;
         SessionManager.Current.Touch();
 
         var editor = new ProfileEditorWindow(p);
-        if (!await editor.ShowDialog<bool>(this)) return;
+        if (!await editor.ShowDialog<bool>(this)) return false;
         var payload = SessionManager.Current.Payload;
-        if (payload == null) return;
+        if (payload == null) return false;
 
         var before = p.Clone();
         if (!await SaveOrReport(() => editor.ApplyTo(p), () =>
@@ -885,11 +916,12 @@ public partial class MainWindow : Window
         {
             RefreshProfiles();
             SetStatus($"Changes to \"{before.Name}\" were NOT saved - the vault could not be written.", isError: true);
-            return;
+            return false;
         }
         RefreshProfiles(p.Id);
         FocusProfile(p.Id);
         SetStatus($"Connection \"{p.Name}\" updated.");
+        return true;
     }
 
     private async void BtnDelete_Click(object? sender, RoutedEventArgs e)
@@ -1007,8 +1039,9 @@ public partial class MainWindow : Window
         _failedProfile = null;
         _overlayReturnProfileId = p.Id;
         BtnRetryLaunch.IsVisible = false;
+        BtnEditFailed.IsVisible = false;
         BtnCancelLaunch.Content = "Cancel";
-        Avalonia.Automation.AutomationProperties.SetName(BtnCancelLaunch, "Cancel Connection");
+        Avalonia.Automation.AutomationProperties.SetName(BtnCancelLaunch, "Cancel connection");
         ProgLaunch.IsVisible = true;
         TxtLaunchTitle.Text = p.EnableWol ? "Waking the PC and connecting" : "Connecting";
         TxtLaunchTarget.Text = $"{p.Name}  ·  {p.DisplayHost}";
@@ -1016,7 +1049,7 @@ public partial class MainWindow : Window
         ProgLaunch.Value = 0;
         TxtLaunchCountdown.IsVisible = false;
         BtnSkipStage.IsVisible = false;
-        TxtLaunchStep.Text = "Initializing connection...";
+        TxtLaunchStep.Text = "Starting...";
         TxtLaunchSubStatus.Text = "";
         BtnCancelLaunch.IsEnabled = true;
         OverlayLaunch.IsVisible = true;
@@ -1218,6 +1251,7 @@ public partial class MainWindow : Window
         ProgLaunch.IsVisible = false;
         BtnSkipStage.IsVisible = false;
         BtnRetryLaunch.IsVisible = true;
+        BtnEditFailed.IsVisible = true;
         BtnCancelLaunch.Content = "Close";
         BtnCancelLaunch.IsEnabled = true;
         Avalonia.Automation.AutomationProperties.SetName(BtnCancelLaunch, "Close");
@@ -1234,6 +1268,7 @@ public partial class MainWindow : Window
         ProgLaunch.IsVisible = true;
         TxtLaunchDetails.IsVisible = false;
         BtnRetryLaunch.IsVisible = false;
+        BtnEditFailed.IsVisible = false;
         _failedProfile = null;
         FocusProfile(_overlayReturnProfileId);
     }
@@ -1243,6 +1278,15 @@ public partial class MainWindow : Window
         if (!SessionManager.Current.IsUnlocked || _failedProfile is not { } p) { HideLaunchOverlay(); return; }
         bool fromShortcut = _failedFromShortcut;
         HideLaunchOverlay();
+        await ValidateAndLaunchProfileAsync(p, fromShortcut);
+    }
+
+    private async void BtnEditFailed_Click(object? sender, RoutedEventArgs e)
+    {
+        if (!SessionManager.Current.IsUnlocked || _failedProfile is not { } p) { HideLaunchOverlay(); return; }
+        bool fromShortcut = _failedFromShortcut;
+        HideLaunchOverlay();
+        if (!await EditProfileAsync(p)) return;
         await ValidateAndLaunchProfileAsync(p, fromShortcut);
     }
 

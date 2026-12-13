@@ -61,6 +61,20 @@ public sealed class VaultCryptoTests : IDisposable
     }
 
     [Fact]
+    public void PasswordChangeKeepsTheRecoveryCodeWorking()
+    {
+        string path = Path.Combine(_dir, AppPaths.VaultFileName);
+        var file = VaultCrypto.CreateVault("old password 1", SamplePayload(), path, out string code);
+        var (master, payload) = VaultCrypto.Open(file, "old password 1");
+        VaultCrypto.Save(file, master, payload, path, newPassword: "new password 2", newSeals: new List<SealEntry>());
+
+        var reread = VaultValidation.Read(File.ReadAllBytes(path));
+        Assert.ThrowsAny<Exception>(() => VaultCrypto.Open(reread, "old password 1"));
+        Assert.Equal("Office", VaultCrypto.Open(reread, "new password 2").Payload.Profiles.Single().Name);
+        Assert.NotNull(VaultCrypto.OpenWithRecoveryCode(reread, code));
+    }
+
+    [Fact]
     public void VaultWrittenByOlderBuildWithoutNewSettingsStillOpens()
     {
         string path = Path.Combine(_dir, AppPaths.VaultFileName);

@@ -21,6 +21,19 @@ public partial class ProfileEditorWindow : Window
 
     public ProfileEditorWindow() : this(null) { }
 
+    public static ProfileEditorWindow ForDuplicate(RdpProfile source)
+    {
+        var copy = source.Clone();
+        copy.Id = Guid.NewGuid().ToString("N");
+        copy.Name = (string.IsNullOrWhiteSpace(source.Name) ? source.Host : source.Name) + " (copy)";
+        copy.Password = "";
+        copy.CertThumbprint = "";
+        copy.AndroidCertFingerprint = "";
+        copy.AndroidGatewayCertFingerprint = "";
+        var editor = new ProfileEditorWindow(copy) { Title = "Add connection" };
+        return editor;
+    }
+
     public ProfileEditorWindow(RdpProfile? existing)
     {
         InitializeComponent();
@@ -191,6 +204,11 @@ public partial class ProfileEditorWindow : Window
         CmbDisplayMode.SelectionChanged += (_, _) =>
         {
             PnlCustomRes.IsVisible = CmbDisplayMode.SelectedIndex == 3;
+            if (CmbDisplayMode.SelectedIndex == 3)
+            {
+                if (string.IsNullOrWhiteSpace(TxtCustomWidth.Text)) TxtCustomWidth.Text = "1920";
+                if (string.IsNullOrWhiteSpace(TxtCustomHeight.Text)) TxtCustomHeight.Text = "1080";
+            }
             UpdateDisplayModeDesc();
         };
 
@@ -250,12 +268,10 @@ public partial class ProfileEditorWindow : Window
     {
         endpoint = default;
         _invalidField = null;
-        string name = (TxtName.Text ?? "").Trim();
         string host = (TxtHost.Text ?? "").Trim();
         string portText = (TxtPort.Text ?? "").Trim();
         string gatewayText = (TxtGateway.Text ?? "").Trim();
 
-        if (name.Length == 0) { _invalidField = TxtName; error = "Give this connection a name so you can find it in the list."; return false; }
         if (host.Length == 0) { _invalidField = TxtHost; error = "Enter the host name or IP address to connect to."; return false; }
         if (RdpFileText.HasControlCharacters(TxtUsername.Text))
         {
@@ -405,7 +421,9 @@ public partial class ProfileEditorWindow : Window
             Profile.AndroidCertFingerprint = "";
         }
 
-        Profile.Name = (TxtName.Text ?? "").Trim();
+        string typedName = (TxtName.Text ?? "").Trim();
+        Profile.Name = typedName.Length > 0 ? typedName : (TxtHost.Text ?? "").Trim();
+
         Profile.Host = newHost;
         Profile.Port = newPort;
         Profile.Username = (TxtUsername.Text ?? "").Trim();

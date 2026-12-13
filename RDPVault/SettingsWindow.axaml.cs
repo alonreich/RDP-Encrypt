@@ -285,8 +285,8 @@ public partial class SettingsWindow : Window
 
     private void ShowRestoreStatus(string text)
     {
-        TabSettings.SelectedIndex = 0;
         TxtRestoreStatus.Text = text;
+
         TxtRestoreStatus.IsVisible = true;
     }
 
@@ -460,21 +460,12 @@ public partial class SettingsWindow : Window
         SessionManager.Current.Touch();
 
         bool needOld = !SessionManager.Current.UnlockedViaRecovery;
-        var result = await Dialogs.ChangePasswordAsync(this, needOld);
+        var result = await Dialogs.ChangePasswordAsync(this, needOld, apply: MainWindow.TryChangePasswordAsync);
         if (result == null) return;
 
-        try
-        {
-            await SessionManager.Current.RunWriterAsync(() => SessionManager.Current.ChangePassword(
-                needOld ? result.Value.Old : null, result.Value.New));
-            UpdateHelloUI();
-            await Dialogs.MessageAsync(this, "Password changed",
-                "Your master password has been changed. Windows Hello quick unlock was switched off on every PC and must be set up again.");
-        }
-        catch (Exception ex)
-        {
-            await Dialogs.MessageAsync(this, "Password not changed", ex.Message, isError: true);
-        }
+        UpdateHelloUI();
+        await Dialogs.MessageAsync(this, "Password changed",
+            "Your master password has been changed. Your Recovery Code still works. Windows Hello quick unlock was switched off on every PC and must be set up again.");
     }
 
     private async void BtnRecoveryCode_Click(object? sender, RoutedEventArgs e)

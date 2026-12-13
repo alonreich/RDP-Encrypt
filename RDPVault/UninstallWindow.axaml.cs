@@ -74,7 +74,7 @@ public partial class UninstallWindow : Window
                     Log("ERROR: " + ex.Message);
                     if (!_quiet)
                     {
-                        await Dialogs.MessageAsync(this, "Uninstall Failed",
+                        await Dialogs.MessageAsync(this, "Uninstall failed",
                             "RDP Vault could not be uninstalled: " + ex.Message, isError: true);
                     }
                 });
@@ -97,7 +97,7 @@ public partial class UninstallWindow : Window
                 }
                 else
                 {
-                    await Dialogs.MessageAsync(this, "Uninstall Complete",
+                    await Dialogs.MessageAsync(this, "Uninstall complete",
                         "RDP Vault has been uninstalled successfully.");
                 }
             });

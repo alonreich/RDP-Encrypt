@@ -13,7 +13,7 @@
             <Setter Property="Padding" Value="10,8"/>
         </Style>
         <Style Selector="ComboBoxItem:pointerover /template/ ContentPresenter">
-            <Setter Property="Background" Value="#1E1E26"/>
+            <Setter Property="Background" Value="{DynamicResource ButtonHoverBrush}"/>
             <Setter Property="Foreground" Value="{DynamicResource StrongTextBrush}"/>
         </Style>
 
@@ -30,8 +30,8 @@
     <Grid RowDefinitions="*,Auto">
         <ScrollViewer Grid.Row="0">
             <StackPanel Margin="24" Spacing="10">
-                <TextBlock Text="Display name *" FontSize="13" Foreground="{DynamicResource DimTextBrush}"/>
-                <TextBox Name="TxtName" Watermark="e.g. Production Server" AutomationProperties.Name="Display name"/>
+                <TextBlock Text="Name" FontSize="13" Foreground="{DynamicResource DimTextBrush}"/>
+                <TextBox Name="TxtName" Watermark="Same as host if empty" AutomationProperties.Name="Name"/>
 
                 <Grid ColumnDefinitions="*,10,120">
                     <StackPanel Grid.Column="0" Spacing="4">
@@ -47,8 +47,9 @@
                 <TextBlock Text="Username" FontSize="13" Foreground="{DynamicResource DimTextBrush}"/>
                 <TextBox Name="TxtUsername" Watermark="Administrator" AutomationProperties.Name="Username"/>
 
-                <TextBlock Text="Password (leave empty to be asked at connect time)" FontSize="13" Foreground="{DynamicResource DimTextBrush}"/>
-                <TextBox Name="TxtPassword" PasswordChar="•" Watermark="Password" AutomationProperties.Name="Password"/>
+                <TextBlock Text="Password (optional)" FontSize="13" Foreground="{DynamicResource DimTextBrush}"/>
+                <TextBox Name="TxtPassword" PasswordChar="•" Watermark="Asked when you connect if empty" AutomationProperties.Name="Password"
+                         ToolTip.Tip="Leave empty to type the password each time you connect."/>
 
                 <TextBlock Text="Notes (optional)" FontSize="13" Foreground="{DynamicResource DimTextBrush}"/>
                 <TextBox Name="TxtNotes" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="60" MaxHeight="160"
@@ -70,12 +71,12 @@
 
                         <Grid Name="PnlCustomRes" ColumnDefinitions="*,10,*" IsVisible="False" Margin="0,4,0,0">
                             <StackPanel Grid.Column="0" Spacing="4">
-                                <TextBlock Text="Custom Width (pixels)" FontSize="12" Foreground="{DynamicResource DimTextBrush}"/>
-                                <TextBox Name="TxtCustomWidth" Watermark="1920" AutomationProperties.Name="Custom Width"/>
+                                <TextBlock Text="Width (px)" FontSize="12" Foreground="{DynamicResource DimTextBrush}"/>
+                                <TextBox Name="TxtCustomWidth" Watermark="1920" AutomationProperties.Name="Width (px)"/>
                             </StackPanel>
                             <StackPanel Grid.Column="2" Spacing="4">
-                                <TextBlock Text="Custom Height (pixels)" FontSize="12" Foreground="{DynamicResource DimTextBrush}"/>
-                                <TextBox Name="TxtCustomHeight" Watermark="1080" AutomationProperties.Name="Custom Height"/>
+                                <TextBlock Text="Height (px)" FontSize="12" Foreground="{DynamicResource DimTextBrush}"/>
+                                <TextBox Name="TxtCustomHeight" Watermark="1080" AutomationProperties.Name="Height (px)"/>
                             </StackPanel>
                         </Grid>
 
@@ -90,14 +91,16 @@
                                 Padding="12" Margin="0,4,0,0">
                             <StackPanel Spacing="8">
                                 <TextBlock Text="Wake-on-LAN" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"/>
-                                <CheckBox Name="ChkEnableWol" AutomationProperties.Name="Send Wake-on-LAN magic packet before connecting">
-                                    <TextBlock Text="Send Wake-on-LAN magic packet before connecting" Foreground="{DynamicResource TextBrush}"/>
+                                <CheckBox Name="ChkEnableWol" AutomationProperties.Name="Wake the PC first"
+                                          ToolTip.Tip="Sends a Wake-on-LAN magic packet before connecting.">
+                                    <TextBlock Text="Wake the PC first" Foreground="{DynamicResource TextBrush}"/>
                                 </CheckBox>
                                 <StackPanel Name="PnlWolDetails" Spacing="8" IsVisible="False">
                                     <StackPanel Spacing="4">
                                         <TextBlock Text="MAC address" FontSize="12" Foreground="{DynamicResource DimTextBrush}"/>
                                         <TextBox Name="TxtWolMac" Watermark="00:11:22:33:44:55"
-                                                 ToolTip.Tip="Accepts any MAC format. Automatically formatted on exit."
+                                                 ToolTip.Tip="Any MAC format works."
+
                                                  AutomationProperties.Name="MAC address"/>
                                     </StackPanel>
                                     <Grid ColumnDefinitions="*,10,80,10,100">

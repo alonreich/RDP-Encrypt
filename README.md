@@ -183,7 +183,7 @@ If installing from a development PC using bundled ADB:
 
 Requires the .NET 9 SDK on Windows. For the Android APK also `dotnet workload install android` and the
 Android SDK / JDK under `%LOCALAPPDATA%\RdpVaultBuildTools`. Release signing keys live outside the
-project in `C:\Software_Development\Projects_Sensitive_Data\RDP_Encrypt\` (never inside the project folder); both build scripts load `signing-env.cmd` from there
+project in `..\Projects_Sensitive_Data\RDP_Encrypt\` (never inside the project folder); both build scripts load `signing-env.cmd` from there
 themselves.
 
 Local build only (Windows + Android into `compiled\`, unit tests; touches neither git nor GitHub):
@@ -209,7 +209,7 @@ commits `release: vX.Y.Z`, pushes `main` and the tag `vX.Y.Z`, and then publishe
 checksum file, creates a draft release, uploads `RDPVault.exe` and `RDPVault.apk`, downloads them back to
 compare hashes, and publishes the release with the changelog section as its notes. Installers are kept for
 the five newest releases per platform. Signing keys stay in
-`C:\Software_Development\Projects_Sensitive_Data\RDP_Encrypt\` and are never stored on GitHub; GitHub Actions
+`..\Projects_Sensitive_Data\RDP_Encrypt\` and are never stored on GitHub; GitHub Actions
 only builds and tests. Windows code signing through SignPath Foundation is planned (see
 [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md)).
 

@@ -1,0 +1,2 @@
+# False alarms accepted by the owner (format: key=value;key=value, keys: severity, category, value, path, state; * wildcards)
+category=E-mail address;value=support@github.com

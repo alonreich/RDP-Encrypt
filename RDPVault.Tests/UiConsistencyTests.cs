@@ -16,7 +16,8 @@ public class UiConsistencyTests
         return dir?.FullName ?? throw new InvalidOperationException("Repository root not found.");
     }
 
-    private static string Read(string relative) => File.ReadAllText(Path.Combine(Root, relative));
+    private static string Read(string relative) => File.ReadAllText(Path.Combine(Root, relative)).Replace("\r\n", "\n");
+
 
     private static readonly string[] WindowsXaml =
     {

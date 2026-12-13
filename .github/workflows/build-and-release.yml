@@ -1,10 +1,5 @@
 name: Build and Release
 
-# Pushes to main and pull requests: changelog gate + tests + both builds + release rehearsal. NOTHING is published
-# and NO signing secret exists on GitHub (owner decision 2026-12-01: keys live only on the release PC).
-# Releases are built, signed and published from the release PC by build.cmd (developer_tools/Publish-Local.ps1,
-# project_structure.txt SECTION 14). Planned: Windows Authenticode signing through SignPath Foundation.
-# Zero actions/upload-artifact calls are used so GitHub Actions artifact storage quotas can never block CI or releases.
 on:
   push:
     branches: [ main, master ]

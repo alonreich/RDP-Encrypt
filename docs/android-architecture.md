@@ -1,9 +1,10 @@
 # RDP Vault Android Companion Architecture
 
 > **Current state: 2.0.x — embedded FreeRDP engine.** This document describes the Android app as it
-> works today. Exact values, file map and the full regression list live in `project_structure.txt`
-> **SECTIONS 2, 3, 7, 9 and 11**; if the two documents disagree, `project_structure.txt` and the code
-> win. The 1.x design (hand-off to an external RDP app plus an Accessibility auto-typer) was removed in
+> works today. Exact values, file map and the full regression list live in [android.md](android.md),
+> [build-and-release.md](build-and-release.md), [connecting.md](connecting.md),
+> [security-and-regressions.md](security-and-regressions.md) and the map in [README.md](README.md); if they
+> disagree with this document, those modules and the code win. The 1.x design (hand-off to an external RDP app plus an Accessibility auto-typer) was removed in
 > 2.0.0; see section 6 and git history.
 
 ## 1. Summary
@@ -61,12 +62,12 @@ RDPVault.Android\
 
 ### Local build requirements
 1. `dotnet workload install android`
-2. Release signing keys in `C:\Software_Development\Projects_Sensitive_Data\RDP_Encrypt\` (outside the project folder). `dev_build.cmd` and
+2. Release signing keys in `..\Projects_Sensitive_Data\RDP_Encrypt\` (sibling of the project folder, outside it). `dev_build.cmd` and
    `build.cmd` load `signing-env.cmd` themselves; without it `dev_build.cmd` builds a debug-signed
    `compiled\RDPVault-debug.apk`.
 3. `.\dev_build.cmd` -> `compiled\RDPVault.exe` + `compiled\RDPVault.apk` (local only; log in `logs\`)
 
-Signing uses APK Signature Scheme v3 key rotation; see `project_structure.txt` SECTION 2.
+Signing uses APK Signature Scheme v3 key rotation; see [build-and-release.md](build-and-release.md).
 
 ## 4. Product rules (deliberate — do not "fix")
 
@@ -123,7 +124,7 @@ Signing uses APK Signature Scheme v3 key rotation; see `project_structure.txt` S
 7. Overwriting `vault.rdpv` with bytes that have not been parsed as a `VaultFile`.
 8. Calling `ExpandTopBar()` from `ScheduleCollapseTimer()` / `CollapseTopBar()` (infinite recursion that
    froze the session in portrait; use `ShowTopBar()`).
-Full list: `project_structure.txt` SECTION 11.
+Full list: [security-and-regressions.md](security-and-regressions.md).
 
 ## 5. Connecting
 
@@ -145,7 +146,7 @@ Full list: `project_structure.txt` SECTION 11.
     `libfreerdp.so`, `libfreerdp2.so`, `libfreerdp-client.so`, `libfreerdp-client2.so`, `libfreerdp-android.so`, `libwinpr.so`, `libwinpr2.so`, `libcrypto.so`, `libssl.so`, `libavcodec.so`, `libavutil.so`, `libswresample.so`, `libswscale.so`, and `libc++_shared.so`.
 - **P/Invoke Bindings (`Rdp/NativeFreeRdp.cs`)**: FreeRDP context allocation, settings, network I/O, the
   session loop, input, GDI callbacks and auto-reconnect. Struct offsets are hardcoded for FreeRDP 2 LP64
-  (see `project_structure.txt` SECTION 2 before touching them).
+  (see [build-and-release.md](build-and-release.md) before touching them).
 - **In-Memory Credential Streaming (`Rdp/RdpSessionBridge.cs`)**:
   - Unwraps passwords from `VaultMemoryGuard` directly in RAM, sets `FreeRDP_Password` via native memory pointer, and immediately executes `Array.Clear()` to zero managed buffers.
   - Passes `+clipboard` / `-clipboard` from `ResolveAllowClipboard` (new vaults: off by default).

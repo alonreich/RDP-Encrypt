@@ -2,7 +2,7 @@
 
 ## This project
 
-- **Read first:** `project_structure.txt` (long: search sections 4, 5, 9, 10 and 11 for your task; always read the regression list in section 11).
+- **Read first:** `docs/README.md` (hard rules + index), then only the `docs/` module for your task; always read the regression list in `docs/security-and-regressions.md`.
 - **Changelog:** `docs/CHANGELOG.md`, `## [Unreleased]`: users under `### What's new`, developers under `### Technical`. GitHub refuses code without it; `[no-changelog]` is only for pure formatting.
 - **Test:** `dotnet test RDPVault.Tests/RDPVault.Tests.csproj`
 - **Private data:** `..\Projects_Sensitive_Data\RDP_Encrypt\`

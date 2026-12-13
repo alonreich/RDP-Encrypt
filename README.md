@@ -241,7 +241,7 @@ and tested but never published; only `build.cmd` on the release PC publishes. Fo
 | Android Engine | Embedded native FreeRDP (aFreeRDP), ARM64 / x86_64, TextureView rendering |
 | Runtime | .NET 9, Avalonia UI, Windows single-file & Android APK |
 
-Detailed design notes live in `project_structure.txt` and `ANDROID_ARCHITECTURE.md`.
+Detailed design notes live in [docs/README.md](docs/README.md) (start there) and [docs/android-architecture.md](docs/android-architecture.md).
 
 ## License
 

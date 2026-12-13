@@ -1,11 +1,6 @@
 import sys
 import os
 
-# ══════════════════════════════════════════════════════════════════════════════════════════
-# NO CACHE. BOTH LINES, BEFORE EVERY OTHER IMPORT.
-# `dont_write_bytecode` must sit above imports because it only governs imports made after it.
-# The environment variable ensures child/spawned processes inherit the bytecode lockout.
-# ══════════════════════════════════════════════════════════════════════════════════════════
 sys.dont_write_bytecode = True
 os.environ['PYTHONDONTWRITEBYTECODE'] = '1'
 
@@ -54,11 +49,9 @@ def get_group_name(file_path: Path, project_root: Path) -> str:
     rel_path = str(file_path.relative_to(project_root)).lower()
     name = file_path.name.lower()
 
-    # 00: Architecture, Specifications, and System Governance (Must be read first by AI)
     if name in ['project_structure.txt', 'readme.md', 'android_architecture.md', 'spec_governance.md', 'index.md', 'third_party_licenses.md'] or rel_path.startswith("docs\\") or rel_path.startswith("docs/"):
         return "00_Specifications_and_Architecture"
 
-    # 01: Core Security, Hardware KeyStore & Cryptography
     if name in [
         'crypto.cs', 'androidhardwarekeystore.cs', 'vaultvalidation.cs',
         'recoverykeygenerator.cs', 'unlockthrottle.cs', 'securityenforcer.cs', 'windowshello.cs'
@@ -66,21 +59,17 @@ def get_group_name(file_path: Path, project_root: Path) -> str:
         if ext == '.cs':
             return "01_Security_and_Cryptography"
 
-    # 02: Desktop Windows Application (Avalonia UI, MSTSC Orchestration, Trace Cleanup)
     if rel_path.startswith("rdpvault\\") or rel_path.startswith("rdpvault/"):
         if ext == '.cs':
             return "02_Desktop_Windows_App"
 
-    # 03: Mobile Android Companion (Avalonia UI, Native FreeRDP Engine, Foreground Service)
     if rel_path.startswith("rdpvault.android\\") or rel_path.startswith("rdpvault.android/"):
         if ext == '.cs':
             return "03_Mobile_Android_App"
 
-    # 04: UI Markup, Visual Trees & Manifests (Avalonia AXAML / XAML / XML)
     if ext in ['.axaml', '.xaml'] or name in ['androidmanifest.xml', 'app.manifest']:
         return "04_UI_Markup"
 
-    # 05: Build, Packaging & System Configuration
     if ext in [
         '.json', '.json5', '.xml', '.csproj', '.sln', '.config', '.props',
         '.targets', '.ini', '.toml', '.ruleset', '.editorconfig'
@@ -90,11 +79,9 @@ def get_group_name(file_path: Path, project_root: Path) -> str:
     ]:
         return "05_Build_and_Configuration"
 
-    # 06: Developer Tools, Analyzers & Automation
     if "developer_tools" in rel_path:
         return "06_Developer_Tools_and_Automation"
 
-    # 07: Assets & Binary Stubs (Metadata and file size tracking)
     if ext in [
         '.ico', '.png', '.jpg', '.jpeg', '.gif', '.svg', '.dll', '.exe',
         '.traineddata', '.keystore', '.bmp', '.webp', '.apk', '.so'
@@ -103,8 +90,8 @@ def get_group_name(file_path: Path, project_root: Path) -> str:
 
     return "08_Misc"
 
-MAX_CODE_FILES = 8  # 8 code bundles + 1 manifest + 1 tree file = 10 files max upload limit
-MIN_PART_CHARS = 400_000  # Avoid splitting small projects into tiny fragments unnecessarily
+MAX_CODE_FILES = 8
+MIN_PART_CHARS = 400_000
 
 def pack_into_capped_parts(items, max_parts=8):
     """Packs (rel_path, block) tuples across at most max_parts bundles."""
@@ -162,9 +149,9 @@ def generate_project_manifest(project_root: Path, groups: dict, total_files: int
         "     Wake-on-LAN and RDP handoff to dynamically whitelist client IP on firewalls (MikroTik).",
         "",
         "SUBSYSTEM MAP & DIRECTORY HIERARCHY:",
-        "  - project_structure.txt:            Source of truth, full architectural specifications and changelog.",
+        "  - docs\\README.md:                    Source of truth: hard rules and index of the docs\\ modules.",
         "  - README.md:                         User documentation, quick-start, ADB setup and build instructions.",
-        "  - ANDROID_ARCHITECTURE.md:           Android subsystem architecture and native FreeRDP engine spec.",
+        "  - docs\\android-architecture.md:       Android subsystem architecture and native FreeRDP engine spec.",
         "  - THIRD_PARTY_LICENSES.md:           Open-source license notices (FreeRDP Apache 2.0, OpenSSL, LGPL).",
         "  - RDPVault\\:                         Windows Desktop application (Avalonia UI, MSTSC launcher, trace cleaner).",
         "  - RDPVault.Android\\:                 Android companion application (Avalonia UI, FreeRDP, StrongBox).",
@@ -193,11 +180,9 @@ def run_aggregator():
     if not download_dir.exists():
         download_dir.mkdir(parents=True, exist_ok=True)
 
-    # Clean up previous text exports to avoid orphaned files
     for old_file in download_dir.glob("*.txt"):
         old_file.unlink(missing_ok=True)
 
-    # developer_tools is deliberately excluded from ignored_dirs so AI has visibility into automation & scripts
     ignored_dirs = {
         '.git', 'bin', 'obj', '.vs', '.idea', 'node_modules',
         'compile', 'compiled', 'publish', 'artifacts', 'packages', 'testresults',
@@ -211,7 +196,6 @@ def run_aggregator():
 
     divider = "=" * 80
 
-    # 1. Generate annotated directory tree with file sizes
     tree_file = download_dir / "00_file_structure.txt"
     with open(tree_file, "w", encoding="utf-8") as tf:
         tf.write(f"Directory Tree of: {project_root}\n")
@@ -307,13 +291,11 @@ def run_aggregator():
             groups.setdefault(group_name, []).append((relative_path, block))
             processed_count += 1
 
-    # 2. Generate and write high-level manifest
     manifest_file = download_dir / "00_PROJECT_MANIFEST.txt"
     manifest_content = generate_project_manifest(project_root, groups, processed_count)
     with open(manifest_file, "w", encoding="utf-8") as mf:
         mf.write(manifest_content)
 
-    # 3. Assemble all blocks following the strict group priority order (00 -> 01 -> 02 -> ...)
     all_blocks = []
     for group in sorted(groups):
         for item in groups[group]:

@@ -1,7 +1,7 @@
 # Changelog
 
 Every change that alters what the code does gets an entry here, in the same commit, under
-`## [Unreleased]`. See `project_structure.txt` SECTION 11 (rule 1a) and SECTION 14 for the full rules.
+`## [Unreleased]`. See [security-and-regressions.md](security-and-regressions.md) (rule 1a) and [build-and-release.md](build-and-release.md) for the full rules.
 
 Each version has two parts:
 
@@ -15,6 +15,7 @@ Each version has two parts:
 ## [Unreleased]
 
 ### What's new
+- The project's documentation now lives in the docs folder with one start page (no change to the app itself).
 - A save that fails halfway (full disk, file locked by another program) no longer empties the backup copy of your vault.
 - A damaged vault file now says it is damaged instead of "Wrong password", so trying your correct password no longer counts as a failed attempt.
 - Windows: after restoring a backup, nothing can write the old vault back over it before the vault locks.
@@ -47,6 +48,9 @@ Each version has two parts:
 - Android: Settings is reordered (auto-lock first), labels are shorter, and restoring a backup, a new Recovery Code and changing the password sit together in a red Danger Zone at the bottom.
 
 ### Technical
+- Docs: project_structure.txt split into docs/README.md (entry: hard rules, routing index, repository map) plus vault-crypto, windows-runtime, connecting, windows-ui, android, security-and-regressions and build-and-release modules; ANDROID_ARCHITECTURE.md moved to docs/android-architecture.md; project_structure.txt is a one-line pointer.
+- Docs now match the code: date versioning YY.M.D (build/app.json scheme "day"), root build.log from build/RepoBuild, per-test-file logs, private repository is a Publish-Release warning, full repository map; resolved incident history, the duplicated quick reference and six copies of the signing-secret rule (now rule 12) removed.
+- Links repointed to docs/: AGENTS.md, .github/copilot-instructions.md, build-and-release.yml comment, README.md, developer_tools/Pull_Code_files.py.
 - WriteBytesAtomic copies the vault to .bak.tmp and moves it over .bak; a failed copy deletes .bak.tmp and leaves the old .bak (was: FileMode.Create truncated .bak, error swallowed). ShredVault also removes .bak.tmp (AppPaths.BackupTempSuffix).
 - VaultCrypto.Open / OpenWithRecoveryCode throw InvalidDataException before Argon2 when the Wrap / Recovery blob is malformed (nonce != 12 bytes or ciphertext != 48 bytes), so a structurally damaged header never reaches RecordFailure.
 - SessionManager.ReplaceVault wraps the Windows restore write and sets _vaultReplaced; Save, RegenerateRecoveryCode, ChangePasswordCore, SealHelloLocked and DisableHelloSeal throw VaultReplacedMessage until LockCore clears it (a cert-pin save during the "Backup restored" dialog went to the pending queue instead of overwriting the restore).

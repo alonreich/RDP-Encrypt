@@ -17,6 +17,7 @@ public partial class SettingsWindow : Window
     private static readonly string[] ResolutionChoices = { "1920x1080", "2560x1440", "3840x2160", "1440x900", "1280x720" };
     private static int? _lastTab;
     private static Size? _lastSize;
+    private static PixelPoint? _lastPosition;
 
     private string _initialState = "";
     private bool _allowClose;
@@ -37,6 +38,11 @@ public partial class SettingsWindow : Window
         {
             Width = Math.Max(MinWidth, size.Width);
             Height = Math.Max(MinHeight, size.Height);
+        }
+        if (_lastPosition is { } pos && Screens.ScreenFromPoint(pos) != null)
+        {
+            WindowStartupLocation = WindowStartupLocation.Manual;
+            Position = pos;
         }
         if (_lastTab is { } tab) TabSettings.SelectedIndex = Math.Clamp(tab, 0, TabSettings.ItemCount - 1);
 
@@ -135,7 +141,10 @@ public partial class SettingsWindow : Window
 
     private void UpdateDisplayDependencies()
     {
-        CmbDefaultResolution.IsEnabled = ChkDefaultFullScreen.IsChecked != true;
+        bool fullScreen = ChkDefaultFullScreen.IsChecked == true;
+        CmbDefaultResolution.IsEnabled = !fullScreen;
+        ChkDefaultSmartSizing.IsEnabled = !fullScreen;
+        ChkDefaultMultiMon.IsEnabled = fullScreen;
     }
 
     private string CaptureState() => string.Join("\u001f", new object?[]
@@ -192,6 +201,93 @@ public partial class SettingsWindow : Window
         {
             BtnBackupVault.IsEnabled = true;
         }
+    }
+
+    private async void BtnRestoreVault_Click(object? sender, RoutedEventArgs e)
+    {
+        SessionManager.Current.Touch();
+        TxtRestoreStatus.IsVisible = false;
+        BtnRestoreVault.IsEnabled = false;
+        bool written = false;
+        try
+        {
+            var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+            {
+                Title = "Choose the vault backup to restore",
+                AllowMultiple = false,
+                FileTypeFilter = new[] { new FilePickerFileType("RDP Vault backup") { Patterns = new[] { "*.rdpv" } } }
+            });
+            if (files.Count == 0) return;
+
+            byte[] data;
+            await using (var stream = await files[0].OpenReadAsync())
+            {
+                if (stream.CanSeek && stream.Length > VaultValidation.MaxFileBytes)
+                    throw new InvalidDataException("This file is too big to be an RDP Vault backup.");
+                using var buffer = new MemoryStream();
+                await stream.CopyToAsync(buffer);
+                data = buffer.ToArray();
+            }
+            VaultFile backup = VaultValidation.Read(data);
+
+            string? password = await Dialogs.AskPasswordAsync(this, "Unlock the backup",
+                "Type the master password that was in use when this backup was made.",
+                "Backup master password", "Check backup");
+            if (password == null) return;
+
+            int found;
+            try
+            {
+                var (master, payload) = await Task.Run(() => VaultCrypto.Open(backup, password));
+                found = payload.Profiles.Count;
+                System.Security.Cryptography.CryptographicOperations.ZeroMemory(master);
+                payload.ClearSensitiveMemory();
+            }
+            catch (WrongPasswordException)
+            {
+                ShowRestoreStatus("Wrong password for this backup. Nothing was changed.");
+                return;
+            }
+
+            int current = SessionManager.Current.Payload?.Profiles.Count ?? 0;
+            bool go = await Dialogs.ConfirmAsync(this, "Replace this vault with the backup?",
+                $"The backup holds {found} connection{(found == 1 ? "" : "s")}. It replaces the {current} connection{(current == 1 ? "" : "s")} " +
+                "and all settings in this vault. A copy of the current vault is kept next to it as .before-restore. " +
+                "The vault then locks; unlock it with the backup's master password.",
+                confirmText: "Restore", danger: true, typeToConfirm: "RESTORE");
+            if (!go) return;
+
+            string path = SessionManager.Current.VaultPath;
+            await SessionManager.Current.RunWriterAsync(() =>
+            {
+                if (File.Exists(path)) File.Copy(path, path + AppPaths.BeforeRestoreSuffix, overwrite: true);
+                VaultCrypto.WriteBytesAtomic(data, path, keepBackup: true);
+            });
+            written = true;
+
+            await Dialogs.MessageAsync(this, "Backup restored",
+                "The vault locks now. Unlock it with the backup's master password.");
+            _allowClose = true;
+            SessionManager.Current.Lock(killSessions: false);
+            SessionManager.Current.LoadFile();
+        }
+        catch (Exception ex)
+        {
+            ShowRestoreStatus(written
+                ? "The backup was restored, but the vault could not lock cleanly: " + ex.Message
+                : "Restore failed. Nothing was changed: " + ex.Message);
+        }
+        finally
+        {
+            BtnRestoreVault.IsEnabled = true;
+        }
+    }
+
+    private void ShowRestoreStatus(string text)
+    {
+        TabSettings.SelectedIndex = 0;
+        TxtRestoreStatus.Text = text;
+        TxtRestoreStatus.IsVisible = true;
     }
 
     private void ShowBackupStatus(string text, bool ok)
@@ -275,7 +371,11 @@ public partial class SettingsWindow : Window
             return;
         }
         _lastTab = TabSettings.SelectedIndex;
-        if (WindowState == WindowState.Normal) _lastSize = ClientSize;
+        if (WindowState == WindowState.Normal)
+        {
+            _lastSize = ClientSize;
+            _lastPosition = Position;
+        }
         base.OnClosing(e);
     }
 
@@ -291,8 +391,8 @@ public partial class SettingsWindow : Window
     private void UpdateScopeHint()
     {
         TxtScopeHint.Text = CmbSweepScope.SelectedIndex == 1
-            ? "Warning: this also erases Remote Desktop history for connections you made outside RDP Vault, plus the mstsc entries in Recent items, UserAssist and Prefetch. That cannot be undone."
-            : "Only registry entries, Default.rdp, jump-list and Recent entries that mention a host stored in this vault are removed. Your own separate Remote Desktop history is left alone.";
+            ? "Also erases your other Remote Desktop history. Cannot be undone."
+            : "Erases only history for PCs in this vault.";
     }
 
     private void UpdateRecoveryUI()

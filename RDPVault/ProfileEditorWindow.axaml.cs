@@ -140,23 +140,22 @@ public partial class ProfileEditorWindow : Window
         TxtKnockTcpPort.Text = Profile.KnockTcpPort > 0 ? Profile.KnockTcpPort.ToString() : "7777";
         TxtKnockDelay.Text = Profile.KnockDelaySeconds >= 0 ? Profile.KnockDelaySeconds.ToString() : "2";
 
-        bool followsDefaults = !_isNewProfile &&
-                               Profile.FullScreenOverride == TriStateOverride.InheritGlobal &&
+        bool followsDefaults = _isNewProfile ||
+                              (Profile.FullScreenOverride == TriStateOverride.InheritGlobal &&
                                Profile.MultiMonOverride == TriStateOverride.InheritGlobal &&
                                (string.IsNullOrWhiteSpace(Profile.ResolutionPreset) ||
-                                string.Equals(Profile.ResolutionPreset, "InheritGlobal", StringComparison.OrdinalIgnoreCase));
+                                string.Equals(Profile.ResolutionPreset, "InheritGlobal", StringComparison.OrdinalIgnoreCase)));
 
         bool isCustomWindowed = !_isNewProfile &&
                                 (string.Equals(Profile.ResolutionPreset, "Custom", StringComparison.OrdinalIgnoreCase) ||
                                  !Profile.FullScreen ||
                                  Profile.FullScreenOverride == TriStateOverride.Disabled);
 
-        bool is1080pFullScreen = _isNewProfile ||
-                                 ((string.Equals(Profile.ResolutionPreset, "1920x1080", StringComparison.OrdinalIgnoreCase) ||
-                                   string.IsNullOrWhiteSpace(Profile.ResolutionPreset) ||
-                                   string.Equals(Profile.ResolutionPreset, "InheritGlobal", StringComparison.OrdinalIgnoreCase)) &&
-                                  (Profile.Width <= 0 || Profile.Width == 1920) &&
-                                  (Profile.Height <= 0 || Profile.Height == 1080));
+        bool is1080pFullScreen = (string.Equals(Profile.ResolutionPreset, "1920x1080", StringComparison.OrdinalIgnoreCase) ||
+                                  string.IsNullOrWhiteSpace(Profile.ResolutionPreset) ||
+                                  string.Equals(Profile.ResolutionPreset, "InheritGlobal", StringComparison.OrdinalIgnoreCase)) &&
+                                 (Profile.Width <= 0 || Profile.Width == 1920) &&
+                                 (Profile.Height <= 0 || Profile.Height == 1080);
 
         if (followsDefaults)
         {

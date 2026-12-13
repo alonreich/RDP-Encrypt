@@ -40,6 +40,10 @@
         <SolidColorBrush x:Key="DangerQuietPressedBrush" Color="#3A1519"/>
         <SolidColorBrush x:Key="LinkPressedBrush" Color="#6F9BE8"/>
         <SolidColorBrush x:Key="ButtonHoverTextBrush" Color="#FFFFFF"/>
+        <SolidColorBrush x:Key="SeparatorBrush" Color="#1A1A1E"/>
+        <SolidColorBrush x:Key="DangerZoneBgBrush" Color="#1A0A0A"/>
+        <SolidColorBrush x:Key="DangerZoneBorderBrush" Color="#4A1A1A"/>
+        <SolidColorBrush x:Key="DangerHeadingBrush" Color="#E86060"/>
     </Application.Resources>
 
     <Application.Styles>

@@ -15,6 +15,10 @@ Each version has two parts:
 ## [Unreleased]
 
 ### What's new
+- Windows: new connections now follow the display options in Settings (full screen, all monitors, window size, shrink to fit) until you pick something else.
+- Windows: Settings > Security > Danger Zone has "Restore from backup..." to put a backup back without the phone.
+- Settings is tidier: no repeated notes, options that have no effect are grayed out, the Danger Zone stays readable in contrast themes, and Settings reopens where you left it.
+- "Shrink to fit" now has the same name and meaning on PC and phone (it was "Keep sharp" on Android, the opposite way round), and the Android Settings labels match the PC.
 - Easier to see and use: text boxes have clear outlines, Windows contrast themes are followed, headings are no longer in capitals, and "profile" is now called "connection" everywhere.
 - Windows: keyboard shortcuts (Ctrl+N add, F2 edit, Delete, Ctrl+F search, Esc clears search, Ctrl+L lock), a right-click menu and a ⋯ button on each connection, and the list keeps your place after you edit or connect.
 - Windows: connecting to a PC that is already open now offers "Show session" to bring that window to the front.
@@ -37,6 +41,7 @@ Each version has two parts:
 - Android: Settings is reordered (auto-lock first), labels are shorter, and restoring a backup, a new Recovery Code and changing the password sit together in a red Danger Zone at the bottom.
 
 ### Technical
+- Settings audit (10 items): `ProfileEditorWindow` new connections start on display index 0 ("Same as Settings", InheritGlobal). `SettingsWindow` Danger Zone/separators use new tokens `SeparatorBrush`, `DangerZoneBgBrush`, `DangerZoneBorderBrush`, `DangerHeadingBrush` (both `App.axaml`, `UiPalette` high contrast). `UpdateDisplayDependencies` disables Shrink to fit in full screen and Use all monitors when windowed. New `BtnRestoreVault_Click` (VaultValidation.Read, VaultCrypto.Open with `Dialogs.AskPasswordAsync`, typed RESTORE, `.before-restore` copy + `WriteBytesAtomic` under `RunWriterAsync`, then Lock). Settings position kept in memory (`_lastPosition`, checked with `Screens.ScreenFromPoint`). Merged duplicate hints, shorter trace-scope hint. Android: `ChkSettingsPreserveNative` → `ChkSettingsSmartSizing` (no inversion of `DefaultSmartSizing`), header "Settings", "1 hour", clipboard label, removed leftover `LetterSpacing`. Tests: `SettingsAuditTests`.
 - UI audit (19 items): color tokens as `SolidColorBrush` resources in both `App.axaml` files (`InputBorderBrush` #6B6B75, `FocusBrush` #3A8FE0 2 px), shared TextBox/ComboBox styles, new `UiPalette` (`Get`, `ApplyHighContrastIfOn` via `SPI_GETHIGHCONTRAST` + `GetSysColor`), Android `MainView.ThemeBrush`. `MainWindow`: `RefreshProfiles(selectId)`, `FocusProfile` after the launch overlay, `OnMainKeyDown`, card `ContextMenu` + `MenuFlyout`, `Dialogs.ChooseAsync` + `SystemPromptFocus.RestoreAndActivate` for "Already connected". `RdpProfile.DefaultWolWaitSeconds` = 25; `ProfileEditorWindow.UsesAdvancedOptions`. Accessible names now contain the visible label (extra text in `HelpText`). New `UiConsistencyTests`.
 - Windows: `VaultSettings.AfterConnect` (Minimize / CloseAndLock / KeepOpen), applied by `MainWindow.ApplyAfterConnect` after the connection check; `CloseToBackground` is shared with "Close anyway".
 - Windows: `SuppressCertWarnings` defaults to true; `CertWarningDefaultApplied` flips existing vaults once on unlock. New `RdpFileWarning.cs`: per-launch HKCU `RdpLaunchConsentAccepted=1` and a user-clicked elevated `reg.exe` for HKLM `RedirectionWarningDialogVersion=1`.

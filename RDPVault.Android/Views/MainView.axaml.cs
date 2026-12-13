@@ -418,16 +418,16 @@ public partial class MainView : UserControl
         {
             if (!_suppressSettingsSave && CmbSettingsResolution.SelectedIndex == 5)
             {
-                ChkSettingsPreserveNative.IsChecked = false;
+                ChkSettingsSmartSizing.IsChecked = true;
             }
             TxtSettingsMatchScreenWarning.IsVisible = CmbSettingsResolution.SelectedIndex == 5;
-            UpdateSettingsPreserveNativeHint();
+            UpdateSettingsSmartSizingHint();
             SaveSettingsDefaults();
         };
         ChkSettingsAllowClipboard.IsCheckedChanged += (_, _) => SaveSettingsDefaults();
-        ChkSettingsPreserveNative.IsCheckedChanged += (_, _) =>
+        ChkSettingsSmartSizing.IsCheckedChanged += (_, _) =>
         {
-            UpdateSettingsPreserveNativeHint();
+            UpdateSettingsSmartSizingHint();
             SaveSettingsDefaults();
         };
         ChkSettingsVerifyCert.IsCheckedChanged += (_, _) =>
@@ -506,28 +506,25 @@ public partial class MainView : UserControl
         };
     }
 
-    private void UpdateSettingsPreserveNativeHint()
+    private void UpdateSettingsSmartSizingHint()
     {
         string res = CurrentSettingsResolutionLabel();
         bool deviceNative = CmbSettingsResolution.SelectedIndex == 5;
 
-        ChkSettingsPreserveNative.Content = deviceNative
-            ? "Keep sharp (not used when matching the phone screen)"
-            : $"Keep sharp at {res} (scroll instead of shrink)";
-
-        if (ChkSettingsPreserveNative.IsChecked == true)
+        if (deviceNative)
         {
-            TxtSettingsPreserveNativeHint.Text = deviceNative
-                ? "The remote desktop is resized to fit your phone, so there is nothing to preserve."
-                : $"Requests native {res} desktop without squashing or distortion.";
-            TxtSettingsPreserveNativeHint.Foreground = ThemeBrush("OkBrush");
+            TxtSettingsSmartSizingHint.Text = "The remote desktop is sized to match your phone screen.";
+            TxtSettingsSmartSizingHint.Foreground = ThemeBrush("HintTextBrush");
+        }
+        else if (ChkSettingsSmartSizing.IsChecked == true)
+        {
+            TxtSettingsSmartSizingHint.Text = $"The {res} desktop is shrunk to fit. Apps and icons look smaller.";
+            TxtSettingsSmartSizingHint.Foreground = ThemeBrush("WarnBrush");
         }
         else
         {
-            TxtSettingsPreserveNativeHint.Text = deviceNative
-                ? "The remote desktop is resized to match your phone screen."
-                : $"Auto-fit: scales {res} remote desktop to fit phone screen. Apps and icons will appear smaller.";
-            TxtSettingsPreserveNativeHint.Foreground = new SolidColorBrush(Color.Parse("#E5A93C"));
+            TxtSettingsSmartSizingHint.Text = $"The {res} desktop stays sharp at full size. Scroll to see all of it.";
+            TxtSettingsSmartSizingHint.Foreground = ThemeBrush("OkBrush");
         }
     }
 
@@ -2423,8 +2420,8 @@ public partial class MainView : UserControl
             };
             TxtSettingsMatchScreenWarning.IsVisible = CmbSettingsResolution.SelectedIndex == 5;
             ChkSettingsAllowClipboard.IsChecked = _payload?.Settings?.DefaultAllowClipboard ?? false;
-            ChkSettingsPreserveNative.IsChecked = !(_payload?.Settings?.DefaultSmartSizing ?? false);
-            UpdateSettingsPreserveNativeHint();
+            ChkSettingsSmartSizing.IsChecked = _payload?.Settings?.DefaultSmartSizing ?? false;
+            UpdateSettingsSmartSizingHint();
 
             bool enrolled = FindDeviceSeal() != null;
             string? bioUnavailable = AndroidHardwareKeyStore.DescribeBiometricUnavailability(MainActivity.Instance);
@@ -2505,7 +2502,7 @@ public partial class MainView : UserControl
         });
 
         _payload.Settings.DefaultAllowClipboard = ChkSettingsAllowClipboard.IsChecked == true;
-        _payload.Settings.DefaultSmartSizing = ChkSettingsPreserveNative.IsChecked != true;
+        _payload.Settings.DefaultSmartSizing = ChkSettingsSmartSizing.IsChecked == true;
 
         string? error = await SaveVaultHeldAsync();
         if (error != null && _payload != null)

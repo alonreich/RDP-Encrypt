@@ -447,6 +447,38 @@ public static class Dialogs
     }
 
 
+    public static Task<string?> AskPasswordAsync(Window owner, string title, string message, string caption, string okText)
+    {
+        var w = Shell(title, 480, 260);
+        var box = Field(caption, password: true);
+        var ok = Btn(okText, accent: true);
+        var cancel = Btn("Cancel");
+        ok.IsEnabled = false;
+        ok.IsDefault = true;
+        cancel.IsCancel = true;
+        box.TextChanged += (_, _) => ok.IsEnabled = !string.IsNullOrEmpty(box.Text);
+        w.Opened += (_, _) => box.Focus();
+
+        var body = new StackPanel { Spacing = 12 };
+        body.Children.Add(Label(title, 17, Text, bold: true));
+        body.Children.Add(Label(message, 12, Dim));
+        body.Children.Add(Labeled(caption, box));
+
+        var row = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            Spacing = 10
+        };
+        row.Children.Add(cancel);
+        row.Children.Add(ok);
+        w.Content = CreateDialogContent(body, row);
+
+        ok.Click += (_, _) => w.Close(box.Text);
+        cancel.Click += (_, _) => w.Close(null);
+        return w.ShowDialog<string?>(owner);
+    }
+
     public static Task<(string Old, string New)?> ChangePasswordAsync(Window owner, bool requireOldPassword = true)
     {
         var w = Shell("Change master password", 470, requireOldPassword ? 400 : 360);

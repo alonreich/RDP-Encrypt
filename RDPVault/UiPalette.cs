@@ -57,6 +57,10 @@ public static class UiPalette
         Set("ErrorTextBrush", windowText);
         Set("WarnBrush", windowText);
         Set("OkBrush", windowText);
+        Set("SeparatorBrush", windowText);
+        Set("DangerZoneBgBrush", window);
+        Set("DangerZoneBorderBrush", windowText);
+        Set("DangerHeadingBrush", windowText);
         foreach (string key in new[] { "ButtonHoverBrush", "AccentHoverBrush", "DangerHoverBrush", "DangerQuietHoverBrush",
                                        "PressedBrush", "AccentPressedBrush", "DangerPressedBrush", "DangerQuietPressedBrush" })
             Set(key, highlight);

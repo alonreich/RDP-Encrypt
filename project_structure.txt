@@ -533,7 +533,7 @@ MainWindow (only persistent window): LockedPanel (password, Hello button, "I for
 ProfileEditorWindow edits a CLONE (ApplyTo(target)); never changes Id; "Discard changes?" on
   Cancel/Esc/close when dirty; a failed validation expands Advanced and focuses the field. Fields: name,
   host (no spaces), port 1-65535, permanently masked password, Notes, Advanced (RD Gateway, display mode
-  incl. "Same as Settings" (index 0, keeps InheritGlobal), overrides, WOL, port knock, local
+  incl. "Same as Settings" (index 0, keeps InheritGlobal; the start value for new connections, like Android), overrides, WOL, port knock, local
   resources). Advanced opens by itself when the connection uses any of it (UsesAdvancedOptions). "Magic
   packet" means Wake-on-LAN only; the ICMP knock option is "ICMP (signature)". Resolution labels are the same
   on every screen of both apps ("1920 x 1080 (Full HD, recommended)", "2560 x 1440 (QHD)", ...).
@@ -544,10 +544,15 @@ SettingsWindow: tabs Security (auto-lock, Hello, password + Recovery Code, red D
   changes?" when a Save-able value changed; failed save restores Settings + Policy clones. Footer
   "Restore defaults" (confirm) only refills the controls; nothing is stored until Save. Self-destruct
   numbers are NumericUpDown (5-500, 1-10080) with an inline error. Window size is disabled while full
-  screen is on (it only applies to windowed sessions). The USB-removal option is disabled on the
+  screen is on (it only applies to windowed sessions), as is Shrink to fit; Use all monitors is disabled while
+  full screen is off. Danger Zone and separators use theme tokens (DangerZoneBgBrush, DangerZoneBorderBrush,
+  DangerHeadingBrush, SeparatorBrush; also in UiPalette high contrast). The USB-removal option is disabled on the
   installed copy. "Back up vault..." copies vault.rdpv (read under the writer queue, checked with
-  VaultValidation.Read) to a file the user picks; restore stays Android-only. Last tab and size are kept
-  in memory until the app exits. Every control has ToolTip.Tip and an accessible name.
+  VaultValidation.Read) to a file the user picks. Danger Zone "Restore from backup..." reads a .rdpv
+  (max VaultValidation.MaxFileBytes, VaultValidation.Read), checks it with VaultCrypto.Open and the backup's
+  password (Dialogs.AskPasswordAsync), asks for typed RESTORE, then under the writer queue copies the vault
+  to .before-restore and WriteBytesAtomic(keepBackup) the backup bytes, then locks. Last tab, size and
+  position (if still on a screen) are kept in memory until the app exits. Every control has ToolTip.Tip and an accessible name.
 Dialogs.cs: ConfirmAsync (danger: Cancel is default + focused; optional type-to-confirm), ChooseAsync
   (several choices + Cancel; closing the window = Cancel = -1), MessageAsync, CreateVaultAsync, ShowRecoveryCodeAsync (cannot be closed via title bar), AskRecoveryCodeAsync,
   ChangePasswordAsync. Every input has a persistent caption + accessible name. No password field has a

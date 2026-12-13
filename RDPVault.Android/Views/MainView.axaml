@@ -487,7 +487,7 @@
             <Grid Grid.Row="0" ColumnDefinitions="Auto,*" Margin="0,0,0,12">
                 <Button Grid.Column="0" Name="BtnTopCloseSettings" Content="← Back" Background="{DynamicResource SecondaryButtonBrush}" Foreground="{DynamicResource TextBrush}"
                         Padding="14,8" CornerRadius="4"/>
-                <TextBlock Grid.Column="1" Text="Vault Settings" FontSize="17" FontWeight="Bold" Foreground="{DynamicResource StrongTextBrush}"
+                <TextBlock Grid.Column="1" Text="Settings" FontSize="17" FontWeight="Bold" Foreground="{DynamicResource StrongTextBrush}"
                            VerticalAlignment="Center" Margin="12,0,0,0"/>
             </Grid>
 
@@ -499,11 +499,11 @@
                             <TextBlock Text="Locks the vault when nobody touches the screen for this long. This phone only: the PC has its own setting."
                                        FontSize="12" Foreground="{DynamicResource DimTextBrush}" TextWrapping="Wrap"/>
                             <ComboBox Name="CmbSettingsAutoLock" AutomationProperties.Name="Auto-lock time" AutomationProperties.HelpText="How long before the vault locks itself." ToolTip.Tip="How long the vault waits while nobody touches the phone before it locks itself." HorizontalAlignment="Stretch" Background="{DynamicResource InputBgBrush}" BorderBrush="{DynamicResource InputBorderBrush}" Foreground="{DynamicResource TextBrush}">
-                                <ComboBoxItem Content="1 minute (Recommended)"/>
+                                <ComboBoxItem Content="1 minute (recommended)"/>
                                 <ComboBoxItem Content="5 minutes"/>
                                 <ComboBoxItem Content="15 minutes"/>
                                 <ComboBoxItem Content="30 minutes"/>
-                                <ComboBoxItem Content="60 minutes"/>
+                                <ComboBoxItem Content="1 hour"/>
                                 <ComboBoxItem Content="Never"/>
                             </ComboBox>
                             <CheckBox Name="ChkSettingsLockOnBackground" Content="Lock when I leave the app" Foreground="{DynamicResource TextBrush}" IsChecked="True"
@@ -559,14 +559,15 @@
                                        Text="⚠ May move the desktop icons on your PC"
                                        Foreground="#FFC107" FontSize="12" TextWrapping="Wrap" IsVisible="False"/>
 
-                            <CheckBox Name="ChkSettingsAllowClipboard" Content="Share clipboard (default: off)" Foreground="{DynamicResource TextBrush}" IsChecked="False"
+                            <CheckBox Name="ChkSettingsAllowClipboard" Content="Share clipboard with the remote PC" Foreground="{DynamicResource TextBrush}" IsChecked="False"
                                       AutomationProperties.HelpText="Copy and paste between the phone and the remote PC."
                                       ToolTip.Tip="Lets you copy on the phone and paste on the remote PC, and back. Leave it off unless you trust the PC."/>
+                            <TextBlock Text="Default: off. Each connection can override this." FontSize="12" Foreground="{DynamicResource HintTextBrush}" TextWrapping="Wrap"/>
 
-                            <CheckBox Name="ChkSettingsPreserveNative" Content="Keep sharp (scroll instead of shrink)" Foreground="{DynamicResource TextBrush}" IsChecked="True"
-                                      AutomationProperties.HelpText="Shows the remote desktop at full size; you scroll to see all of it."
-                                      ToolTip.Tip="Shows the remote PC at its real size so text stays sharp. You scroll around to see all of it instead of shrinking it to fit."/>
-                            <TextBlock Name="TxtSettingsPreserveNativeHint" Text=""
+                            <CheckBox Name="ChkSettingsSmartSizing" Content="Shrink to fit" Foreground="{DynamicResource TextBrush}" IsChecked="False"
+                                      AutomationProperties.HelpText="Scale the remote desktop down so it always fits the screen."
+                                      ToolTip.Tip="If the remote desktop is bigger than your screen, it is shrunk so you see all of it at once. Text gets smaller. Off: it stays at full size and sharp, and you scroll around. The PC app uses the same setting."/>
+                            <TextBlock Name="TxtSettingsSmartSizingHint" Text=""
                                        FontSize="12" Foreground="{DynamicResource OkBrush}" TextWrapping="Wrap"/>
                         </StackPanel>
                     </Border>
@@ -616,9 +617,9 @@
                         </StackPanel>
                     </Border>
 
-                    <Border Background="#1A0A0A" CornerRadius="8" BorderBrush="#4A1A1A" BorderThickness="1" Padding="16">
+                    <Border Background="{DynamicResource DangerZoneBgBrush}" CornerRadius="8" BorderBrush="{DynamicResource DangerZoneBorderBrush}" BorderThickness="1" Padding="16">
                         <StackPanel Spacing="10">
-                            <TextBlock Text="Danger zone" FontSize="12" FontWeight="Bold" Foreground="#E86060"/>
+                            <TextBlock Text="Danger zone" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource DangerHeadingBrush}"/>
                             <TextBlock Text="These change or replace your vault. Each one asks you to confirm first."
                                        FontSize="12" Foreground="{DynamicResource HintTextBrush}" TextWrapping="Wrap"/>
                             <TextBlock Text="Restore backup" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"/>
@@ -629,7 +630,7 @@
                                     AutomationProperties.HelpText="Replaces the current vault with a backup file."
                                     ToolTip.Tip="Opens a backup file and puts it in place of the vault you have now. Everything currently in the vault is replaced."/>
                             <Border Height="1" Background="#4A1A1A" Margin="0,6"/>
-                            <TextBlock Text="New Recovery Code" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" LetterSpacing="1"/>
+                            <TextBlock Text="New Recovery Code" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"/>
                             <TextBlock Text="Your recovery code is sealed inside the vault and cannot be read back. If you lost it, generate a fresh one - the old code stops working immediately."
                                        FontSize="12" Foreground="{DynamicResource DimTextBrush}" TextWrapping="Wrap"/>
                             <Button Name="BtnRegenerateRecoveryCode" Content="Make a new Recovery Code" Background="{DynamicResource SecondaryButtonBrush}" Foreground="{DynamicResource TextBrush}"
@@ -637,7 +638,7 @@
                                     AutomationProperties.HelpText="Creates a new Recovery Code. The old code stops working."
                                     ToolTip.Tip="The Recovery Code is a spare key you write on paper in case you forget your password. A new one replaces the old one, which stops working at once."/>
                             <Border Height="1" Background="#4A1A1A" Margin="0,6"/>
-                            <TextBlock Text="Change master password" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" LetterSpacing="1"/>
+                            <TextBlock Text="Change master password" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"/>
                             <Grid ColumnDefinitions="*">
                                 <TextBox Grid.Column="0" Name="TxtSettingsCurrentPass" AutomationProperties.Name="Current master password" PasswordChar="●" Watermark="Current master password..."
                                          Background="{DynamicResource InputBgBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource InputBorderBrush}"/>
@@ -701,7 +702,7 @@
 
                         <Border Name="CardLaunchUnreachable" Background="#2A1212" BorderBrush="#7A2A2A" BorderThickness="1" CornerRadius="4" Padding="12,10" IsVisible="False">
                             <StackPanel Spacing="8">
-                                <TextBlock Name="TxtLaunchUnreachableTitle" Text="Host not responding" FontSize="12" FontWeight="Bold" Foreground="#FF8A8A" LetterSpacing="1" TextWrapping="Wrap"/>
+                                <TextBlock Name="TxtLaunchUnreachableTitle" Text="Host not responding" FontSize="12" FontWeight="Bold" Foreground="#FF8A8A" TextWrapping="Wrap"/>
                                 <TextBlock Name="TxtLaunchUnreachableBody" Text="" FontSize="13" Foreground="#F0C9C9" TextWrapping="Wrap"/>
                                 <Button Name="BtnLaunchSendWol" Content="⚡ Send Wake-on-LAN signal" Background="#5A2A2A" Foreground="#FFE0E0"
                                         CornerRadius="4" HorizontalAlignment="Stretch" FontSize="13" IsVisible="False"/>

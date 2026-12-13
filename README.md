@@ -88,7 +88,7 @@ If a `vault.rdpv` already sits next to the `.exe`, it opens straight into that v
 
 ## Backups
 
-Every save writes `vault.rdpv.bak` next to the vault — the previous good copy. On Windows, **Settings → Privacy & Updates → Back up vault...** saves an encrypted copy wherever you choose (the Android app can restore it). Losing both the file and your Recovery Code means losing the contents; there is no reset and no support line.
+Every save writes `vault.rdpv.bak` next to the vault — the previous good copy. On Windows, **Settings → Privacy & Updates → Back up vault...** saves an encrypted copy wherever you choose. **Settings → Security → Danger Zone → Restore from backup...** (or the Android app) puts it back after checking its master password. Losing both the file and your Recovery Code means losing the contents; there is no reset and no support line.
 
 On Android the vault lives inside the app's private storage, which **Android deletes when the app is uninstalled** or the phone is reset. Use **Settings → Backup → Share backup** to send the encrypted file to your PC or cloud drive. The backup is still encrypted; it is useless to anyone without your master password.
 

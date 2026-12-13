@@ -22,6 +22,10 @@
         <SolidColorBrush x:Key="ErrorTextBrush" Color="#FF6B6B"/>
         <SolidColorBrush x:Key="WarnBrush" Color="#E8A030"/>
         <SolidColorBrush x:Key="OkBrush" Color="#2FBF71"/>
+        <SolidColorBrush x:Key="SeparatorBrush" Color="#1A1A1E"/>
+        <SolidColorBrush x:Key="DangerZoneBgBrush" Color="#1A0A0A"/>
+        <SolidColorBrush x:Key="DangerZoneBorderBrush" Color="#4A1A1A"/>
+        <SolidColorBrush x:Key="DangerHeadingBrush" Color="#E86060"/>
     </Application.Resources>
 
     <Application.Styles>

@@ -51,11 +51,13 @@
                             <TextBlock Classes="hint" Text="Locks the vault when nobody uses it. Open Remote Desktop windows keep running. This PC only: the phone has its own setting."/>
                         </StackPanel>
 
-                        <Border Height="1" Background="#1A1A1E"/>
+                        <Border Height="1" Background="{DynamicResource SeparatorBrush}"/>
+
+                        <TextBlock Classes="hint" Foreground="{DynamicResource LinkBrush}"
+                                   Text="Windows Hello, password and Recovery Code change right away. Save and Cancel do not affect them."/>
 
                         <StackPanel Spacing="6">
                             <TextBlock Classes="h" Text="Windows Hello"/>
-                            <TextBlock Classes="hint" Text="Changes right away. Save and Cancel do not affect it." Foreground="{DynamicResource LinkBrush}"/>
                             <TextBlock Classes="hint" Text="Unlock with your fingerprint, face or PIN instead of the master password. The key stays in this PC's security chip."/>
                             <StackPanel Orientation="Horizontal" Spacing="10">
                                 <Button Name="BtnToggleHello" Content="Turn on quick unlock" Click="BtnToggleHello_Click"
@@ -65,11 +67,10 @@
                             </StackPanel>
                         </StackPanel>
 
-                        <Border Height="1" Background="#1A1A1E"/>
+                        <Border Height="1" Background="{DynamicResource SeparatorBrush}"/>
 
                         <StackPanel Spacing="8">
                             <TextBlock Classes="h" Text="Password and Recovery Code"/>
-                            <TextBlock Classes="hint" Text="Changes right away. Save and Cancel do not affect it." Foreground="{DynamicResource LinkBrush}"/>
                             <TextBlock Name="TxtRecoveryStatus" Classes="hint" Text=""/>
                             <StackPanel Orientation="Horizontal" Spacing="10">
                                 <Button Name="BtnChangePassword" Content="Change password" Click="BtnChangePassword_Click"
@@ -81,11 +82,11 @@
                             </StackPanel>
                         </StackPanel>
 
-                        <Border Height="1" Background="#1A1A1E"/>
+                        <Border Height="1" Background="{DynamicResource SeparatorBrush}"/>
 
-                        <Border Background="#1A0A0A" BorderBrush="#4A1A1A" BorderThickness="1" CornerRadius="4" Padding="14">
+                        <Border Background="{DynamicResource DangerZoneBgBrush}" BorderBrush="{DynamicResource DangerZoneBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="14">
                             <StackPanel Spacing="8">
-                                <TextBlock Classes="h" Text="Danger Zone" Foreground="#E86060"/>
+                                <TextBlock Classes="h" Text="Danger Zone" Foreground="{DynamicResource DangerHeadingBrush}"/>
                                 <TextBlock Classes="hint"
                                            Text="Wrong passwords are always slowed down. Self-destruct goes further: after too many wrong tries the vault file is erased for good. Leave it off unless you truly need it."/>
                                 <CheckBox Name="ChkSelfDestruct" Click="ChkSelfDestruct_Click"
@@ -112,6 +113,13 @@
                                 </Grid>
                                 <TextBlock Name="TxtSelfDestructError" Classes="inlineError" IsVisible="False"/>
                                 <TextBlock Name="TxtSelfDestructNote" Classes="hint" Text=""/>
+                                <Border Height="1" Background="{DynamicResource DangerZoneBorderBrush}" Margin="0,6,0,2"/>
+                                <TextBlock Classes="hint" Text="Replaces everything in this vault with a backup file. A copy of the current vault is kept."/>
+                                <Button Name="BtnRestoreVault" Content="Restore from backup..." Click="BtnRestoreVault_Click" HorizontalAlignment="Left"
+                                        Classes="DangerQuiet"
+                                        AutomationProperties.HelpText="Replace this vault with a backup file"
+                                        ToolTip.Tip="Opens a backup made with Back up vault (or on the phone) and puts it in place of this vault. You type the backup's master password first, then RESTORE to confirm. Afterwards the vault locks and opens with the backup's password."/>
+                                <TextBlock Name="TxtRestoreStatus" Classes="inlineError" IsVisible="False" AutomationProperties.LiveSetting="Assertive"/>
                             </StackPanel>
                         </Border>
                     </StackPanel>
@@ -135,7 +143,7 @@
                                        Text="Close locks the vault and hides the window. RDP Vault cleans up after your sessions, then exits. Start it again to reopen it."/>
                         </StackPanel>
 
-                        <Border Height="1" Background="#1A1A1E"/>
+                        <Border Height="1" Background="{DynamicResource SeparatorBrush}"/>
 
                         <StackPanel Spacing="6">
                             <TextBlock Classes="h" Text="Display"/>
@@ -148,7 +156,8 @@
                             <CheckBox Name="ChkDefaultMultiMon"
                                       AutomationProperties.Name="Use all monitors"
                                       AutomationProperties.HelpText="Stretch the remote desktop over every monitor."
-                                      ToolTip.Tip="If you have more than one monitor, the remote PC uses all of them, just like your own desktop does.">
+                                      ToolTip.ShowOnDisabled="True"
+                                      ToolTip.Tip="If you have more than one monitor, the remote PC uses all of them, just like your own desktop does. Works only in full screen.">
                                 <TextBlock Text="Use all monitors" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/>
                             </CheckBox>
                             <StackPanel Spacing="4" Margin="0,4,0,0">
@@ -165,16 +174,17 @@
                                 </ComboBox>
                             </StackPanel>
                             <CheckBox Name="ChkDefaultSmartSizing"
-                                      AutomationProperties.Name="Shrink to fit the window"
+                                      AutomationProperties.Name="Shrink to fit"
                                       AutomationProperties.HelpText="Scale the remote desktop down so it always fits the window."
-                                      ToolTip.Tip="If the remote desktop is bigger than its window, it is shrunk so you can see all of it without scrolling. Text gets a little smaller.">
-                                <TextBlock Text="Shrink to fit the window" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/>
+                                      ToolTip.ShowOnDisabled="True"
+                                      ToolTip.Tip="If the remote desktop is bigger than its window, it is shrunk so you can see all of it without scrolling. Text gets a little smaller. Works only when full screen is off.">
+                                <TextBlock Text="Shrink to fit" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/>
                             </CheckBox>
                             <TextBlock Classes="hint"
-                                       Text="Used by every connection set to &quot;Use Settings defaults&quot;. Window size and shrink-to-fit are shared with the Android app."/>
+                                       Text="Used by connections set to &quot;Same as Settings&quot;. Window size and shrink-to-fit also apply on the phone."/>
                         </StackPanel>
 
-                        <Border Height="1" Background="#1A1A1E"/>
+                        <Border Height="1" Background="{DynamicResource SeparatorBrush}"/>
 
                         <StackPanel Spacing="6">
                             <TextBlock Classes="h" Text="Clipboard"/>
@@ -187,7 +197,7 @@
                             <TextBlock Classes="hint" Text="Default: off. Each connection can override this."/>
                         </StackPanel>
 
-                        <Border Height="1" Background="#1A1A1E"/>
+                        <Border Height="1" Background="{DynamicResource SeparatorBrush}"/>
 
                         <StackPanel Spacing="6">
                             <TextBlock Classes="h" Text="Warnings"/>
@@ -219,7 +229,7 @@
                             <ComboBox Name="CmbSweepScope" HorizontalAlignment="Left" Width="380"
                                       AutomationProperties.Name="Trace cleaning"
                                       AutomationProperties.HelpText="Which Remote Desktop history is erased after sessions."
-                                      ToolTip.Tip="Windows remembers which PCs you connected to. RDP Vault erases that history so nobody can see it later. Choose whether to erase only the PCs in this vault, or all of it.">
+                                      ToolTip.Tip="Windows remembers which PCs you connected to. RDP Vault erases that history so nobody can see it later. Choose whether to erase only the PCs in this vault, or all of it. It cleans the Remote Desktop registry history, Default.rdp, jump-list and Recent items entries. The full option also clears the mstsc entries in UserAssist and Prefetch, including history from outside RDP Vault.">
                                 <ComboBoxItem Content="Only PCs in this vault (recommended)"/>
                                 <ComboBoxItem Content="All Remote Desktop history on this PC"/>
                             </ComboBox>
@@ -239,7 +249,7 @@
                             <TextBlock Name="TxtKillSessionsNote" Classes="hint" Text="Only for portable copies on a USB drive. This copy is installed on the PC." IsVisible="False"/>
                         </StackPanel>
 
-                        <Border Height="1" Background="#1A1A1E"/>
+                        <Border Height="1" Background="{DynamicResource SeparatorBrush}"/>
 
                         <StackPanel Spacing="6">
                             <TextBlock Classes="h" Text="Disk encryption"/>
@@ -252,7 +262,7 @@
                             <TextBlock Name="TxtBitLockerStatus" Classes="hint" Text="Checking..."/>
                         </StackPanel>
 
-                        <Border Height="1" Background="#1A1A1E"/>
+                        <Border Height="1" Background="{DynamicResource SeparatorBrush}"/>
 
                         <StackPanel Spacing="6">
                             <TextBlock Classes="h" Text="Backup"/>
@@ -263,7 +273,7 @@
                             <TextBlock Name="TxtBackupStatus" Classes="hint" Text="" IsVisible="False" AutomationProperties.LiveSetting="Polite"/>
                         </StackPanel>
 
-                        <Border Height="1" Background="#1A1A1E"/>
+                        <Border Height="1" Background="{DynamicResource SeparatorBrush}"/>
 
                         <StackPanel Spacing="6">
                             <TextBlock Classes="h" Text="Updates"/>
@@ -274,7 +284,6 @@
                                       ToolTip.Tip="Once a day RDP Vault asks github.com whether a newer version exists. Nothing about you or your vault is sent. You still decide when to install.">
                                 <TextBlock Text="Check for updates daily" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/>
                             </CheckBox>
-                            <TextBlock Classes="hint" Text="Only contacts github.com and sends nothing about you or your vault."/>
                             <StackPanel Orientation="Horizontal" Spacing="10">
                                 <Button Name="BtnCheckUpdates" Content="Check now" Click="BtnCheckUpdates_Click"
                                         AutomationProperties.HelpText="Check for updates now"

@@ -15,6 +15,12 @@ Each version has two parts:
 ## [Unreleased]
 
 ### What's new
+
+### Technical
+
+## [26.12.16] - 2026-12-16
+
+### What's new
 - On Windows, you can knock before waking a PC. Turn on both options in the connection editor and select “Knock before Wake-on-LAN”. IPv6 wake addresses are preserved, and Windows reports local send failures.
 - Saves stop if the vault changed elsewhere or grew too large. Windows protects existing backups and rejects unsupported vaults. Android handles restore cancellation and backup failures more reliably. Update checks explain unreadable replies.
 

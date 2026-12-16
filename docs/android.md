@@ -85,8 +85,8 @@ Vault UI (MainView): first-run wizard (create or restore a backup), lock screen,
   card or Connect; taps start on Avalonia Tapped so scrolling never connects), editor (essentials
   visible, "Advanced options" collapsed; one Save/Cancel at the top plus bottom Save/Cancel; unsaved-edit
   guard; WOL / knock panels expand when enabled), Settings, backup: Share (FileProvider
-  com.rdpvault.app.fileprovider, cache-path "share" only, stale copies deleted), Save to file, Restore
-  (verifies the backup's own password, test-opens it and shows how many connections will be replaced;
+  com.rdpvault.app.fileprovider, cache-path "share" only, stale copies deleted), Save to file (records success after closing the stream), Restore
+  (uses the writer queue through lock, ignores cancelled verification results, verifies the backup's own password, test-opens it and shows how many connections will be replaced;
   from the LOCK SCREEN the phone vault cannot be counted, so the confirmation says it will replace the
   locked vault of unknown size and suggests unlocking + Save to file first - it never shows "0").
   Switching to another computer during a session asks first (OverlayConfirmSwitchSession).

@@ -15,8 +15,12 @@ Each version has two parts:
 ## [Unreleased]
 
 ### What's new
+- On Windows, you can knock before waking a PC. Turn on both options in the connection editor and select “Knock before Wake-on-LAN”. IPv6 wake addresses are preserved, and Windows reports local send failures.
+- Saves stop if the vault changed elsewhere or grew too large. Windows protects existing backups and rejects unsupported vaults. Android handles restore cancellation and backup failures more reliably. Update checks explain unreadable replies.
 
 ### Technical
+- Persist KnockBeforeWolWindows per profile and test both stage orders with offline transports. Preserve IPv6 endpoints, require primary UDP acceptance and distinguish local knock errors from unanswered attempts.
+- Check encrypted file hashes before replacement, bound serialized size, validate Windows loads, stage backup exports, serialize Android restores, guard stale verification results, close exports before recording success and reject malformed release metadata.
 
 ## [26.12.13] - 2026-12-13
 

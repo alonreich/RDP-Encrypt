@@ -160,13 +160,7 @@ public sealed class SessionManager : IDisposable
 
     public void LoadFile()
     {
-        string json = System.IO.File.ReadAllText(VaultPath);
-        File = System.Text.Json.JsonSerializer.Deserialize(json, VaultJsonContext.Default.VaultFile)
-               ?? throw new InvalidDataException("This vault file is empty or unreadable.");
-        if (File.Kdf is null) File.Kdf = new VaultFile.KdfParams();
-        if (File.Policy is null) File.Policy = new VaultPolicy();
-        if (File.Fails is null) File.Fails = new FailState();
-        if (File.Seals is null) File.Seals = new List<SealEntry>();
+        File = VaultValidation.Read(System.IO.File.ReadAllBytes(VaultPath));
     }
 
     public string CreateNew(string password, VaultPayload payload)
@@ -272,15 +266,15 @@ public sealed class SessionManager : IDisposable
 
     public async Task<bool> UnlockWithHelloAsync()
     {
-        if (File == null) LoadFile();
+        LoadFile();
         string machineId = VaultCrypto.CurrentMachineId();
-        SealEntry? seal = File!.Seals.FirstOrDefault(s => s.MachineId == machineId && !string.IsNullOrEmpty(s.KeyId));
+        var vaultFile = File!;
+        SealEntry? seal = vaultFile.Seals.FirstOrDefault(s => s.MachineId == machineId && !string.IsNullOrEmpty(s.KeyId));
         if (seal == null) return false;
 
         byte[]? signature = await WindowsHello.GetSignatureAsync(seal.KeyId);
         if (signature == null) return false;
 
-        var vaultFile = File;
         var (master, payload) = await Task.Run<(byte[]?, VaultPayload?)>(() =>
         {
             byte[]? m = VaultCrypto.UnsealTpm(vaultFile, seal, signature);
@@ -303,10 +297,16 @@ public sealed class SessionManager : IDisposable
 
         lock (_gate)
         {
+            if (File != vaultFile)
+            {
+                CryptographicOperations.ZeroMemory(master);
+                payload.ClearSensitiveMemory();
+                return false;
+            }
             Master = master;
             Payload = payload;
             UnlockedViaRecovery = false;
-            SecurityEnforcer.ClearFailures(File, VaultPath);
+            SecurityEnforcer.ClearFailures(vaultFile, VaultPath);
         }
         AfterUnlock();
         return true;
@@ -509,6 +509,7 @@ public sealed class SessionManager : IDisposable
         Payload?.ClearSensitiveMemory();
         Payload = null;
         UnlockedViaRecovery = false;
+        File = null;
         _vaultReplaced = false;
         Touch();
 

@@ -133,6 +133,12 @@
                                 <CheckBox Name="ChkEnableKnock" Content="Knock before connecting"
                                           AutomationProperties.Name="Knock before connecting"/>
                                 <StackPanel Name="PnlKnockDetails" Spacing="8" IsVisible="False">
+                                    <StackPanel Name="PnlKnockOrder" Spacing="4" IsVisible="False">
+                                        <CheckBox Name="ChkKnockFirst" Content="Knock before Wake-on-LAN"
+                                                  AutomationProperties.Name="Knock before Wake-on-LAN"/>
+                                        <TextBlock Text="Windows only. Turn this on if your router needs a knock before it forwards wake packets. Each wait follows its own action."
+                                                   TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource DimTextBrush}"/>
+                                    </StackPanel>
                                     <TextBlock Text="Knock type" FontSize="12" Foreground="{DynamicResource DimTextBrush}"/>
                                     <ComboBox Name="CmbKnockProtocol" HorizontalAlignment="Stretch" AutomationProperties.Name="Knock type">
                                         <ComboBoxItem Content="ICMP (signature)"/>
@@ -157,7 +163,7 @@
 
                                     <StackPanel Spacing="4">
                                         <TextBlock Text="Wait after knock (seconds)" FontSize="12" Foreground="{DynamicResource DimTextBrush}"/>
-                                        <TextBox Name="TxtKnockDelay" Watermark="2" ToolTip.Tip="Seconds to wait after knock before initiating RDP session (default: 2)."
+                                        <TextBox Name="TxtKnockDelay" Watermark="2" ToolTip.Tip="Seconds to wait after knocking before the next step (default: 2)."
                                                  AutomationProperties.Name="Wait after knock (seconds)"/>
                                     </StackPanel>
                                 </StackPanel>

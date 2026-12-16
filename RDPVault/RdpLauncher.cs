@@ -3,12 +3,10 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
-using System.Net;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading.Tasks;
-using System.Net.NetworkInformation;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Avalonia.Threading;
@@ -51,17 +49,6 @@ public sealed class ActiveSessionInfo
             catch { return true; }
         }
     }
-}
-
-public sealed class LaunchProgressUpdate
-{
-    public string Step { get; init; } = "";
-    public string Details { get; init; } = "";
-    public int? SecondsRemaining { get; init; }
-    public double? ProgressPercent { get; init; }
-    public bool IsIndeterminate { get; init; } = true;
-    public bool CanSkip { get; init; }
-    public string? SkipStageLabel { get; init; }
 }
 
 public static class RdpLauncher
@@ -160,203 +147,6 @@ public static class RdpLauncher
     }
 
 
-    public struct WolDispatchReport
-    {
-        public int PacketsSent;
-        public List<string> TargetEndpoints;
-        public List<int> PortsUsed;
-    }
-
-    private static IPAddress? CalculateBroadcastAddress(IPAddress address, IPAddress mask)
-    {
-        try
-        {
-            byte[] ipBytes = address.GetAddressBytes();
-            byte[] maskBytes = mask.GetAddressBytes();
-            if (ipBytes.Length != maskBytes.Length) return null;
-
-            byte[] broadcastBytes = new byte[ipBytes.Length];
-            for (int i = 0; i < ipBytes.Length; i++)
-            {
-                broadcastBytes[i] = (byte)(ipBytes[i] | (~maskBytes[i] & 0xFF));
-            }
-            return new IPAddress(broadcastBytes);
-        }
-        catch { return null; }
-    }
-
-    public static async Task<(bool success, WolDispatchReport report)> SendWakeOnLanAsync(
-        string macAddress,
-        string? host = null,
-        string broadcastIp = "255.255.255.255",
-        int wolPort = 9,
-        int rdpPort = 3389)
-    {
-        var report = new WolDispatchReport
-        {
-            TargetEndpoints = new List<string>(),
-            PortsUsed = new List<int>()
-        };
-
-        try
-        {
-            byte[]? macBytes = ParseMacAddress(macAddress);
-            if (macBytes == null || macBytes.Length != 6) return (false, report);
-
-            byte[] packet = new byte[102];
-            for (int i = 0; i < 6; i++) packet[i] = 0xFF;
-            for (int i = 0; i < 16; i++)
-                Buffer.BlockCopy(macBytes, 0, packet, 6 + i * 6, 6);
-
-            var ports = new HashSet<int> { wolPort > 0 ? wolPort : 9, 7 };
-            if (rdpPort > 0 && rdpPort != 3389 && rdpPort != wolPort && rdpPort != 7)
-            {
-                ports.Add(rdpPort);
-            }
-            report.PortsUsed = ports.ToList();
-
-            var targetIps = new HashSet<IPAddress>();
-
-            targetIps.Add(IPAddress.Broadcast);
-
-            if (!string.IsNullOrWhiteSpace(broadcastIp) &&
-                !string.Equals(broadcastIp.Trim(), "255.255.255.255", StringComparison.OrdinalIgnoreCase) &&
-                IPAddress.TryParse(broadcastIp.Trim(), out var customBcast))
-            {
-                targetIps.Add(customBcast);
-            }
-
-            if (!string.IsNullOrWhiteSpace(host))
-            {
-                string cleanHost = host.Trim();
-                if (cleanHost.Contains(':') && !cleanHost.Contains('['))
-                {
-                    var parts = cleanHost.Split(':');
-                    cleanHost = parts[0];
-                }
-                else if (cleanHost.StartsWith('[') && cleanHost.Contains(']'))
-                {
-                    int end = cleanHost.IndexOf(']');
-                    cleanHost = cleanHost[1..end];
-                }
-
-                if (IPAddress.TryParse(cleanHost, out var hostIp))
-                {
-                    targetIps.Add(hostIp);
-                }
-                else
-                {
-                    try
-                    {
-                        var resolved = await Dns.GetHostAddressesAsync(cleanHost);
-                        foreach (var ip in resolved.Where(a => a.AddressFamily == AddressFamily.InterNetwork))
-                        {
-                            targetIps.Add(ip);
-                        }
-                    }
-                    catch { }
-                }
-            }
-
-            var localInterfaces = new List<(IPAddress LocalIp, IPAddress? SubnetBroadcast)>();
-            try
-            {
-                foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
-                {
-                    if (ni.OperationalStatus != OperationalStatus.Up ||
-                        ni.NetworkInterfaceType == NetworkInterfaceType.Loopback)
-                        continue;
-
-                    var ipProps = ni.GetIPProperties();
-                    foreach (var u in ipProps.UnicastAddresses)
-                    {
-                        if (u.Address.AddressFamily == AddressFamily.InterNetwork && u.IPv4Mask != null)
-                        {
-                            var subnetBcast = CalculateBroadcastAddress(u.Address, u.IPv4Mask);
-                            if (subnetBcast != null)
-                            {
-                                targetIps.Add(subnetBcast);
-                                localInterfaces.Add((u.Address, subnetBcast));
-                            }
-                        }
-                    }
-                }
-            }
-            catch { }
-
-            report.TargetEndpoints = targetIps.Select(ip => ip.ToString()).Distinct().ToList();
-
-            int sentCount = 0;
-
-            foreach (var (localIp, subnetBcast) in localInterfaces)
-            {
-                try
-                {
-                    using var boundClient = new UdpClient(new IPEndPoint(localIp, 0));
-                    boundClient.EnableBroadcast = true;
-                    try { boundClient.Client.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.Broadcast, 1); } catch { }
-
-                    var destsForNic = new List<IPAddress>();
-                    if (subnetBcast != null) destsForNic.Add(subnetBcast);
-                    destsForNic.Add(IPAddress.Broadcast);
-
-                    foreach (var dest in destsForNic)
-                    {
-                        foreach (int port in ports)
-                        {
-                            try
-                            {
-                                await boundClient.SendAsync(packet, packet.Length, new IPEndPoint(dest, port));
-                                sentCount++;
-                            }
-                            catch { }
-                        }
-                    }
-                }
-                catch { }
-            }
-
-            try
-            {
-                using var generalClient = new UdpClient();
-                generalClient.EnableBroadcast = true;
-                try { generalClient.Client.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.Broadcast, 1); } catch { }
-                foreach (var target in targetIps)
-                {
-                    foreach (int port in ports)
-                    {
-                        try
-                        {
-                            await generalClient.SendAsync(packet, packet.Length, new IPEndPoint(target, port));
-                            sentCount++;
-                        }
-                        catch { }
-                    }
-                }
-            }
-            catch { }
-
-            report.PacketsSent = sentCount;
-            return (sentCount > 0, report);
-        }
-        catch
-        {
-            return (false, report);
-        }
-    }
-
-    private static byte[]? ParseMacAddress(string mac)
-    {
-        try
-        {
-            string cleaned = new string(mac.Where(Uri.IsHexDigit).ToArray());
-            if (cleaned.Length != 12) return null;
-            return Convert.FromHexString(cleaned);
-        }
-        catch { return null; }
-    }
-
-
     public static bool Launch(RdpProfile p)
     {
         _ = LaunchAsync(p);
@@ -396,133 +186,21 @@ public static class RdpLauncher
         }
         catch (ArgumentException ex) { LaunchFailed?.Invoke(ex.Message); return false; }
 
-        if (p.EnableWol && !string.IsNullOrWhiteSpace(p.WolMacAddress))
+        var preparation = new WindowsConnectionPreparation();
+        try
         {
-            SessionStarted?.Invoke($"{p.Name} (Sending Wake-on-LAN magic packet...)");
-            progress?.Invoke(new LaunchProgressUpdate
-            {
-                Step = "Wake-on-LAN Dispatch",
-                Details = $"Preparing magic packet for MAC {p.WolMacAddress} (Target Host: {p.Host})...",
-                IsIndeterminate = true
-            });
-
-            string wolTargetHost = ConnectionEndpoint.FromProfile(p).Host;
-            var (wolOk, report) = await SendWakeOnLanAsync(
-                p.WolMacAddress,
-                host: wolTargetHost,
-                broadcastIp: p.WolBroadcastIp,
-                wolPort: p.WolPort,
-                rdpPort: p.Port);
-
-            if (!wolOk)
-            {
-                LaunchFailed?.Invoke("Could not send Wake-on-LAN magic packet. Verify the MAC address format.");
-                return false;
-            }
-
-            string endpointsSummary = string.Join(", ", report.TargetEndpoints.Take(3)) +
-                (report.TargetEndpoints.Count > 3 ? $" (+{report.TargetEndpoints.Count - 3} more)" : "");
-            string portsSummary = string.Join(", ", report.PortsUsed);
-
-            progress?.Invoke(new LaunchProgressUpdate
-            {
-                Step = "Wake-on-LAN Broadcasted",
-                Details = $"Sent {report.PacketsSent} magic packet(s) to {endpointsSummary} (Ports: {portsSummary}).",
-                IsIndeterminate = true
-            });
-
-            if (p.WolWaitSeconds > 0)
-            {
-                int total = p.WolWaitSeconds;
-                SkipWaitRequested = false;
-                for (int s = total; s > 0; s--)
-                {
-                    if (ct.IsCancellationRequested)
-                    {
-                        Cancelled("Connection cancelled during the Wake-on-LAN wait.");
-                        return false;
-                    }
-                    if (SkipWaitRequested) break;
-
-                    double percent = 100.0 * (total - s) / total;
-                    progress?.Invoke(new LaunchProgressUpdate
-                    {
-                        Step = "Waking Remote Host",
-                        Details = $"Wake packet broadcasted. Waiting for remote host to boot ({s}s remaining)...",
-                        SecondsRemaining = s,
-                        ProgressPercent = percent,
-                        IsIndeterminate = false,
-                        CanSkip = true,
-                        SkipStageLabel = "Skip wake-up"
-                    });
-
-                    try
-                    {
-                        await Task.Delay(1000, ct);
-                    }
-                    catch (OperationCanceledException)
-                    {
-                        Cancelled("Connection cancelled during the Wake-on-LAN wait.");
-                        return false;
-                    }
-                }
-                progress?.Invoke(new LaunchProgressUpdate { CanSkip = false, IsIndeterminate = true });
-            }
+            await preparation.RunAsync(p, progress, () => SkipWaitRequested, () => SkipWaitRequested = false, ct);
         }
-
-        if (ct.IsCancellationRequested)
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
             Cancelled("Connection cancelled.");
             return false;
         }
-
-        if (p.EnableIcmpKnock)
+        catch (Exception ex)
         {
-            bool isTcp = string.Equals(p.KnockProtocol, "TCP", StringComparison.OrdinalIgnoreCase);
-            int delaySec = p.KnockDelaySeconds >= 0 ? p.KnockDelaySeconds : 2;
-            SkipWaitRequested = false;
-            progress?.Invoke(new LaunchProgressUpdate
-            {
-                Step = "Port Knocking",
-                Details = isTcp
-                    ? $"Sending TCP knock to {p.Host}:{p.KnockTcpPort}..."
-                    : $"Sending ICMP magic packet to {p.Host}...",
-                IsIndeterminate = true
-            });
-            try
-            {
-                await IcmpKnock.SendKnockAsync(p, IcmpKnock.SendWindowsAsync, ct);
-                if (delaySec > 0)
-                {
-                    for (int s = delaySec; s > 0; s--)
-                    {
-                        if (ct.IsCancellationRequested || SkipWaitRequested) break;
-                        double percent = 100.0 * (delaySec - s) / delaySec;
-                        progress?.Invoke(new LaunchProgressUpdate
-                        {
-                            Step = "Port Knocking",
-                            Details = $"Port knock sent. Waiting {s}s before connecting...",
-                            SecondsRemaining = s,
-                            ProgressPercent = percent,
-                            IsIndeterminate = false,
-                            CanSkip = true,
-                            SkipStageLabel = "Skip knock"
-                        });
-                        await Task.Delay(1000, ct);
-                    }
-                }
-            }
-            catch (OperationCanceledException) { Cancelled("Connection cancelled."); return false; }
-            catch (Exception ex) { Fail("The port knock could not be sent. Check the knock settings in this connection and that this PC is online.", ex); return false; }
-            finally
-            {
-                progress?.Invoke(new LaunchProgressUpdate { CanSkip = false, IsIndeterminate = true });
-            }
-        }
-
-        if (ct.IsCancellationRequested)
-        {
-            Cancelled("Connection cancelled.");
+            Fail(preparation.IsWaking
+                ? "Wake-on-LAN failed. " + ex.Message
+                : "The port knock could not be sent. " + ex.Message, ex);
             return false;
         }
 

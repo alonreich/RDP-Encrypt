@@ -109,6 +109,7 @@ public class RdpProfile
     public const int DefaultWolWaitSeconds = 25;
     public int WolWaitSeconds { get; set; } = DefaultWolWaitSeconds;
 
+    public bool KnockBeforeWolWindows { get; set; }
     public bool EnableIcmpKnock { get; set; } = false;
     public string KnockProtocol { get; set; } = "ICMP";
     public int KnockTcpPort { get; set; } = 7777;
@@ -336,6 +337,8 @@ public class FailState
 
 public class VaultFile
 {
+    internal byte[]? DiskHash { get; set; }
+
     public int V { get; set; } = 2;
 
     public KdfParams Kdf { get; set; } = new();

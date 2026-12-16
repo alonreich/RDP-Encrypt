@@ -40,7 +40,8 @@ public static class IcmpKnock
     public static async Task SendKnockAsync(
         RdpProfile profile,
         Func<string, byte[], CancellationToken, Task>? customIcmpSend,
-        CancellationToken ct)
+        CancellationToken ct,
+        Func<string, int, CancellationToken, Task>? customTcpSend = null)
     {
         if (!profile.EnableIcmpKnock) return;
         ct.ThrowIfCancellationRequested();
@@ -50,7 +51,7 @@ public static class IcmpKnock
         if (string.Equals(profile.KnockProtocol, "TCP", StringComparison.OrdinalIgnoreCase))
         {
             int tcpPort = profile.KnockTcpPort is >= 1 and <= 65535 ? profile.KnockTcpPort : 7777;
-            await SendTcpKnockAsync(host, tcpPort, ct).ConfigureAwait(false);
+            await (customTcpSend ?? SendTcpKnockAsync)(host, tcpPort, ct).ConfigureAwait(false);
         }
         else
         {
@@ -117,8 +118,6 @@ public static class IcmpKnock
         {
         }
     }
-
-    public static Task SendWindowsAsync(string host, byte[] payload, CancellationToken ct) => SendIcmpAsync(host, payload, ct);
 
     public static async Task SendTcpKnockAsync(string host, int port, CancellationToken ct)
     {

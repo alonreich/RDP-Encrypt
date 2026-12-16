@@ -55,7 +55,7 @@ public partial class ProfileEditorWindow : Window
         TxtName.Text, TxtHost.Text, TxtPort.Text, TxtUsername.Text, TxtPassword.Text, TxtNotes.Text, TxtGateway.Text,
         CmbDisplayMode.SelectedIndex, TxtCustomWidth.Text, TxtCustomHeight.Text, CmbCertWarnings.SelectedIndex,
         ChkEnableWol.IsChecked, TxtWolMac.Text, TxtWolBroadcast.Text, TxtWolPort.Text, TxtWolWait.Text,
-        ChkEnableKnock.IsChecked, CmbKnockProtocol.SelectedIndex, TxtIcmpSignature.Text, TxtKnockTcpPort.Text, TxtKnockDelay.Text,
+        ChkEnableKnock.IsChecked, ChkKnockFirst.IsChecked, CmbKnockProtocol.SelectedIndex, TxtIcmpSignature.Text, TxtKnockTcpPort.Text, TxtKnockDelay.Text,
         ChkClipboard.IsChecked, ChkDrives.IsChecked, ChkPrinters.IsChecked, ChkSmartCards.IsChecked
     });
 
@@ -102,6 +102,7 @@ public partial class ProfileEditorWindow : Window
         target.WolBroadcastIp = Profile.WolBroadcastIp;
         target.WolPort = Profile.WolPort;
         target.WolWaitSeconds = Profile.WolWaitSeconds;
+        target.KnockBeforeWolWindows = Profile.KnockBeforeWolWindows;
         target.EnableIcmpKnock = Profile.EnableIcmpKnock;
         target.KnockProtocol = Profile.KnockProtocol;
         target.KnockTcpPort = Profile.KnockTcpPort;
@@ -132,6 +133,16 @@ public partial class ProfileEditorWindow : Window
         TxtNotes.Text = Profile.Notes;
         TxtGateway.Text = Profile.GatewayHost;
 
+        void RefreshWakeLabel()
+        {
+            string label = ChkEnableKnock.IsChecked == true && ChkKnockFirst.IsChecked == true
+                ? "Wake the PC after knocking" : "Wake the PC first";
+            if (ChkEnableWol.Content is TextBlock caption) caption.Text = label;
+            Avalonia.Automation.AutomationProperties.SetName(ChkEnableWol, label);
+        }
+        ChkKnockFirst.IsCheckedChanged += (_, _) => RefreshWakeLabel();
+        ChkEnableKnock.IsCheckedChanged += (_, _) => RefreshWakeLabel();
+        ChkKnockFirst.IsChecked = Profile.KnockBeforeWolWindows;
         ChkEnableKnock.IsChecked = Profile.EnableIcmpKnock;
         PnlKnockDetails.IsVisible = Profile.EnableIcmpKnock;
         ChkEnableKnock.IsCheckedChanged += (_, _) => PnlKnockDetails.IsVisible = ChkEnableKnock.IsChecked == true;
@@ -220,7 +231,11 @@ public partial class ProfileEditorWindow : Window
         TxtWolPort.Text = Profile.WolPort > 0 ? Profile.WolPort.ToString() : "9";
         TxtWolWait.Text = Profile.WolWaitSeconds >= 0 ? Profile.WolWaitSeconds.ToString() : RdpProfile.DefaultWolWaitSeconds.ToString();
         PnlWolDetails.IsVisible = Profile.EnableWol;
-        ChkEnableWol.IsCheckedChanged += (_, _) => PnlWolDetails.IsVisible = ChkEnableWol.IsChecked == true;
+        PnlKnockOrder.IsVisible = Profile.EnableWol;
+        ChkEnableWol.IsCheckedChanged += (_, _) =>
+        {
+            PnlWolDetails.IsVisible = PnlKnockOrder.IsVisible = ChkEnableWol.IsChecked == true;
+        };
 
         TxtWolMac.LostFocus += (_, _) =>
         {
@@ -479,6 +494,7 @@ public partial class ProfileEditorWindow : Window
 
         Profile.SuppressCertWarningsOverride = (TriStateOverride)Math.Clamp(CmbCertWarnings.SelectedIndex, 0, 2);
 
+        Profile.KnockBeforeWolWindows = ChkKnockFirst.IsChecked == true;
         Profile.EnableIcmpKnock = ChkEnableKnock.IsChecked == true;
         Profile.KnockProtocol = CmbKnockProtocol.SelectedIndex == 1 ? "TCP" : "ICMP";
         Profile.IcmpKnockSignature = (TxtIcmpSignature.Text ?? "").Trim();

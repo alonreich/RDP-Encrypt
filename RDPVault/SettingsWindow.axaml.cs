@@ -185,12 +185,8 @@ public partial class SettingsWindow : Window
 
             string path = SessionManager.Current.VaultPath;
             byte[] data = await SessionManager.Current.RunWriterAsync(() => File.ReadAllBytes(path));
-            VaultValidation.Read(data);
-            await using (var stream = await target.OpenWriteAsync())
-            {
-                stream.SetLength(0);
-                await stream.WriteAsync(data);
-            }
+            string destination = target.TryGetLocalPath() ?? throw new IOException("Choose a local backup file.");
+            await Task.Run(() => VaultCrypto.ExportBackup(data, destination, path));
             ShowBackupStatus($"Backup saved as {target.Name}.", ok: true);
         }
         catch (Exception ex)

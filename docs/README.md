@@ -131,7 +131,8 @@ RDP_Encrypt\
     ├── SystemPromptFocus.cs     forces the Hello prompt to the foreground
     ├── LocalDataProtection.cs   DPAPI wrapper for pending_certs.dat + endpoint digest
     ├── TraceCleaner.cs          scoped residue removal, SweepReport
-    ├── RdpLauncher.cs           .rdp generation, WOL, knock, mstsc launch, session credentials,
+    ├── WindowsConnectionPreparation.cs  Windows wake and knock order, transports, countdowns
+    ├── RdpLauncher.cs           .rdp generation, mstsc launch, session credentials,
     │                            cert pinning, live-session tracking, connection probe
     ├── ShortcutGenerator.cs, ShellLink.cs   .lnk creation (--launch <profileId>)
     ├── SessionManager.cs        vault state, unlock/lock, timers, single-instance pipe server

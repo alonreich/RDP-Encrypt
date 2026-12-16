@@ -47,7 +47,7 @@ Payload: { Profiles:[RdpProfile], Settings:VaultSettings, PendingRecoveryCode }
     WOL: EnableWol, WolMacAddress (normalised XX:XX:XX:XX:XX:XX), WolBroadcastIp 255.255.255.255,
     WolPort 9, WolWaitSeconds RdpProfile.DefaultWolWaitSeconds = 25 (0-300; both editors use the constant);
     knock: EnableIcmpKnock, KnockProtocol "ICMP"|"TCP", KnockTcpPort 7777, KnockDelaySeconds 2,
-    IcmpKnockSignature. Changing host/port clears both certificate pins.
+    IcmpKnockSignature, KnockBeforeWolWindows (false if missing, ignored on Android). Changing host/port clears both certificate pins.
   VaultSettings: LockMinutes 60 (Windows auto-lock; 0 = never), LockMinutesAndroid -1 (Android auto-lock;
     -1 = not set yet, ResolveAndroidLockMinutes falls back to LockMinutes; Android new vaults write 1),
     LockImmediatelyOnBackground false (Android new vaults write true), KillSessionsOnUsbRemoval true,
@@ -64,6 +64,10 @@ Errors: Wrap tag failure -> WrongPasswordException ("Wrong password.", subclass 
   password on a damaged vault must never move the counter (self-destruct would shred the .bak too).
 
 Save (VaultCrypto.Save / WriteBytesAtomic):
+  - Validated reads and successful writes retain a SHA-256 digest of the encrypted file in memory.
+    Saves and counter writes compare it before backup and replacement. A mismatch or missing file stops
+    the save. This is an optimistic check, not an OS lock against concurrent external writers.
+  - Serialized vaults over 16 MB are rejected before writing. Windows and Android check format versions on load.
   - The whole mutate-seal-write runs under SaveLock with a private copy of the master key; an all-zero
     copy (vault locked mid-save) aborts with nothing written.
   - All-or-nothing: on failure V, Kdf.Salt, Wrap, Recovery, RecoverySalt, Seals, Data and

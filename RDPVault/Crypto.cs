@@ -155,6 +155,7 @@ public static class VaultCrypto
 
     public static (byte[] Master, VaultPayload Payload) Open(VaultFile file, string password)
     {
+        VaultValidation.RequireSupportedVersion(file);
         if (!IsWellFormed(file.Wrap, MasterKeyBytes + TagBytes)) throw new InvalidDataException(DamagedHeaderMessage);
         byte[] passwordKey = DerivePasswordKey(password, file.Kdf);
         byte[]? master = null;
@@ -177,6 +178,7 @@ public static class VaultCrypto
 
     public static (byte[] Master, VaultPayload Payload)? OpenWithRecoveryCode(VaultFile file, string typedCode)
     {
+        VaultValidation.RequireSupportedVersion(file);
         if (file.Recovery == null || string.IsNullOrEmpty(file.RecoverySalt)) return null;
         if (!IsWellFormed(file.Recovery, MasterKeyBytes + TagBytes)) throw new InvalidDataException(DamagedHeaderMessage);
 
@@ -220,6 +222,7 @@ public static class VaultCrypto
 
     private static VaultPayload OpenPayloadOrThrow(VaultFile file, byte[] master)
     {
+        VaultValidation.RequireSupportedVersion(file);
         byte[] plain;
         try { plain = OpenBlob(master, file.Data); }
         catch (CryptographicException)
@@ -271,6 +274,7 @@ public static class VaultCrypto
                                  string? newPassword, List<SealEntry>? newSeals, bool regenerateRecovery,
                                  Action<string>? recoveryCodeOut, bool retainRecoveryUntilAcknowledged)
     {
+        VaultValidation.RequireSupportedVersion(file);
         var before = (file.V, file.Kdf, file.Wrap, file.Recovery, file.RecoverySalt, file.Seals, file.Data,
                       payload.PendingRecoveryCode);
         string? code = null;
@@ -328,14 +332,60 @@ public static class VaultCrypto
         lock (SaveLock)
         {
             byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(file, VaultJsonContext.Default.VaultFile);
-            WriteBytesAtomic(bytes, vaultPath, keepBackup: true);
+            VaultValidation.RequireSupportedVersion(file);
+            if (bytes.Length > VaultValidation.MaxFileBytes)
+                throw new IOException("This change would exceed the 16 MB vault limit. Reduce the connection details and try again.");
+            var nextHash = SHA256.HashData(bytes);
+            WriteBytesAtomic(bytes, vaultPath, keepBackup: true, file.DiskHash);
+            file.DiskHash = nextHash;
         }
     }
 
     public static void WriteBytesAtomic(byte[] bytes, string vaultPath, bool keepBackup)
+        => WriteBytesAtomic(bytes, vaultPath, keepBackup, null);
+
+    private static void CheckDiskVersion(string path, byte[] expected)
+    {
+        using var stream = File.OpenRead(path);
+        if (!SHA256.HashData(stream).AsSpan().SequenceEqual(expected))
+            throw new IOException("The vault changed on disk. Lock it and unlock it again before saving.");
+    }
+
+    public static void ExportBackup(byte[] data, string destination, string vaultPath)
+    {
+        VaultValidation.Read(data);
+        string path = Path.GetFullPath(destination);
+        string source = Path.GetFullPath(vaultPath);
+        foreach (var suffix in new[] { "", AppPaths.TempSuffix, AppPaths.BackupSuffix, AppPaths.BackupTempSuffix, AppPaths.BeforeRestoreSuffix })
+            if (path.Equals(source + suffix, StringComparison.OrdinalIgnoreCase))
+                throw new IOException("Choose a separate file for your backup.");
+        string temporary = Path.Combine(Path.GetDirectoryName(path)!, Path.GetRandomFileName());
+        var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough);
+        try
+        {
+            using (stream)
+            {
+                stream.Write(data);
+                stream.Flush(true);
+            }
+            try { File.Move(temporary, path, overwrite: true); }
+            catch (UnauthorizedAccessException ex)
+            {
+                throw new IOException("Cannot replace this backup. Close it or choose a writable location.", ex);
+            }
+        }
+        catch
+        {
+            try { File.Delete(temporary); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            throw;
+        }
+    }
+
+    private static void WriteBytesAtomic(byte[] bytes, string vaultPath, bool keepBackup, byte[]? expected)
     {
         lock (SaveLock)
         {
+            if (expected != null) CheckDiskVersion(vaultPath, expected);
             string? dir = Path.GetDirectoryName(vaultPath);
             if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
             {
@@ -370,6 +420,7 @@ public static class VaultCrypto
                             try { File.Delete(bakTmp); } catch (Exception) { }
                         }
                     }
+                    if (expected != null) CheckDiskVersion(vaultPath, expected);
                     File.Move(tmp, vaultPath, overwrite: true);
                     break;
                 }

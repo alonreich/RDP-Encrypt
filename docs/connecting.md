@@ -11,16 +11,20 @@ Pipeline (both platforms, each stage cancellable and skippable in the progress o
      Disconnect and reconnect, or Cancel. Disconnect and reconnect waits (max 10 s) for the old session's exit cleanup (ActiveSessionInfo.
      CleanupCompleted) before launching; that cleanup skips the CertHash capture/removal while another
      live session uses the same address.
-  2. Wake-on-LAN FIRST (wakes the machine), 3. port knock SECOND (opens the firewall as it boots).
+  2-3. Wake then knock by default. With KnockBeforeWolWindows on, Windows knocks first and
+  waits KnockDelaySeconds before sending wake packets. Android always wakes first. Each enabled stage
+  runs once. Skip ends only the current countdown. Cancel stops the remaining sequence.
   4. Reachability probe / launch.
-WOL (Windows): 102-byte magic packet sent concurrently from every active NIC, to subnet-directed
-  broadcasts, the resolved host (WAN/VPN unicast), 255.255.255.255 + custom broadcast, ports WolPort,
-  7 and the RDP port; embedded ports are stripped from Host first. Then a 1 s-step countdown of
-  WolWaitSeconds with LaunchProgressUpdate events.
-Knock (IcmpKnock.cs): ICMP echo with a 97-223-byte payload (never a multiple of 16; never the default
-  32/64) carrying the signature, or TCP SYN to KnockTcpPort (default 7777), plus an HTTP GET; 2500 ms
-  deadline (cellular RRC wake-up takes 300-800 ms); a dropped / reset knock counts as SUCCESS (firewalls
-  add-to-list then drop). Then KnockDelaySeconds (default 2) before connecting.
+WindowsConnectionPreparation.cs sends the 102-byte wake packet to resolved IPv4/IPv6 addresses,
+  IPv4 subnet broadcasts, 255.255.255.255 and any custom IPv4 address. Ports are WolPort, 7 and a
+  non-default RDP port. The configured UDP port must succeed for the custom target if provided,
+  otherwise for a resolved host address. Local UDP acceptance cannot confirm delivery or wake-up.
+  The countdown after wake uses WolWaitSeconds. The knock always uses the connection host.
+Knock (IcmpKnock.cs): generated ICMP signatures use 97-223 bytes, excluding multiples of 16.
+  Windows reports local ICMP errors and unreachable statuses. TCP uses one direct connection per
+  resolved address on KnockTcpPort (default 7777), with an HTTP GET on connection and a 2500 ms
+  deadline after lookup. Timeouts, TCP resets and refusals allow the sequence to continue because
+  a router can record a knock without answering. The post-knock delay defaults to 2 seconds.
 .rdp file: UTF-8 no BOM at %TEMP%\rdpv_{Id}_{launchGuid}.rdp (unique per launch, so an older session's exit
   cleanup can only delete its own file). full address host[:port] + server port; screen mode /
   desktopwidth / desktopheight / use multimon from profile + defaults (an explicit windowed resolution

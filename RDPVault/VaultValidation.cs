@@ -24,7 +24,7 @@ public static class VaultValidation
                 ?? throw new InvalidDataException(NotAVaultMessage);
         }
         catch (JsonException) { throw new InvalidDataException(NotAVaultMessage); }
-        if (file.V is not (1 or 2)) throw new InvalidDataException("This vault format is not supported by this version of RDP Vault.");
+        RequireSupportedVersion(file);
         if (file.Kdf == null || file.Kdf.Mem is < 65536 or > 262144 || file.Kdf.Iter is < 1 or > 10 || file.Kdf.Lanes is < 1 or > 16)
             throw new InvalidDataException("This vault has unsupported encryption settings.");
         RequireBytes(file.Kdf.Salt, 32);
@@ -37,7 +37,13 @@ public static class VaultValidation
         }
         if (file.Seals == null || file.Policy == null || file.Fails == null)
             throw new InvalidDataException("This vault has a damaged security header.");
+        file.DiskHash = System.Security.Cryptography.SHA256.HashData(data);
         return file;
+    }
+
+    internal static void RequireSupportedVersion(VaultFile file)
+    {
+        if (file.V is not (1 or 2)) throw new InvalidDataException("This vault format is not supported by this version of RDP Vault.");
     }
 
     private static void RequireBytes(string? value, int length)

@@ -123,7 +123,12 @@ public static class UpdateChecker
 
     public static UpdateCheckResult Evaluate(string releaseJson, AppVersion current, string requiredAsset)
     {
-        var release = ParseRelease(releaseJson);
+        ReleaseInfo? release;
+        try { release = ParseRelease(releaseJson); }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException)
+        {
+            return new(UpdateCheckOutcome.Failed, null, "The update information could not be read. Try again later.");
+        }
         if (release == null)
             return new(UpdateCheckOutcome.UpToDate, null, $"You have the latest version ({current}).");
         if (release.Version <= current)
@@ -138,12 +143,16 @@ public static class UpdateChecker
     {
         using var doc = JsonDocument.Parse(json);
         var root = doc.RootElement;
-        if (root.ValueKind != JsonValueKind.Object) return null;
+        if (root.ValueKind != JsonValueKind.Object) throw new JsonException();
         if (root.TryGetProperty("draft", out var d) && d.ValueKind == JsonValueKind.True) return null;
         if (root.TryGetProperty("prerelease", out var p) && p.ValueKind == JsonValueKind.True) return null;
 
         string tag = root.TryGetProperty("tag_name", out var t) ? t.GetString() ?? "" : "";
-        if (!AppVersion.TryParse(tag, out var version)) return null;
+        if (!AppVersion.TryParse(tag, out var version))
+        {
+            if (System.Text.RegularExpressions.Regex.IsMatch(tag, @"^[vV]?[1-9][0-9]{3}\.[0-9]{1,2}\.[0-9]{1,2}$")) return null;
+            throw new JsonException();
+        }
 
         string page = root.TryGetProperty("html_url", out var h) ? h.GetString() ?? ReleasesPage : ReleasesPage;
         if (!page.StartsWith("https://github.com/", StringComparison.OrdinalIgnoreCase)) page = ReleasesPage;
@@ -154,16 +163,16 @@ public static class UpdateChecker
             published = when;
 
         var assets = new List<ReleaseAsset>();
-        if (root.TryGetProperty("assets", out var arr) && arr.ValueKind == JsonValueKind.Array)
+        if (!root.TryGetProperty("assets", out var arr) || arr.ValueKind != JsonValueKind.Array) throw new JsonException();
+        foreach (var a in arr.EnumerateArray())
         {
-            foreach (var a in arr.EnumerateArray())
-            {
-                string name = a.TryGetProperty("name", out var n) ? n.GetString() ?? "" : "";
-                string url = a.TryGetProperty("browser_download_url", out var u) ? u.GetString() ?? "" : "";
-                long size = a.TryGetProperty("size", out var s) && s.TryGetInt64(out long sz) ? sz : 0;
-                if (name.Length == 0 || !IsTrustedDownloadUrl(url)) continue;
-                assets.Add(new ReleaseAsset(name, url, size));
-            }
+            string name = a.TryGetProperty("name", out var n) ? n.GetString() ?? "" : "";
+            string url = a.TryGetProperty("browser_download_url", out var u) ? u.GetString() ?? "" : "";
+            long size = 0;
+            if (a.TryGetProperty("size", out var s) && (!s.TryGetInt64(out size) || size < 0)) throw new JsonException();
+            if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(url)) throw new JsonException();
+            if (!IsTrustedDownloadUrl(url)) continue;
+            assets.Add(new ReleaseAsset(name, url, size));
         }
         return new ReleaseInfo(version, tag, page, body, published, assets);
     }

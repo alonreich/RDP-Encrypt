@@ -38,7 +38,7 @@ ProfileEditorWindow edits a CLONE (ApplyTo(target)); never changes Id; "Discard 
   Cancel/Esc/close when dirty; a failed validation expands Advanced and focuses the field. Fields: name
   (optional; empty = the host),
   host (no spaces), port 1-65535, permanently masked password, Notes, Advanced (RD Gateway, display mode
-  incl. "Same as Settings" (index 0, keeps InheritGlobal; the start value for new connections, like Android), overrides, WOL, port knock, local
+  incl. "Same as Settings" (index 0, keeps InheritGlobal; the start value for new connections, like Android), overrides, WOL, port knock (with both enabled, "Knock before Wake-on-LAN" changes the Windows order), local
   resources). Advanced opens by itself when the connection uses any of it (UsesAdvancedOptions). "Magic
   packet" means Wake-on-LAN only; the ICMP knock option is "ICMP (signature)". Resolution labels are the same
   on every screen of both apps ("1920 x 1080 (Full HD, recommended)", "2560 x 1440 (QHD)", ...).
@@ -54,7 +54,7 @@ SettingsWindow: tabs Security (auto-lock, Hello, password + Recovery Code, red D
   full screen is off. Danger Zone and separators use theme tokens (DangerZoneBgBrush, DangerZoneBorderBrush,
   DangerHeadingBrush, SeparatorBrush; also in UiPalette high contrast). The USB-removal option is disabled on the
   installed copy. "Back up vault..." copies vault.rdpv (read under the writer queue, checked with
-  VaultValidation.Read) to a file the user picks. "Restore from backup..." (next to it, DangerQuiet) reads a .rdpv
+  VaultValidation.Read) to a separate local file the user picks. The export is flushed to a temporary sibling before replacement. "Restore from backup..." (next to it, DangerQuiet) reads a .rdpv
   (max VaultValidation.MaxFileBytes, VaultValidation.Read), checks it with VaultCrypto.Open and the backup's
   password (Dialogs.AskPasswordAsync), asks for typed RESTORE, then under the writer queue copies the vault
   to .before-restore and WriteBytesAtomic(keepBackup) the backup bytes inside SessionManager.ReplaceVault,

@@ -388,6 +388,7 @@ public partial class MainView : UserControl
         BtnConfirmRestoreVault.Click += async (_, _) => await ExecuteVaultRestoreAsync();
         BtnCancelVerifyBackupPass.Click += (_, _) =>
         {
+            TxtVerifyBackupPass.Text = "";
             OverlayVerifyBackupPassword.IsVisible = false;
             _stagedRestoreBytes = null;
             _stagedRestoreVaultFile = null;
@@ -3535,8 +3536,11 @@ public partial class MainView : UserControl
             if (file == null) return;
 
             byte[] vaultBytes = await File.ReadAllBytesAsync(VaultPath);
-            await using var stream = await file.OpenWriteAsync();
-            await stream.WriteAsync(vaultBytes);
+            await using (var stream = await file.OpenWriteAsync())
+            {
+                if (stream.CanSeek) stream.SetLength(0);
+                await stream.WriteAsync(vaultBytes);
+            }
 
             AppPrefs.MarkVaultExported();
             RefreshBackupReminder();
@@ -3669,17 +3673,20 @@ public partial class MainView : UserControl
             return;
         }
 
-        if (_stagedRestoreVaultFile == null || _stagedRestoreBytes == null)
+        var staged = _stagedRestoreVaultFile;
+        if (staged == null || _stagedRestoreBytes == null)
         {
             OverlayVerifyBackupPassword.IsVisible = false;
             return;
         }
 
+        if (!BtnSubmitVerifyBackupPass.IsEnabled || !OverlayVerifyBackupPassword.IsVisible) return;
+        BtnSubmitVerifyBackupPass.IsEnabled = false;
         TxtVerifyBackupPassError.IsVisible = false;
 
         try
         {
-            var (testMaster, testPayload) = await Task.Run(() => VaultCrypto.Open(_stagedRestoreVaultFile, pass));
+            var (testMaster, testPayload) = await Task.Run(() => VaultCrypto.Open(staged, pass));
             int count = 0;
             try
             {
@@ -3692,6 +3699,8 @@ public partial class MainView : UserControl
                 testPayload.ClearSensitiveMemory();
             }
 
+            if (staged != _stagedRestoreVaultFile || !OverlayVerifyBackupPassword.IsVisible) return;
+            TxtVerifyBackupPass.Text = "";
             OverlayVerifyBackupPassword.IsVisible = false;
             string found = $"Backup verified successfully ({count} connection{(count == 1 ? "" : "s")} found).\n\n";
             if (_payload?.Profiles is { } currentProfiles)
@@ -3718,30 +3727,34 @@ public partial class MainView : UserControl
         }
         catch (Exception ex)
         {
+            if (staged != _stagedRestoreVaultFile || !OverlayVerifyBackupPassword.IsVisible) return;
             TxtVerifyBackupPassError.Text = "Cannot open backup: " + (ex is InvalidDataException ? ex.Message : "Incorrect master password.");
             TxtVerifyBackupPassError.IsVisible = true;
+        }
+        finally
+        {
+            BtnSubmitVerifyBackupPass.IsEnabled = true;
         }
     }
 
     private async Task ExecuteVaultRestoreAsync()
     {
+        if (!OverlayConfirmRestoreVault.IsVisible || _stagedRestoreBytes == null) return;
+        var restoreBytes = _stagedRestoreBytes;
         OverlayConfirmRestoreVault.IsVisible = false;
-        if (_stagedRestoreBytes == null) return;
 
         try
         {
-            byte[] restoreBytes = _stagedRestoreBytes;
+            using var writer = await EnterVaultWriterAsync();
+            if (restoreBytes != _stagedRestoreBytes) return;
             await Task.Run(() =>
             {
                 if (File.Exists(VaultPath))
                     File.Copy(VaultPath, VaultPath + AppPaths.BeforeRestoreSuffix, overwrite: true);
                 VaultCrypto.WriteBytesAtomic(restoreBytes, VaultPath, keepBackup: true);
             });
-            _stagedRestoreBytes = null;
-            _stagedRestoreVaultFile = null;
-            AppPrefs.MarkVaultExported();
-
             LockVault();
+            AppPrefs.MarkVaultExported();
             TxtLockNotice.Text = "Vault restored from backup. Enter that vault's master password to unlock.";
             TxtLockNotice.IsVisible = true;
             TxtLockError.IsVisible = false;

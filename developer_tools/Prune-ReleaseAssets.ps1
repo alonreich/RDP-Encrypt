@@ -9,7 +9,7 @@
 #>
 param(
     [Parameter(Mandatory = $true)][string]$Repo,
-    [int]$Keep = 5,
+    [int]$Keep = 10,
     [string]$ExpectNewest = '',
     [switch]$DryRun
 )

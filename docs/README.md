@@ -75,7 +75,6 @@ RDP_Encrypt\
 ├── adb\                         Android platform tools (adb.exe + DLLs, Git LFS)
 ├── developer_tools\             Find_and_Remove_Comments.cmd (lists comments, asks y/n),
 │                                Sanitize_Check.cmd (leak check before every commit),
-│                                Pull_Code_files.py (stages <=10 files for AI chat),
 │                                Build-RDPVault.ps1 (engine of build.cmd / dev_build.cmd),
 │                                assemble-apk.cmd,
 │                                ReleaseCommon.ps1, Prepare-Release.ps1 (cut changelog + version),

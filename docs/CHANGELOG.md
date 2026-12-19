@@ -17,6 +17,7 @@ Each version has two parts:
 ### What's new
 
 ### Technical
+- Unified workflow: shared `build/RepoBuild` (`--checks` CI mode, `when: "ci"`/`"local"` steps, releases keep the newest 10 and delete older releases and tags), tests through `developer_tools\Run_Tests.cmd` (shared test overlay), shared `.github/workflows/leak-check.yml`; `Prune-ReleaseAssets.ps1`, `Publish-Release.ps1` and `Publish-Local.ps1` keep 10 releases per platform; `Pull_Code_files.py` removed.
 
 ## [26.12.16] - 2026-12-16
 

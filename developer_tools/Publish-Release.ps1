@@ -27,7 +27,7 @@ param(
     [Parameter(Mandatory = $true)][string]$Version,
     [Parameter(Mandatory = $true)][string]$Target,
     [Parameter(Mandatory = $true)][string[]]$Assets,
-    [int]$Keep = 5,
+    [int]$Keep = 10,
     [switch]$SkipIfPublished,
     [switch]$DryRun
 )

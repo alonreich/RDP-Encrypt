@@ -19,6 +19,7 @@ Each version has two parts:
 - Fixed: two updates on the same day no longer clash.
 
 ### Technical
+- Release: the test window's per-project settings file `developer_tools/test-window.json` (tracked in git) is left out of every clean-tree check, so moving the window never blocks a build or release.
 - User notes heading renamed to `### What's new for you` (shared rule). `ReleaseNotes`, `ReleaseCommon.ps1` read both it and the old `### What's new` of released sections; `Prepare-Release.ps1` writes the new one. Installed 26.12.16 and older look only for the old heading, so their update window shows no notes for this release (owner accepted 2026-12-20).
 - A second release on the same date gets a 4th number (`26.12.20.1`); `AppVersion` reads it, versionCode = 300000000 + (MAJOR*10000 + MINOR*100 + PATCH)*100 + N, CI and `Prepare-Release.ps1` accept it. Older apps skip such a same-day release and get the next day's.
 - Unified workflow: shared `build/RepoBuild` (`--checks` CI mode, `when: "ci"`/`"local"` steps, releases keep the newest 10 and delete older releases and tags), tests through `developer_tools\Run_Tests.cmd` (shared test overlay), shared `.github/workflows/leak-check.yml`; `Prune-ReleaseAssets.ps1`, `Publish-Release.ps1` and `Publish-Local.ps1` keep 10 releases per platform; `Pull_Code_files.py` removed.

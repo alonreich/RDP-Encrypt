@@ -102,7 +102,7 @@ function Get-ReleasePlan {
     $branch = (Invoke-Git rev-parse --abbrev-ref HEAD | Select-Object -Last 1).Trim()
     if ($branch -ne 'main') { throw (New-Refusal "Releases are made from main; you are on '$branch'.") }
 
-    $dirty = @(Invoke-Git status --porcelain)
+    $dirty = @(Invoke-Git status --porcelain -- . ':(exclude)developer_tools/test-window.json')
     if ($dirty.Count -gt 0) {
         throw (New-Refusal ("The working tree has uncommitted changes. Commit or stash them first:`n  " + ($dirty -join "`n  ")))
     }

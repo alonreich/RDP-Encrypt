@@ -14,7 +14,7 @@ param(
 . "$PSScriptRoot/ReleaseCommon.ps1"
 
 $Version = $Version.Trim().TrimStart('v', 'V')
-if (-not (Test-SemVer $Version)) { throw "Version must be MAJOR.MINOR.PATCH (minor/patch 0-99), got '$Version'." }
+if (-not (Test-SemVer $Version)) { throw "Version must be YY.M.D or YY.M.D.N (each part after the first 0-99), got '$Version'." }
 
 $changelog = Read-TextLf $script:ChangelogPath
 if (Get-ChangelogSection $changelog $Version) { throw "docs\CHANGELOG.md already has a section for $Version." }

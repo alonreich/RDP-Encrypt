@@ -1,16 +1,17 @@
 <Project>
   <!-- ONE product version for every project (Windows exe, Android APK, shared core, tests).
-       Source of truth: version.txt at the repository root, plain "MAJOR.MINOR.PATCH".
+       Source of truth: version.txt at the repository root, plain date version "YY.M.D" (a second release on the same date adds a 4th number: "YY.M.D.N").
        Change it only with developer_tools\Prepare-Release.ps1 (it also cuts the changelog).
        The release tag is "v" + this value; CI refuses to publish when they differ. -->
   <PropertyGroup>
     <RdpVaultVersion>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)version.txt').Trim())</RdpVaultVersion>
-    <RdpVaultVersionMajor>$([System.Text.RegularExpressions.Regex]::Replace('$(RdpVaultVersion)', '^(\d+)\.(\d+)\.(\d+)$', '$1'))</RdpVaultVersionMajor>
-    <RdpVaultVersionMinor>$([System.Text.RegularExpressions.Regex]::Replace('$(RdpVaultVersion)', '^(\d+)\.(\d+)\.(\d+)$', '$2'))</RdpVaultVersionMinor>
-    <RdpVaultVersionPatch>$([System.Text.RegularExpressions.Regex]::Replace('$(RdpVaultVersion)', '^(\d+)\.(\d+)\.(\d+)$', '$3'))</RdpVaultVersionPatch>
+    <RdpVaultVersionMajor>$([System.Text.RegularExpressions.Regex]::Replace('$(RdpVaultVersion)', '^(\d+)\.(\d+)\.(\d+)(?:\.(\d+))?$', '$1'))</RdpVaultVersionMajor>
+    <RdpVaultVersionMinor>$([System.Text.RegularExpressions.Regex]::Replace('$(RdpVaultVersion)', '^(\d+)\.(\d+)\.(\d+)(?:\.(\d+))?$', '$2'))</RdpVaultVersionMinor>
+    <RdpVaultVersionPatch>$([System.Text.RegularExpressions.Regex]::Replace('$(RdpVaultVersion)', '^(\d+)\.(\d+)\.(\d+)(?:\.(\d+))?$', '$3'))</RdpVaultVersionPatch>
+    <RdpVaultVersionRevision>$([System.Text.RegularExpressions.Regex]::Replace('$(RdpVaultVersion).0', '^(\d+)\.(\d+)\.(\d+)\.(\d+)(?:\.0)?$', '$4'))</RdpVaultVersionRevision>
     <Version>$(RdpVaultVersion)</Version>
-    <AssemblyVersion>$(RdpVaultVersion).0</AssemblyVersion>
-    <FileVersion>$(RdpVaultVersion).0</FileVersion>
+    <AssemblyVersion>$(RdpVaultVersionMajor).$(RdpVaultVersionMinor).$(RdpVaultVersionPatch).$(RdpVaultVersionRevision)</AssemblyVersion>
+    <FileVersion>$(RdpVaultVersionMajor).$(RdpVaultVersionMinor).$(RdpVaultVersionPatch).$(RdpVaultVersionRevision)</FileVersion>
     <!-- Exact commit inside the binary (shown in Settings and usable in bug reports). -->
     <SourceRevisionId Condition="'$(SourceRevisionId)' == '' and '$(GITHUB_SHA)' != ''">$(GITHUB_SHA)</SourceRevisionId>
     <Deterministic>true</Deterministic>

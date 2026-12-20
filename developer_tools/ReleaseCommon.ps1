@@ -15,7 +15,7 @@ $script:SigningKeysPath = Join-Path (Join-Path $script:RepoRoot 'RDPVault') 'Upd
 $script:ManifestPrefix = "RDPVault release manifest v1`nversion: "
 
 function Test-SemVer([string]$Text) {
-    return $Text -match '^\d{1,3}\.\d{1,2}\.\d{1,2}$'
+    return $Text -match '^\d{1,3}\.\d{1,2}\.\d{1,2}(\.\d{1,2})?$'
 }
 
 function ConvertTo-VersionOrNull([string]$Tag) {
@@ -27,7 +27,7 @@ function ConvertTo-VersionOrNull([string]$Tag) {
 
 function Read-ProductVersion {
     $v = ([IO.File]::ReadAllText($script:VersionPath)).Trim()
-    if (-not (Test-SemVer $v)) { throw "version.txt must contain MAJOR.MINOR.PATCH, found '$v'." }
+    if (-not (Test-SemVer $v)) { throw "version.txt must contain YY.M.D or YY.M.D.N, found '$v'." }
     return $v
 }
 

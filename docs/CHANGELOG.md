@@ -15,8 +15,10 @@ Each version has two parts:
 ## [Unreleased]
 
 ### What's new
+- Fixed: two updates on the same day no longer clash.
 
 ### Technical
+- A second release on the same date gets a 4th number (`26.12.20.1`); `AppVersion` reads it, versionCode = 300000000 + (MAJOR*10000 + MINOR*100 + PATCH)*100 + N, CI and `Prepare-Release.ps1` accept it. Older apps skip such a same-day release and get the next day's.
 - Unified workflow: shared `build/RepoBuild` (`--checks` CI mode, `when: "ci"`/`"local"` steps, releases keep the newest 10 and delete older releases and tags), tests through `developer_tools\Run_Tests.cmd` (shared test overlay), shared `.github/workflows/leak-check.yml`; `Prune-ReleaseAssets.ps1`, `Publish-Release.ps1` and `Publish-Local.ps1` keep 10 releases per platform; `Pull_Code_files.py` removed.
 
 ## [26.12.16] - 2026-12-16

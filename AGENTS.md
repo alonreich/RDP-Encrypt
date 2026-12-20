@@ -2,7 +2,7 @@
 
 ## This project
 
-- **Read first:** `docs/README.md` (hard rules + index), then only the `docs/` module for your task; always read the regression list in `docs/security-and-regressions.md`.
+- **Read first:** `docs/index.md`, then only the docs it names for your task.
 - **Changelog:** `docs/CHANGELOG.md`, `## [Unreleased]`: users under `### What's new`, developers under `### Technical`. GitHub refuses code without it; `[no-changelog]` is only for pure formatting.
 - **Test:** `.\developer_tools\Run_Tests.cmd`
 - **Private data:** `..\Projects_Sensitive_Data\RDP_Encrypt\`

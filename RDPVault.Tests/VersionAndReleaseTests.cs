@@ -35,6 +35,21 @@ public class AppVersionTests
     }
 
     [Fact]
+    public void ASecondReleaseOnTheSameDateRanksAboveTheFirstAndBelowTheNextDay()
+    {
+        Assert.True(AppVersion.TryParse("v26.12.20.1", out var second));
+        Assert.True(AppVersion.TryParse("v26.12.20", out var first));
+        Assert.True(AppVersion.TryParse("v26.12.21", out var nextDay));
+        Assert.True(second > first);
+        Assert.True(nextDay > second);
+        Assert.True(second.AndroidVersionCode > first.AndroidVersionCode);
+        Assert.True(nextDay.AndroidVersionCode > new AppVersion(26, 12, 20, 99).AndroidVersionCode);
+        Assert.True(first.AndroidVersionCode > 30000000 + 999 * 10000 + 99 * 100 + 99);
+        Assert.Equal("26.12.20.1", second.ToString());
+        Assert.Equal("26.12.20", first.ToString());
+    }
+
+    [Fact]
     public void AndroidVersionCodeIsMonotonicAndAboveEveryLegacyCode()
     {
         Assert.True(new AppVersion(0, 0, 0).AndroidVersionCode > 26123123);

@@ -26,7 +26,7 @@ Updates (UpdateCoordinator, MainWindow UpdateBar, Settings > Privacy & Updates >
   automatic check after unlock and then at most once per 24 h while running, only if
   VaultSettings.CheckForUpdatesAutomatically (default on; the last-check time is NOT persisted so the vault
   is not rewritten daily). GET api.github.com/repos/<owner>/<repo>/releases/latest, 20 s timeout;
-  only vMAJOR.MINOR.PATCH tags newer than the running version and with RDPVault.exe count; asset URLs must
+  only vYY.M.D or vYY.M.D.N tags newer than the running version and with RDPVault.exe count; asset URLs must
   be this repository's release downloads. Bar: What's new / Update now / Skip this version / Later.
   Installed copy: download to %TEMP%\RDPVault-update (resume via Range, 4 retries, 30 s stall timeout,
   free-space check; SHA256SUMS.txt.sig must verify against the embedded publisher keys (build-and-release.md) before

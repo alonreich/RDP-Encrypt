@@ -11,10 +11,11 @@
     <ApplicationId>com.rdpvault.app</ApplicationId>
     <!-- versionName and versionCode both derive from version.txt (..\Directory.Build.props), so the same
          source always yields the same numbers and older source can never out-rank newer source.
-         versionCode = 30000000 + MAJOR*10000 + MINOR*100 + PATCH. The 30000000 base keeps every release
-         above all earlier codes (v2026.10.31 shipped 3; interim builds used yyMMddHH, at most 2611xxxx).
+         versionCode = 300000000 + (MAJOR*10000 + MINOR*100 + PATCH)*100 + N, N = the 4th number of a second
+         release on the same date (0 otherwise). The 300000000 base keeps every release above all earlier codes
+         (the old formula 30000000 + MAJOR*10000 + MINOR*100 + PATCH, v2026.10.31 shipped 3, interim builds yyMMddHH).
          -p:RdpVaultVersionCode=N exists only for local experiments; CI never passes it. -->
-    <RdpVaultVersionCode Condition="'$(RdpVaultVersionCode)' == ''">$([MSBuild]::Add(30000000, $([MSBuild]::Add($([MSBuild]::Multiply($(RdpVaultVersionMajor), 10000)), $([MSBuild]::Add($([MSBuild]::Multiply($(RdpVaultVersionMinor), 100)), $(RdpVaultVersionPatch)))))))</RdpVaultVersionCode>
+    <RdpVaultVersionCode Condition="'$(RdpVaultVersionCode)' == ''">$([MSBuild]::Add(300000000, $([MSBuild]::Add($([MSBuild]::Multiply($([MSBuild]::Add($([MSBuild]::Multiply($(RdpVaultVersionMajor), 10000)), $([MSBuild]::Add($([MSBuild]::Multiply($(RdpVaultVersionMinor), 100)), $(RdpVaultVersionPatch))))), 100)), $(RdpVaultVersionRevision)))))</RdpVaultVersionCode>
     <ApplicationVersion>$(RdpVaultVersionCode)</ApplicationVersion>
     <ApplicationDisplayVersion>$(RdpVaultVersion)</ApplicationDisplayVersion>
     <!-- Sign with every scheme. A v3-only APK is valid on API 28+, but some OEM installers and

@@ -38,9 +38,12 @@ Shared core (RDPVault.Core\RDPVault.Core.csproj, net9.0)
 Android (RDPVault.Android\RDPVault.Android.csproj)
   TFM net9.0-android (SDK default platform, built against API 34/35), SupportedOSPlatformVersion 28
   (Android 9). WHY 28: StrongBox, Class 3 BiometricPrompt and ClipboardManager.ClearPrimaryClip.
-  ApplicationId com.rdpvault.app. versionName = version.txt; versionCode = 30000000 + MAJOR*10000 +
-  MINOR*100 + PATCH (computed from version.txt at build time, so rebuilding old source keeps its old code;
-  the 30000000 base is above every earlier code: 3 and yyMMddHH builds).
+  ApplicationId com.rdpvault.app. versionName = version.txt; versionCode = 300000000 +
+  (MAJOR*10000 + MINOR*100 + PATCH)*100 + N (computed from version.txt at build time, so rebuilding old source keeps its
+  old code; N = the 4th number of a second release on the same date, else 0; the 300000000 base is above every earlier
+  code: the old 30000000 + MAJOR*10000 + MINOR*100 + PATCH, 3 and yyMMddHH builds).
+  Versions are dates, YY.M.D. A second release on the same date is YY.M.D.N (N = 1, 2, ...). Apps older than this change
+  read only three numbers: they skip such a same-day release and get the next day's one.
   -p:RdpVaultVersionCode=N exists for local experiments only; CI checks the APK's code and name.
   ABIs: arm64-v8a, x86_64. AllowUnsafeBlocks=true (native-to-native frame copy).
   Packages: Avalonia, Avalonia.Android, Avalonia.Themes.Fluent, Avalonia.Fonts.Inter (11.3.22),

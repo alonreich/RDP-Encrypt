@@ -58,12 +58,12 @@ function Get-ChangelogSection([string]$Changelog, [string]$Version) {
     return $text
 }
 
-# Returns only the "### What's new" part of a section (heading included), for the public release page.
+# Returns only the "### What's new for you" (older sections: "### What's new") part of a section (heading included), for the public release page.
 function Get-UserSection([string]$Section) {
     $out = New-Object System.Collections.Generic.List[string]
     $inUser = $false
     foreach ($line in $Section.Split("`n")) {
-        if ($line -match '^###\s+(.*)$') { $inUser = ($Matches[1].Trim() -ieq "What's new") }
+        if ($line -match '^###\s+(.*)$') { $inUser = ($Matches[1].Trim() -imatch "^What's new( for you)?$") }
         if ($inUser) { $out.Add($line) }
     }
     $text = ($out -join "`n").Trim()
@@ -123,7 +123,7 @@ function Get-UserFacingItemCount([string]$Section) {
     $count = 0
     $inUser = $false
     foreach ($line in $Section.Split("`n")) {
-        if ($line -match '^###\s+(.*)$') { $inUser = ($Matches[1].Trim() -ieq "What's new"); continue }
+        if ($line -match '^###\s+(.*)$') { $inUser = ($Matches[1].Trim() -imatch "^What's new( for you)?$"); continue }
         if ($inUser -and $line -match '^\s*[-*]\s+\S') { $count++ }
     }
     return $count

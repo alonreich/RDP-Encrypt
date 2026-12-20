@@ -25,7 +25,7 @@ Does NOT protect against: a man-in-the-middle on the network path while certific
 Rules:
   1. Update the matching docs\ module and README.md in the same change set as any behaviour change.
   1a. EVERY agent or human that changes code adds an entry to docs\CHANGELOG.md under "## [Unreleased]" in
-     the same commit: a plain-English line under "### What's new" when users notice the change (what
+     the same commit: a plain-English line under "### What's new for you" when users notice the change (what
      changed and why it matters, no class names) and a line under "### Technical" for developers. CI fails
      a push or PR that changes code without changing the "## [Unreleased]" section (editing a released
      section does not count; every file outside docs/, *.md, project_structure.txt, LICENSE and git

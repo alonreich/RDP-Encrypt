@@ -152,7 +152,7 @@ function Get-ReleasePlan {
     if ($prepare) {
         $unreleased = Get-ChangelogSection $changelog 'Unreleased'
         if (-not $unreleased -or (Get-UserFacingItemCount $unreleased) -eq 0) {
-            throw (New-Refusal "docs\CHANGELOG.md has no '### What's new' lines under Unreleased. Record the changes before releasing.")
+            throw (New-Refusal "docs\CHANGELOG.md has no '### What's new for you' lines under Unreleased. Record the changes before releasing.")
         }
     }
 

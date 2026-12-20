@@ -180,3 +180,29 @@ public class WrappedAndCumulativeNotesTests
         Assert.Contains("No release notes", ReleaseNotes.SinceVersion(null, "2.1.0", new AppVersion(2, 3, 0)));
     }
 }
+
+public class SharedNotesHeadingTests
+{
+    private const string Log = """
+        ## [Unreleased]
+
+        ### What's new for you
+        - New heading item.
+
+        ### Technical
+        - Not for users.
+
+        ## [26.12.16] - 2026-12-16
+
+        ### What's new
+        - Old heading item.
+        """;
+
+    [Fact]
+    public void TheSharedHeadingIsReadAndReleasedSectionsWithTheOldHeadingStillAre()
+    {
+        Assert.Equal("What's new for you", ReleaseNotes.UserSectionHeading);
+        Assert.Equal(["New heading item."], ReleaseNotes.UserFacingItems(ReleaseNotes.VersionSection(Log, "Unreleased")));
+        Assert.Equal(["Old heading item."], ReleaseNotes.UserFacingItems(ReleaseNotes.VersionSection(Log, "26.12.16")));
+    }
+}

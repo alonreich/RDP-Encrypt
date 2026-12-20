@@ -59,7 +59,7 @@ foreach ($sha in $subjects) {
 }
 if ($optedOut) { Write-Host "[changelog] Every commit opted out with [no-changelog]."; return }
 
-Write-Host "::error::Code changed but the '## [Unreleased]' section of docs/CHANGELOG.md did not. Add a line under '### What's new' (plain English for users) and/or '### Technical' (developers). See AGENTS.md."
+Write-Host "::error::Code changed but the '## [Unreleased]' section of docs/CHANGELOG.md did not. Add a line under '### What's new for you' (plain English for users) and/or '### Technical' (developers). See AGENTS.md."
 Write-Host "Changed code files:"
 $code | ForEach-Object { Write-Host "  $_" }
 exit 1

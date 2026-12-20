@@ -31,11 +31,11 @@ foreach ($m in [regex]::Matches($changelog, '(?m)^##\s+\[(\d{1,3}\.\d{1,2}\.\d{1
 $unreleased = Get-ChangelogSection $changelog 'Unreleased'
 if (-not $unreleased) { throw "The Unreleased section is empty. Record the changes before releasing." }
 if ((Get-UserFacingItemCount $unreleased) -eq 0) {
-    throw "Unreleased has no '### What's new' items. Users need at least one plain-English line."
+    throw "Unreleased has no '### What's new for you' items. Users need at least one plain-English line."
 }
 
 $date = (Get-Date).ToUniversalTime().ToString('yyyy-MM-dd')
-$template = "## [Unreleased]`n`n### What's new`n`n### Technical`n`n## [$Version] - $date`n`n"
+$template = "## [Unreleased]`n`n### What's new for you`n`n### Technical`n`n## [$Version] - $date`n`n"
 $pattern = '(?ms)^## \[Unreleased\]\s*\n'
 if ($changelog -notmatch $pattern) { throw "docs\CHANGELOG.md has no '## [Unreleased]' heading." }
 $updated = [regex]::Replace($changelog, $pattern, $template, 1)

@@ -66,7 +66,7 @@ try {
         }
         if (-not $section) { throw "docs\CHANGELOG.md has no '## [$Version]' section. Run developer_tools\Prepare-Release.ps1 -Version $Version first." }
     }
-    if ((Get-UserFacingItemCount $section) -eq 0) { throw "The $Version notes have no '### What's new' items." }
+    if ((Get-UserFacingItemCount $section) -eq 0) { throw "The $Version notes have no '### What's new for you' items." }
     $userSection = Get-UserSection $section
 
     $localTag = $null

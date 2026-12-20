@@ -3,7 +3,7 @@
 ## This project
 
 - **Read first:** `docs/index.md`, then only the docs it names for your task.
-- **Changelog:** `docs/CHANGELOG.md`, `## [Unreleased]`: users under `### What's new`, developers under `### Technical`. GitHub refuses code without it; `[no-changelog]` is only for pure formatting.
+- **Changelog:** `docs/CHANGELOG.md`, `## [Unreleased]`: users under `### What's new for you`, developers under `### Technical`. GitHub refuses code without it; `[no-changelog]` is only for pure formatting.
 - **Test:** `.\developer_tools\Run_Tests.cmd`
 - **Private data:** `..\Projects_Sensitive_Data\RDP_Encrypt\`
 - Never weaken the vault encryption or bring back anything on the regression list.

@@ -158,7 +158,7 @@ Versioning: version.txt holds the product version (Windows and Android share it)
   build\RepoBuild ignores the previous value, so a hand-picked X.Y.Z is replaced at the next build.cmd.
   Directory.Build.props feeds it to every project; the build fails on a malformed value.
 Changelog: docs\CHANGELOG.md, Keep-a-Changelog style. "## [Unreleased]" collects entries (security-and-regressions.md rule
-  1a). Each version: "### What's new" (users; shown in the app and as the release page notes) and
+  1a). Each version: "### What's new for you" (users; versions before 2026-12-20: "### What's new"; shown in the app and as the release page notes) and
   "### Technical" (developers; only in the file, linked from the release page). Bullets may wrap; indented
   continuation lines belong to the bullet. The file is embedded in the app (RDPVault.CHANGELOG.md) for
   the post-update dialog, which shows every version since the last one the user saw.
@@ -181,7 +181,7 @@ Retention (Prune-ReleaseAssets.ps1): installers of the 5 newest published releas
   (exe and apk counted separately). Older releases lose only RDPVault.exe / RDPVault.apk; their notes,
   tag and SHA256SUMS.txt stay and a "installers removed" line is appended. Runs only after the new
   release is verified (-ExpectNewest). Dry run: Prune-ReleaseAssets.ps1 -Repo <owner/name> -DryRun.
-Release notes = the version's "### What's new" + Android install warning (never uninstall first) +
+Release notes = the version's "### What's new for you" + Android install warning (never uninstall first) +
   checksum table + signature note + commit + link to the full changelog (technical details).
 Legacy: v2026.10.31 and v2026.11.08 are date tags. They are ignored by the update check, sort below every
   vX.Y.Z release, and lose their installers through normal retention.

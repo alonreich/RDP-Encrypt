@@ -5,7 +5,7 @@ Every change that alters what the code does gets an entry here, in the same comm
 
 Each version has two parts:
 
-- `### What's new` — plain English for people who use RDP Vault. No class names, no jargon. Say what
+- `### What's new for you` — plain English for people who use RDP Vault. No class names, no jargon. Say what
   changed and why it matters to them. This text is shown inside the app and on the release page.
 - `### Technical` — what changed in the code, for developers.
 
@@ -14,10 +14,12 @@ Each version has two parts:
 
 ## [Unreleased]
 
-### What's new
+### What's new for you
+- When you update from an older version, the update window may show no notes for this one update. Nothing else changes, and notes show as usual after it.
 - Fixed: two updates on the same day no longer clash.
 
 ### Technical
+- User notes heading renamed to `### What's new for you` (shared rule). `ReleaseNotes`, `ReleaseCommon.ps1` read both it and the old `### What's new` of released sections; `Prepare-Release.ps1` writes the new one. Installed 26.12.16 and older look only for the old heading, so their update window shows no notes for this release (owner accepted 2026-12-20).
 - A second release on the same date gets a 4th number (`26.12.20.1`); `AppVersion` reads it, versionCode = 300000000 + (MAJOR*10000 + MINOR*100 + PATCH)*100 + N, CI and `Prepare-Release.ps1` accept it. Older apps skip such a same-day release and get the next day's.
 - Unified workflow: shared `build/RepoBuild` (`--checks` CI mode, `when: "ci"`/`"local"` steps, releases keep the newest 10 and delete older releases and tags), tests through `developer_tools\Run_Tests.cmd` (shared test overlay), shared `.github/workflows/leak-check.yml`; `Prune-ReleaseAssets.ps1`, `Publish-Release.ps1` and `Publish-Local.ps1` keep 10 releases per platform; `Pull_Code_files.py` removed.
 

@@ -9,7 +9,8 @@ namespace RDPVault;
 public static class ReleaseNotes
 {
     public const string ResourceName = "RDPVault.CHANGELOG.md";
-    public const string UserSectionHeading = "What's new";
+    public const string UserSectionHeading = "What's new for you";
+    public const string LegacyUserSectionHeading = "What's new";
 
     private static readonly Regex VersionHeading =
         new(@"^##\s+\[?(?<v>[^\]\s]+)\]?", RegexOptions.CultureInvariant);
@@ -94,7 +95,8 @@ public static class ReleaseNotes
             {
                 Flush();
                 sawHeading = true;
-                inside = line[4..].Trim().Equals(UserSectionHeading, StringComparison.OrdinalIgnoreCase);
+                string heading = line[4..].Trim();
+                inside = heading.Equals(UserSectionHeading, StringComparison.OrdinalIgnoreCase) || heading.Equals(LegacyUserSectionHeading, StringComparison.OrdinalIgnoreCase);
                 continue;
             }
             if (line.StartsWith("## ", StringComparison.Ordinal)) break;

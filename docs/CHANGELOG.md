@@ -19,6 +19,7 @@ Each version has two parts:
 - Fixed: two updates on the same day no longer clash.
 
 ### Technical
+- GitHub: a push that changes only `*.md`, `docs/**/*.md` or `developer_tools/test-window.json` no longer starts the tests (`paths-ignore`). `release.requiredChecks` in `build/app.json` names the checks a release needs; after such a push the shared `build/RepoBuild` uses the checks of the last code change. `Run_Tests.cmd github` waits for the checks after a push (`AGENTS.md` step 9).
 - Shared test gate: exit 6 means tests that open windows wait while a game is open. `build/RepoBuild` warns about it in a dev build and stops a release; `AGENTS.md` says what agents do then.
 - Shared build tool from Sanitization: a failed release keeps newer work (`Release.Undo`), a push that arrived counts although it reported an error, and the shared test and leak tools are refused when other accounts can change them (`build/Folder-Access.ps1` repairs that).
 - Release: the test window's per-project settings file `developer_tools/test-window.json` (tracked in git) is left out of every clean-tree check, so moving the window never blocks a build or release.

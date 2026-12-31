@@ -20,6 +20,7 @@
   "outputs": ["compiled/RDPVault.exe", "compiled/*.apk"],
   "release": {
     "publish": "script",
+    "requiredChecks": ["Test, Build Windows & Android, Rehearse Release", "Nothing private in what this push adds"],
     "script": ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "developer_tools/Publish-Local.ps1", "-Version", "{version}", "-Target", "{sha}"],
     "files": ["version.txt", "docs/CHANGELOG.md"]
   },

@@ -3,7 +3,9 @@ name: Build and Release
 on:
   push:
     branches: [ main, master ]
+    paths-ignore: ['*.md', 'docs/**/*.md', 'developer_tools/test-window.json']
   pull_request:
+    paths-ignore: ['*.md', 'docs/**/*.md', 'developer_tools/test-window.json']
   workflow_dispatch:
 
 permissions:

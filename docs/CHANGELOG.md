@@ -19,6 +19,7 @@ Each version has two parts:
 - Fixed: two updates on the same day no longer clash.
 
 ### Technical
+- Shared build tool from Sanitization: a failed release keeps newer work (`Release.Undo`), a push that arrived counts although it reported an error, and the shared test and leak tools are refused when other accounts can change them (`build/Folder-Access.ps1` repairs that).
 - Release: the test window's per-project settings file `developer_tools/test-window.json` (tracked in git) is left out of every clean-tree check, so moving the window never blocks a build or release.
 - User notes heading renamed to `### What's new for you` (shared rule). `ReleaseNotes`, `ReleaseCommon.ps1` read both it and the old `### What's new` of released sections; `Prepare-Release.ps1` writes the new one. Installed 26.12.16 and older look only for the old heading, so their update window shows no notes for this release (owner accepted 2026-12-20).
 - A second release on the same date gets a 4th number (`26.12.20.1`); `AppVersion` reads it, versionCode = 300000000 + (MAJOR*10000 + MINOR*100 + PATCH)*100 + N, CI and `Prepare-Release.ps1` accept it. Older apps skip such a same-day release and get the next day's.
